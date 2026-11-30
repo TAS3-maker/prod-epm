@@ -59,9 +59,16 @@ export function Field({ label, hint, error, children, info, className, required 
   }, [label]);
   error = error ?? apiError ?? undefined;
   return (
-    <label ref={self} data-invalid={error ? "true" : undefined} className={cx("block min-w-0", error && "field-invalid", className)}>
+    <label ref={self} data-invalid={error ? "true" : undefined} className={cx("block min-w-0", error && "field-invalid", className)}
+      onClick={(e) => {
+        // Clicking the label, hint or error only puts the cursor in the field: it never opens a dropdown or ticks a box.
+        // Clicks inside an open dropdown list (drawn elsewhere on the page) are the control's own business.
+        if (!self.current?.contains(e.target as Node) || (e.target as Element).closest("[data-field-control]")) return;
+        e.preventDefault();
+        self.current?.querySelector<HTMLElement>("[data-field-control] :is(input:not([type=hidden]):not([disabled]), textarea, select, button[aria-haspopup])")?.focus();
+      }}>
       <span className="mb-1.5 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--text)]">{label}{required && <span className="text-[#b4441f]" aria-hidden>*</span>}{info && <InfoTip text={info} />}</span>
-      {children}
+      <span data-field-control className="contents">{children}</span>
       {hint && !error && <span className="mt-1 block text-[12.5px] text-[var(--muted)]">{hint}</span>}
       {error && <span className="mt-1 block text-[12.5px] font-semibold text-[#b4441f]">{error}</span>}
     </label>
@@ -250,7 +257,9 @@ export function MultiSelect({ value, onChange, options, placeholder = "Add", onC
   const box = useRef<HTMLDivElement>(null);
   useOutside(ref, () => setOpen(false), pop);
   const picked = value.map((v) => options.find((o) => o.value === v)).filter(Boolean) as Opt[];
-  const list = options.filter((o) => !value.includes(o.value) && (!q || `${o.label} ${o.sub ?? ""}`.toLowerCase().includes(q.toLowerCase()))).slice(0, 100);
+  const list = options.filter((o) => !q || `${o.label} ${o.sub ?? ""}`.toLowerCase().includes(q.toLowerCase())).slice(0, 200);
+  // A click picks (or un-picks) one and closes the list, so the chips below show what's chosen.
+  const toggle = (v: string) => { onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v]); setQ(""); setOpen(false); };
   return (
     <div ref={ref} className="relative">
       <div ref={box} className={cx(inputBase, "flex h-10 w-full items-center gap-2")} onClick={() => setOpen(true)}>
@@ -262,8 +271,8 @@ export function MultiSelect({ value, onChange, options, placeholder = "Add", onC
             if (e.key === "Enter" && q.trim()) {
               e.preventDefault();
               const hit = list.find((o) => o.label.toLowerCase() === q.trim().toLowerCase()) ?? (list.length === 1 ? list[0] : null);
-              if (hit) { onChange([...value, hit.value]); setQ(""); return; }
-              if (onCreate && !busy) { setBusy(true); try { const v = await onCreate(q.trim()); if (v) { onChange([...value, v]); setQ(""); } } finally { setBusy(false); } }
+              if (hit) { toggle(hit.value); return; }
+              if (onCreate && !busy) { setBusy(true); try { const v = await onCreate(q.trim()); if (v) { onChange([...value, v]); setQ(""); setOpen(false); } } finally { setBusy(false); } }
             }
           }} />
         <ChevronDown className={cx("size-4 shrink-0 text-[var(--muted)] transition", open && "rotate-180")} />
@@ -280,10 +289,14 @@ export function MultiSelect({ value, onChange, options, placeholder = "Add", onC
       {open && (
         <Floating anchor={box} pop={pop} match minWidth={224}><ul className="max-h-64 overflow-y-auto rounded-xl border border-[var(--line)] bg-[var(--card)] py-1 shadow-[0_18px_50px_-12px_rgba(20,10,50,.35)]">
           {list.map((o) => (
-            <li key={o.value}><button type="button" onClick={() => { onChange([...value, o.value]); setQ(""); }} className="block w-full px-3 py-2 text-left text-[14px] hover:bg-[var(--bg)]">{o.label}{o.sub && <span className="ml-1.5 text-[12.5px] text-[var(--muted)]">{o.sub}</span>}</button></li>
+            <li key={o.value}><button type="button" role="option" aria-selected={value.includes(o.value)} onClick={() => toggle(o.value)}
+              className={cx("flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[14px] hover:bg-[var(--bg)]", value.includes(o.value) && "font-semibold")}>
+              <span className="min-w-0 truncate">{o.label}{o.sub && <span className="ml-1.5 text-[12.5px] font-normal text-[var(--muted)]">{o.sub}</span>}</span>
+              {value.includes(o.value) && <Check className="size-4 shrink-0 text-[var(--brand)]" />}
+            </button></li>
           ))}
-          {!list.length && !(onCreate && q.trim()) && <li className="px-3 py-3 text-center text-[13px] text-[var(--muted)]">{q ? "No matches" : "Nothing more to add"}</li>}
-          <CreateRow q={q} options={options} onCreate={onCreate} busy={busy} setBusy={setBusy} onCreated={(v) => { onChange([...value, v]); setQ(""); }} />
+          {!list.length && !(onCreate && q.trim()) && <li className="px-3 py-3 text-center text-[13px] text-[var(--muted)]">{q ? "No matches" : "Nothing to pick yet"}</li>}
+          <CreateRow q={q} options={options} onCreate={onCreate} busy={busy} setBusy={setBusy} onCreated={(v) => { onChange([...value, v]); setQ(""); setOpen(false); }} />
         </ul></Floating>
       )}
     </div>
