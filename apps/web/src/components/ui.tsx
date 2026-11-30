@@ -247,20 +247,18 @@ export function MultiSelect({ value, onChange, options, placeholder = "Add", onC
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const pop = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   useOutside(ref, () => setOpen(false), pop);
   const picked = value.map((v) => options.find((o) => o.value === v)).filter(Boolean) as Opt[];
   const list = options.filter((o) => !value.includes(o.value) && (!q || `${o.label} ${o.sub ?? ""}`.toLowerCase().includes(q.toLowerCase()))).slice(0, 100);
   return (
     <div ref={ref} className="relative">
-      <div className={cx(inputBase, "flex min-h-10 w-full flex-wrap items-center gap-1.5 py-1.5")} onClick={() => setOpen(true)}>
-        {picked.map((o) => (
-          <span key={o.value} className="inline-flex items-center gap-1 rounded-md bg-[var(--brand-soft)] px-2 py-0.5 text-[13px] font-semibold text-[var(--brand)] dark:text-white">
-            {o.label}<button type="button" aria-label={`Remove ${o.label}`} onClick={(e) => { e.stopPropagation(); onChange(value.filter((v) => v !== o.value)); }}><X className="size-3" /></button>
-          </span>
-        ))}
-        <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} placeholder={picked.length ? "" : placeholder} className="min-w-24 flex-1 bg-transparent text-[14px] outline-none"
+      <div ref={box} className={cx(inputBase, "flex h-10 w-full items-center gap-2")} onClick={() => setOpen(true)}>
+        <Search className="size-4 shrink-0 text-[var(--muted)]" />
+        <input value={q} aria-haspopup="listbox" onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} placeholder={placeholder} className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-[var(--muted)]/70"
           onKeyDown={async (e) => {
             if (e.key === "Backspace" && !q && value.length) onChange(value.slice(0, -1));
+            if (e.key === "Escape") { setOpen(false); setQ(""); }
             if (e.key === "Enter" && q.trim()) {
               e.preventDefault();
               const hit = list.find((o) => o.label.toLowerCase() === q.trim().toLowerCase()) ?? (list.length === 1 ? list[0] : null);
@@ -268,9 +266,19 @@ export function MultiSelect({ value, onChange, options, placeholder = "Add", onC
               if (onCreate && !busy) { setBusy(true); try { const v = await onCreate(q.trim()); if (v) { onChange([...value, v]); setQ(""); } } finally { setBusy(false); } }
             }
           }} />
+        <ChevronDown className={cx("size-4 shrink-0 text-[var(--muted)] transition", open && "rotate-180")} />
       </div>
+      {picked.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {picked.map((o) => (
+            <span key={o.value} className="inline-flex items-center gap-1.5 rounded-full bg-[#e4ecff] py-1 pl-3 pr-2 text-[13px] font-semibold text-[#2f4fbf] dark:bg-[#2f4fbf]/30 dark:text-[#c3d2ff]">
+              {o.label}<button type="button" aria-label={`Remove ${o.label}`} className="rounded-full p-0.5 hover:bg-black/10" onClick={(e) => { e.stopPropagation(); onChange(value.filter((v) => v !== o.value)); }}><X className="size-3" /></button>
+            </span>
+          ))}
+        </div>
+      )}
       {open && (
-        <Floating anchor={ref} pop={pop} match minWidth={224}><ul className="max-h-64 overflow-y-auto rounded-xl border border-[var(--line)] bg-[var(--card)] py-1 shadow-[0_18px_50px_-12px_rgba(20,10,50,.35)]">
+        <Floating anchor={box} pop={pop} match minWidth={224}><ul className="max-h-64 overflow-y-auto rounded-xl border border-[var(--line)] bg-[var(--card)] py-1 shadow-[0_18px_50px_-12px_rgba(20,10,50,.35)]">
           {list.map((o) => (
             <li key={o.value}><button type="button" onClick={() => { onChange([...value, o.value]); setQ(""); }} className="block w-full px-3 py-2 text-left text-[14px] hover:bg-[var(--bg)]">{o.label}{o.sub && <span className="ml-1.5 text-[12.5px] text-[var(--muted)]">{o.sub}</span>}</button></li>
           ))}

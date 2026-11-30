@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { del, get, openFile, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
-import { Button, Card, Checkbox, DataTable, ErrorNote, Field, Input, Modal, Pill, Select, Spinner, Table, Tabs, useToast } from "../components/ui";
+import { Button, Card, Checkbox, Combobox, DataTable, ErrorNote, Field, Input, Modal, Pill, Select, Spinner, Table, Tabs, useToast } from "../components/ui";
 import { formatMinutes } from "@eszy/shared";
 
 /** Extra work-policy settings: approved-sheet edits, reminders, backdate requests, standups, leave rules. */
@@ -86,7 +86,7 @@ export function ListsTab() {
     <>
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: "activity-types", label: "Work types" }, { id: "project-sources", label: "Onboarding sources" },
-        { id: "project-accounts", label: "Onboarding accounts" }, { id: "communication-types", label: "Communication types" }, { id: "project-stages", label: "Project stages" },
+        { id: "project-accounts", label: "Source accounts" }, { id: "communication-types", label: "Communication types" }, { id: "project-stages", label: "Project stages" },
         { id: "industries", label: "Industries" }, { id: "services", label: "Services" }, { id: "lost-reasons", label: "Lost reasons" }, { id: "nonproject-activities", label: "Non-project activities" },
       ]} />
       <MasterTable key={tab} id={tab} />
@@ -116,7 +116,7 @@ export function MasterTable({ id }: { id: string }) {
   const save = async () => {
     setErr(null);
     try {
-      const b = { name: edit.name, sourceId: edit.sourceId || null, profileUrl: edit.profileUrl ?? "", category: edit.category, ...(id === "project-stages" ? { position: Number(edit.position) || undefined, isDone: !!edit.isDone } : {}), ...(edit.id ? { active: edit.active } : {}) };
+      const b = { name: edit.name, sourceId: edit.sourceId || null, profileUrl: edit.profileUrl ?? "", accountRef: edit.accountRef ?? "", category: edit.category, ...(id === "project-stages" ? { position: Number(edit.position) || undefined, isDone: !!edit.isDone } : {}), ...(edit.id ? { active: edit.active } : {}) };
       if (edit.id) await put(`/lists/${id}/${edit.id}`, b); else await post(`/lists/${id}`, b);
       setEdit(null); refresh();
     } catch (e) { setErr(e); }
@@ -128,7 +128,7 @@ export function MasterTable({ id }: { id: string }) {
       <p className="mb-4 max-w-[80ch] text-[13.5px] text-[var(--muted)]">{info.hint}</p>
       <DataTable rows={rows} loading={q.isLoading} rowKey={(x: any) => x.id} searchPlaceholder={`Search ${info.noun}s`} exportName={id}
         filters={<Select value={show} onChange={(e) => setShow(e.target.value as any)} className="w-36" aria-label="Show"><option value="active">In use</option><option value="all">Including hidden</option></Select>}
-        actions={<Button size="sm" onClick={() => setEdit({ name: "", category: id === "nonproject-activities" ? "no_work" : "billable", sourceId: "", profileUrl: "" })}>Add {info.noun}</Button>}
+        actions={<Button size="sm" onClick={() => setEdit({ name: "", category: id === "nonproject-activities" ? "no_work" : "billable", sourceId: "", profileUrl: "", accountRef: "" })}>Add {info.noun}</Button>}
         columns={[
           { key: "n", header: "Name", cell: (x: any) => <span className={x.active ? "font-semibold" : "text-[var(--muted)] line-through"}>{x.name}</span>, sort: (x: any) => x.name, text: (x: any) => x.name },
           ...(id === "nonproject-activities" ? [
@@ -140,6 +140,7 @@ export function MasterTable({ id }: { id: string }) {
             { key: "h", header: "Hours logged", cell: (x: any) => formatMinutes(x.logged_minutes ?? 0), align: "right" as const, sort: (x: any) => x.logged_minutes },
           ] : []),
           ...(id === "project-accounts" ? [
+            { key: "i", header: "Account ID", cell: (x: any) => x.account_ref || "—", sort: (x: any) => x.account_ref ?? "", text: (x: any) => x.account_ref ?? "" },
             { key: "s", header: "Source", cell: (x: any) => x.source_name ?? "—", sort: (x: any) => x.source_name ?? "", text: (x: any) => x.source_name ?? "" },
             { key: "u", header: "Profile", cell: (x: any) => (x.profile_url ? <a className="font-semibold text-[var(--brand)] underline" href={x.profile_url} target="_blank" rel="noreferrer">Open</a> : "—") },
           ] : []),
@@ -157,7 +158,7 @@ export function MasterTable({ id }: { id: string }) {
           ] : []),
           { key: "st", header: "Status", cell: (x: any) => <Pill status={x.active ? "active" : "disabled"}>{x.active ? "In use" : "Hidden"}</Pill> },
           { key: "x", header: "", cell: (x: any) => <div className="flex justify-end gap-1">
-            <Button size="sm" variant="ghost" onClick={() => setEdit({ id: x.id, name: x.name, category: x.category, sourceId: x.source_id ?? "", profileUrl: x.profile_url ?? "", active: x.active, position: x.position, isDone: x.is_done })}>Edit</Button>
+            <Button size="sm" variant="ghost" onClick={() => setEdit({ id: x.id, name: x.name, category: x.category, sourceId: x.source_id ?? "", profileUrl: x.profile_url ?? "", accountRef: x.account_ref ?? "", active: x.active, position: x.position, isDone: x.is_done })}>Edit</Button>
             <Button size="sm" variant="ghost" onClick={async () => { await put(`/lists/${id}/${x.id}`, { active: !x.active }); refresh(); }}>{x.active ? "Hide" : "Show"}</Button>
           </div> },
         ]} />
@@ -173,8 +174,9 @@ export function MasterTable({ id }: { id: string }) {
               <Checkbox label="This stage means the work is done" checked={!!edit.isDone} onChange={(v) => setEdit({ ...edit, isDone: v })} />
             </>}
             {id === "project-accounts" && <>
-              <Field label="Source"><Select value={edit.sourceId} onChange={(e) => setEdit({ ...edit, sourceId: e.target.value })}><option value="">None</option>{(sources.data ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
-              <Field label="Profile link or account ID"><Input value={edit.profileUrl} onChange={(e) => setEdit({ ...edit, profileUrl: e.target.value })} placeholder="e.g. https://www.upwork.com/agencies/…" /></Field>
+              <Field label="Source" hint="The account shows when this source is picked on a project."><Combobox value={edit.sourceId || null} onChange={(v) => setEdit({ ...edit, sourceId: v ?? "" })} placeholder="None" options={(sources.data ?? []).map((s) => ({ value: s.id, label: s.name }))} /></Field>
+              <Field label="Account ID" hint="Its ID on the platform, e.g. 1046. Shown as “ID: 1046 (name)”."><Input value={edit.accountRef ?? ""} onChange={(e) => setEdit({ ...edit, accountRef: e.target.value })} placeholder="e.g. 1046" /></Field>
+              <Field label="Profile link"><Input value={edit.profileUrl} onChange={(e) => setEdit({ ...edit, profileUrl: e.target.value })} placeholder="e.g. https://www.upwork.com/agencies/…" /></Field>
             </>}
             <ErrorNote error={err} />
           </div>

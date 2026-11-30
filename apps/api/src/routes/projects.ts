@@ -33,7 +33,7 @@ const scopeSql = (req: any) =>
 projectsRouter.get("/projects", h(async (req, db) => {
   const q = z.object({ status: z.string().optional(), clientId: uuid.optional(), mine: z.string().optional() }).parse(req.query);
   const rows = (await db.query(
-    `SELECT p.*, c.name AS client_name, c.company AS client_company, pm.name AS pm_name, src.name AS source_name, acc.name AS account_name,
+    `SELECT p.*, c.name AS client_name, c.company AS client_company, pm.name AS pm_name, src.name AS source_name, CASE WHEN acc.account_ref <> '' THEN 'ID: ' || acc.account_ref || ' (' || acc.name || ')' ELSE acc.name END AS account_name,
        coalesce((SELECT json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY u.name) FROM project_members m JOIN users u ON u.id = m.user_id WHERE m.project_id = p.id AND m.role = 'tl'), '[]') AS tls,
        coalesce((SELECT json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY u.id = p.pm_user_id DESC, u.name) FROM project_members m JOIN users u ON u.id = m.user_id WHERE m.project_id = p.id AND m.role = 'pm'), '[]') AS pms,
        coalesce((SELECT json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY u.name) FROM project_members m JOIN users u ON u.id = m.user_id WHERE m.project_id = p.id AND m.role = 'member'), '[]') AS member_list,
@@ -112,7 +112,7 @@ projectsRouter.get("/projects/:id", h(async (req, db) => {
   const expenses = money ? (await db.query("SELECT * FROM expenses WHERE project_id = $1 ORDER BY date DESC", [p.id])).rows : [];
   const trackers = (await db.query("SELECT t.*, a.name AS account_name FROM project_trackers t LEFT JOIN project_accounts a ON a.id = t.account_id WHERE t.project_id = $1 ORDER BY t.label", [p.id])).rows;
   const meta = (await db.query(
-    `SELECT s.name AS source_name, a.name AS account_name, coalesce((SELECT array_agg(c.name ORDER BY c.name) FROM communication_types c WHERE c.id = ANY($1::uuid[])), '{}') AS communication_types,
+    `SELECT s.name AS source_name, CASE WHEN a.account_ref <> '' THEN 'ID: ' || a.account_ref || ' (' || a.name || ')' ELSE a.name END AS account_name, coalesce((SELECT array_agg(c.name ORDER BY c.name) FROM communication_types c WHERE c.id = ANY($1::uuid[])), '{}') AS communication_types,
        coalesce((SELECT array_agg(sv.name ORDER BY sv.name) FROM services sv WHERE sv.id = ANY($4::uuid[])), '{}') AS service_names,
        (SELECT json_build_object('id', l.id, 'title', l.title) FROM leads l WHERE l.id = $5::uuid) AS lead
      FROM (SELECT 1) x LEFT JOIN project_sources s ON s.id = $2::uuid LEFT JOIN project_accounts a ON a.id = $3::uuid`, [p.communication_type_ids, p.source_id, p.account_id, p.service_ids, p.lead_id],

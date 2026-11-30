@@ -239,6 +239,9 @@ export const projectSetupSchema = z.object({
   name: z.string().trim().default(""),
   description: z.string().default(""),
   sourceId: id.nullable().optional(),
+  /** The account on that source (an Etsy shop, an Upwork agency); not used for Direct. */
+  accountId: id.nullable().optional(),
+  communicationTypeIds: z.array(id).default([]),
   startDate: date,
   leadId: id.nullable().optional(),
   salesUserId: id.nullable().optional(),

@@ -124,3 +124,19 @@ describe("field checks on leads, clients and projects", () => {
     expect(c.body.error.fields.nextFollowUpAt).toBeTruthy();
   });
 });
+
+describe("source accounts and communication types on a new project", () => {
+  it("saves the account on the source with its platform ID, and the communication types", async () => {
+    const src = await api("post", "/lists/project-sources", owner).send({ name: "Etsy" });
+    expect(src.status, JSON.stringify(src.body)).toBe(200);
+    const acc = await api("post", "/lists/project-accounts", owner).send({ name: "creative studio 99", accountRef: "1046", sourceId: src.body.id });
+    expect(acc.status, JSON.stringify(acc.body)).toBe(200);
+    expect(acc.body.account_ref).toBe("1046");
+    const wa = await api("post", "/lists/communication-types", owner).send({ name: "Whatsapp" });
+    const r = await api("post", "/projects/setup", owner).send({ kind: "client", clientId, name: "Etsy shop work", startDate: today, sourceId: src.body.id, accountId: acc.body.id, communicationTypeIds: [wa.body.id], billing: "hourly", currency: "USD", hourlyRateMinor: 25_00, authEnabled: false });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.project).toMatchObject({ source_id: src.body.id, account_id: acc.body.id, communication_type_ids: [wa.body.id] });
+    const p = (await api("get", `/projects/${r.body.project.id}`, owner)).body;
+    expect(p.account_name).toBe("ID: 1046 (creative studio 99)");
+  });
+});

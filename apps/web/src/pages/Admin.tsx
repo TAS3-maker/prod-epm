@@ -17,7 +17,7 @@ import { MASTER_INFO, MasterTable } from "./SettingsExtra";
 const MASTERS = [
   { id: "activity-types", label: "Work types", icon: <ListTree /> },
   { id: "project-sources", label: "Onboarding sources", icon: <Radar /> },
-  { id: "project-accounts", label: "Onboarding accounts", icon: <IdCard /> },
+  { id: "project-accounts", label: "Source accounts", icon: <IdCard /> },
   { id: "communication-types", label: "Communication types", icon: <MessagesSquare /> },
   { id: "project-stages", label: "Project stages", icon: <Columns3 /> },
   { id: "industries", label: "Industries", icon: <Factory /> },

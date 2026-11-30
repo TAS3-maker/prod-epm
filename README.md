@@ -13,6 +13,12 @@ Multi-company (SaaS) version of EPM. Each company gets its own panel at `<compan
 The eszy owner runs everything from the platform console at `admin.eszy.com`.
 
 
+## What's new in this version (round 17)
+
+- **Masters in the sidebar.** A **Masters** card right below Sales and clients, with round icon bubbles, holds every list you can add to: Onboarding sources, Source accounts, Communication types, Industries, Services, Lost reasons, Project stages, Work types and Non-project activities.
+- **Source account on the project.** When the project's source isn't Direct (Etsy, Upwork, Fiverr…), the form asks which account on that source the work came through. Accounts show as **"ID: 1046 (creative studio 99)"**. Typing "1046 creative studio 99" and choosing Add saves the ID and the name. Each account's ID is set on the Source accounts page. Migration **020_account_ref.sql** adds the ID.
+- **Communication types on the project**: a searchable multi-select with the picked ones shown as chips (WhatsApp, Email, Slack…), and Add for a new one.
+
 ## What's new in this version (round 16)
 
 - **Searchable dropdowns everywhere** on the lead, client and project forms: type to filter, use the arrow keys and Enter. Lists you can extend (sources, industries, services, lost reasons, marketplaces) offer "Add" for a name that isn't there. The client dropdown has **+ New client**, which opens the New client form on the spot and picks the new client. Country and currency are searchable by name or code. Payment terms accept any number of days, e.g. type 20 for "Net 20 days".

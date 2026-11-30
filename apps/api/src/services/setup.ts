@@ -38,7 +38,7 @@ export async function setupProject(db: Db, tenantId: string, settings: CompanySe
 
   const base: Partial<ProjectInput> = {
     clientId, name, description: s.description, sourceId: s.sourceId ?? null, startDate: s.startDate, leadId: s.leadId ?? null,
-    pmUserId: by, salesUserId: s.salesUserId ?? null, callerUserId: s.callerUserId ?? null, serviceIds: s.serviceIds,
+    pmUserId: by, accountId: internal ? null : s.accountId ?? null, communicationTypeIds: internal ? [] : s.communicationTypeIds, salesUserId: s.salesUserId ?? null, callerUserId: s.callerUserId ?? null, serviceIds: s.serviceIds,
     ndaStatus: s.ndaStatus, ndaSignedOn: s.ndaSignedOn ?? null, msaStatus: s.msaStatus, msaSignedOn: s.msaSignedOn ?? null,
     dueDays: s.dueDays, memberIds: [], tlIds: [], billingLines: [], initialPaymentMinor: 0, allowOfflineHours: true,
     billingCapMinutes: auth?.minutes ?? null, billingPeriod: auth?.period ?? null,
