@@ -2,6 +2,7 @@ import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Download, ListFilter, RotateCcw, Undo2, X } from "lucide-react";
+import { SheetDays, type SheetDay } from "../components/SheetDays";
 import { formatMinutes } from "@eszy/shared";
 import { download, get, post, qs } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -70,6 +71,11 @@ export function TimesheetManager() {
       qc.invalidateQueries({ queryKey: ["rep-master"] }); qc.invalidateQueries({ queryKey: ["approvals"] });
     }
   };
+  const decideMany = async (ids: string[], action: "approve" | "reject") => {
+    if (await act.run(() => post("/approvals/sheets/bulk", { ids, action }), action === "approve" ? `${ids.length} sheet(s) approved` : `${ids.length} sheet(s) sent back`)) {
+      ["rep-master", "approvals", "approvals-count", "dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+    }
+  };
   const approvedOf = (cat: string) => sum((s) => s.status === "approved" && s.category === cat);
   const st = d?.stats;
 
@@ -126,7 +132,7 @@ export function TimesheetManager() {
             </div>
           ) : (
             <DayList data={d} page={page} size={size} setPage={setPage} setSize={(n) => { setSize(n); setPage(0); }} loading={q.isFetching && q.isPlaceholderData}
-              canApprove={canApprove} onDecide={decide} total={hrs(sum(() => true))} empty={anyFilter ? "No entries match these filters." : "No sheet entries in these dates."} />
+              canApprove={canApprove} onDecide={decideMany} busy={!!act.busy} total={hrs(sum(() => true))} empty={anyFilter ? "No entries match these filters." : "No sheet entries in these dates."} />
           )}
         </>
       )}
@@ -134,84 +140,19 @@ export function TimesheetManager() {
   );
 }
 
-const KIND_CHIP: Record<string, string> = {
-  billable: "bg-[#e7f6ee] text-[#17663f] dark:bg-[#17663f]/25 dark:text-[#7ee2b0]",
-  inhouse: "bg-[var(--brand-soft)] text-[var(--brand)] dark:text-[#d6a8ff]",
-  no_work: "bg-[#fdf1e1] text-[#94540c] dark:bg-[#94540c]/25 dark:text-[#ffd08a]",
-};
-const STATUS_DOT: Record<string, string> = { approved: "bg-[#22a06b]", submitted: "bg-[#e5a020]", rejected: "bg-[#d4483b]", draft: "bg-[#9aa1ac]" };
-/** "In-House" and "In-house" (or "No Work" and "no_work") name the same thing: don't show both. */
-const norm = (v: string) => v.toLowerCase().replace(/[^a-z]/g, "");
-function dayStatus(x: any) {
-  if (x.status === "approved") return x.decided_by_name ? `Approved by ${x.decided_by_name}` : "Approved";
-  if (x.status === "rejected") return x.decided_by_name ? `Sent back by ${x.decided_by_name}` : "Sent back";
-  if (x.status === "submitted") return "Waiting for approval";
-  return "Draft, not submitted";
-}
-
-/** One card per person per day: who, when, the day's total and its approval, with every entry of that day under it. */
-function DayList({ data, page, size, setPage, setSize, loading, canApprove, onDecide, total, empty }: {
+/** Reporting's sheets: the shared day cards, paged by day on the server. */
+function DayList({ data, page, size, setPage, setSize, loading, canApprove, onDecide, busy, total, empty }: {
   data: any; page: number; size: number; setPage: (n: number) => void; setSize: (n: number) => void; loading: boolean;
-  canApprove: boolean; onDecide: (r: any, a: "approve" | "reject") => void; total: string; empty: string;
+  canApprove: boolean; onDecide: (ids: string[], a: "approve" | "reject") => Promise<unknown>; busy: boolean; total: string; empty: string;
 }) {
-  const days: any[] = data.days ?? [];
   const entries = new Map<string, any[]>();
   for (const r of data.rows) entries.set(r.sheet_id, [...(entries.get(r.sheet_id) ?? []), r]);
+  const days: SheetDay[] = (data.days ?? []).map((x: any) => ({ ...x, id: x.sheet_id, entryCount: x.entries, entries: entries.get(x.sheet_id) ?? [] }));
   const n = data.day_total ?? days.length;
-  if (!days.length) return <Card><p className="py-8 text-center text-[14px] text-[var(--muted)]">{empty}</p></Card>;
   return (
-    <div className={cx("transition-opacity", loading && "opacity-60")}>
-      <div className="mb-2 flex items-center justify-between px-1 text-[13px] text-[var(--muted)]">
-        <span>{n.toLocaleString()} {n === 1 ? "day" : "days"} · {(data.total ?? 0).toLocaleString()} entries</span>
-        <span>Total <b className="tabnum text-[var(--text)]">{total}</b></span>
-      </div>
-      <div className="space-y-3">
-        {days.map((x) => (
-          <section key={x.sheet_id} className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)] shadow-[0_1px_2px_rgba(16,24,40,.05)]">
-            <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-[var(--line)] bg-black/[.015] px-4 py-3 dark:bg-white/[.03]">
-              <Link to={`/people/${x.user_id}`} className="min-w-[200px] flex-1 hover:underline"><Person id={x.user_id} name={x.user_name} sub={x.team_name} size={32} /></Link>
-              <span className="whitespace-nowrap text-[13.5px] font-semibold">{fmtDate(x.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>
-              <span className="inline-flex items-center gap-2 whitespace-nowrap text-[13px] text-[var(--muted)]"><span className={cx("size-2 rounded-full", STATUS_DOT[x.status] ?? STATUS_DOT.draft)} />{dayStatus(x)}</span>
-              <span className="ml-auto whitespace-nowrap text-[17px] font-bold tabnum">{hrs(x.minutes)}</span>
-              {canApprove && x.status === "submitted" && (
-                <span className="inline-flex gap-1">
-                  <Button size="sm" variant="ghost" title="Send the day back" aria-label="Send the day back" onClick={() => onDecide(x, "reject")}><Undo2 className="size-4" /></Button>
-                  <Button size="sm" title="Approve the day" aria-label="Approve the day" onClick={() => onDecide(x, "approve")}><Check className="size-4" />Approve</Button>
-                </span>
-              )}
-            </header>
-            <ul className="divide-y divide-[var(--line)]">
-              {(entries.get(x.sheet_id) ?? []).map((r) => {
-                const [ist, ilabel] = INVOICE_STATE_PILL[r.invoice_state] ?? INVOICE_STATE_PILL.not_invoiced;
-                return (
-                  <li key={r.id} className="grid gap-x-5 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_auto]">
-                    <div className="min-w-0">
-                      <Link to={`/projects/${r.project_id}`} className="block truncate text-[14px] font-semibold hover:underline">{r.project_name}</Link>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12.5px]">
-                        <span className={cx("rounded-md px-1.5 py-0.5 font-semibold", KIND_CHIP[r.category] ?? KIND_CHIP.billable)}>{CATS.find((c) => c.key === r.category)?.label ?? r.category}</span>
-                        {r.activity && norm(r.activity) !== norm(CATS.find((c) => c.key === r.category)?.label ?? r.category) && <span className="text-[var(--muted)]">{r.activity}</span>}
-                        {r.offline && <Pill status="amber">Offline</Pill>}
-                      </div>
-                    </div>
-                    <div className="min-w-0 text-[13.5px]">
-                      <p className="line-clamp-2">{plainText(r.description) || <span className="italic text-[var(--muted)]">No notes</span>}</p>
-                      {r.task && <p className="mt-0.5 truncate text-[12.5px] text-[var(--muted)]">Task: {r.task}</p>}
-                    </div>
-                    <div className="flex items-start justify-between gap-3 sm:flex-col sm:items-end">
-                      <b className="text-[15px] tabnum">{hrs(r.minutes)}</b>
-                      <Pill status={ist}>{ilabel}</Pill>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ))}
-      </div>
-      <div className="mt-3 rounded-2xl border border-[var(--line)] bg-[var(--card)]">
-        <Pager page={page} pages={Math.max(1, Math.ceil(n / size))} setPage={setPage} total={n} size={size} setSize={setSize} noun="days" />
-      </div>
-    </div>
+    <SheetDays days={days} loading={loading} empty={empty} onDecide={canApprove ? onDecide : undefined} busy={busy}
+      totalLabel={<span>{n.toLocaleString()} {n === 1 ? "day" : "days"} · {(data.total ?? 0).toLocaleString()} entries · Total <b className="tabnum text-[var(--text)]">{total}</b></span>}
+      footer={<div className="mt-3 rounded-2xl border border-[var(--line)] bg-[var(--card)]"><Pager page={page} pages={Math.max(1, Math.ceil(n / size))} setPage={setPage} total={n} size={size} setSize={setSize} noun="days" /></div>} />
   );
 }
 

@@ -1,6 +1,6 @@
 import { ActivityLog } from "../components/ActivityLog";
 import { DeactivateButton } from "../components/Deactivate";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, Wallet, Mail, Pencil, Phone, ShieldCheck } from "lucide-react";
@@ -13,7 +13,8 @@ import { EMPLOYMENT } from "../lib/hooks";
 import { BarChart, RankList, CATS, SplitBar } from "../components/Charts";
 import { Avatar } from "../components/Avatar";
 import { AttendanceLegend, HourCards, MonthCalendar } from "../components/Timesheets";
-import { Button, Card, DataTable, LinkButton, DateRange, DetailList, PageHeader, Pill, Spinner, Stat, Tabs, fmtDate, hrs, plainText, rangeFor, useRange } from "../components/ui";
+import { SheetDays, daysFromEntries } from "../components/SheetDays";
+import { Button, Card, DataTable, LinkButton, DateRange, DetailList, PageHeader, Pager, Pill, Spinner, Stat, Tabs, fmtDate, hrs, plainText, rangeFor, usePaged, useRange } from "../components/ui";
 import { EmployeeForm } from "./People";
 
 export function EmployeeDetail() {
@@ -227,22 +228,15 @@ export const partLabel = (l: any) => (l.part === "first_half" ? "Half day, morni
 /** Sheet entries with filters by status and kind of work, used on the employee and reporting pages. */
 const INV: Record<string, [string, string]> = { invoiced: ["paid", "Invoiced"], not_invoiced: ["draft", "Not invoiced"], refunded: ["refunded", "Refunded"], cancelled: ["cancelled", "Cancelled"] };
 const STATUS_NAME: Record<string, string> = { approved: "Approved", submitted: "Waiting", draft: "Draft", rejected: "Sent back" };
+/** A person's (or several people's) sheets: one collapsible row per day, 20 days a page. */
 export function EntriesTable({ rows, name, showPerson }: { rows: any[]; name: string; showPerson?: boolean }) {
+  const days = useMemo(() => daysFromEntries(rows), [rows]);
+  const pg = usePaged(days, 20);
+  const total = rows.reduce((a, r) => a + r.minutes, 0);
   return (
-    <DataTable dateFilter={false} rows={rows} rowKey={(r: any) => r.id} exportName={name} searchPlaceholder="Search projects, work types, notes" pageSize={50} tableId="entries"
-      footer={<tr><td colSpan={showPerson ? 6 : 5}>Total</td><td className="text-right tabnum">{hrs(rows.reduce((a, r) => a + r.minutes, 0))}</td><td colSpan={3} /></tr>}
-      columns={[
-        { key: "d", header: "Date", cell: (r: any) => fmtDate(r.date, { weekday: "short", day: "numeric", month: "short" }), sort: (r: any) => r.date, text: (r: any) => r.date },
-        ...(showPerson ? [{ key: "u", header: "Employee", cell: (r: any) => <Link to={`/people/${r.user_id}`} className="font-semibold hover:underline">{r.user_name}</Link>, sort: (r: any) => r.user_name, text: (r: any) => r.user_name }] : []),
-        { key: "p", header: "Project", cell: (r: any) => <><Link to={`/projects/${r.project_id}`} className="font-semibold hover:underline">{r.project_name}</Link><div className="text-[12.5px] text-[var(--muted)]">{r.client_name}</div></>, sort: (r: any) => r.project_name, text: (r: any) => `${r.project_name} ${r.client_name}`, filter: (r: any) => r.project_name },
-        { key: "a", header: "Kind of work", cell: (r: any) => <>{CATS.find((c) => c.key === r.category)?.label ?? "—"}{r.activity && <div className="text-[12.5px] text-[var(--muted)]">{r.activity}</div>}</>, sort: (r: any) => r.category ?? "", text: (r: any) => `${r.activity ?? ""} ${r.category}`, filter: (r: any) => CATS.find((c) => c.key === r.category)?.label },
-        { key: "t", header: "Task", cell: (r: any) => r.task ?? "—", text: (r: any) => r.task ?? "", filter: (r: any) => r.task ?? "No task" },
-        { key: "n", header: "Narration", cell: (r: any) => <span className="line-clamp-2 max-w-[38ch]">{plainText(r.description) || "—"}</span>, text: (r: any) => plainText(r.description), filter: false },
-        { key: "m", header: "Time", cell: (r: any) => hrs(r.minutes), sort: (r: any) => r.minutes, align: "right", text: (r: any) => String(r.minutes / 60) },
-        { key: "tr", header: "Tracking", cell: (r: any) => (r.offline ? <span title={r.offline_reason}>Offline</span> : r.tracker ?? (r.source === "eszy" ? "Here" : r.source)), text: (r: any) => (r.offline ? "offline" : r.source), filter: (r: any) => (r.offline ? "Offline" : "Tracked") },
-        { key: "s", header: "Status", cell: (r: any) => <Pill status={r.status} />, sort: (r: any) => r.status, text: (r: any) => r.status, filter: (r: any) => STATUS_NAME[r.status] ?? r.status },
-        { key: "i", header: "Invoice", cell: (r: any) => { const [st, l] = INV[r.invoice_state] ?? INV.not_invoiced; return <Pill status={st}>{l}</Pill>; }, sort: (r: any) => r.invoice_state ?? "", filter: (r: any) => (INV[r.invoice_state] ?? INV.not_invoiced)[1] },
-      ]} />
+    <SheetDays days={pg.rows} showPerson={!!showPerson} exportName={name} empty="No sheets in these dates."
+      totalLabel={<span>{days.length} {days.length === 1 ? "day" : "days"} · {rows.length} entries · Total <b className="tabnum text-[var(--text)]">{hrs(total)}</b></span>}
+      footer={<div className="mt-3 rounded-2xl border border-[var(--line)] bg-[var(--card)]"><Pager {...pg} noun="days" /></div>} />
   );
 }
 

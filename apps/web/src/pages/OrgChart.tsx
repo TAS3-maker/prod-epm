@@ -12,7 +12,9 @@ import { Button, Card, Combobox, Drawer, Empty, ErrorNote, Field, Input, PageHea
  * with branches that fold, a search that flies to a person, and a plain list view for keyboards and screen readers.
  */
 type P = { id: string; name: string; designation?: string; team_id?: string | null; team_name?: string; department_id?: string | null; department_name?: string; reporting_manager_id?: string | null; roles: string[]; role_keys: string[]; manager_id: string | null; is_owner: boolean; leads_team: boolean };
-type N = { p: P | null; label: string; sub: string; kids: N[]; x: number; y: number; w: number; depth: number; count: number; tone: Tone; id: string };
+type N = { p: P | null; label: string; sub: string; kids: N[]; x: number; y: number; w: number; depth: number; count: number; tone: Tone; id: string;
+  /** Set when this person sits in a stacked column under their manager: the column's spine x, its top, and whether it's the first in the column. */
+  stack?: { sx: number; top: number; first: boolean } };
 type Tone = { key: string; label: string; color: string };
 
 const TONES: Tone[] = [
@@ -53,22 +55,43 @@ function buildTree(people: P[], company: string): N {
   return { p: null, id: "__company", label: company, sub: `${people.length} people`, kids: top, x: 0, y: 0, w: 0, depth: 0, count: people.length, tone: { key: "co", label: "Company", color: "#7c3aed" } };
 }
 
-/** Classic tidy layout: each subtree is as wide as its children; parents sit centred above them. */
+const ROW_GAP = 14, INDENT = 26, STACK_MIN = 3, STACK_ROWS = 7;
+
+/**
+ * Tidy layout that stays compact for wide teams: people with no reports of their own are stacked in columns under their
+ * manager (up to 7 per column, joined by a line down the side), and only people with their own reports sit side by side.
+ * Without this a manager of 20 makes the chart 20 cards wide.
+ */
 function layout(root: N, folded: Set<string>) {
-  const visit = (n: N, depth: number, left: number): number => {
+  const visit = (n: N, depth: number, left: number, y: number): number => {
     n.depth = depth;
-    n.y = depth * (NODE_H + GAP_Y);
+    n.y = y;
+    n.stack = undefined;
     const kids = folded.has(n.id) ? [] : n.kids;
     if (!kids.length) { n.w = NODE_W; n.x = left; return NODE_W; }
+    const childY = y + NODE_H + GAP_Y;
+    const isLeaf = (k: N) => !k.kids.length || folded.has(k.id);
+    const leaves = kids.filter(isLeaf), branches = kids.filter((k) => !isLeaf(k));
+    const stack = leaves.length >= STACK_MIN ? leaves : [];
     let cursor = left;
-    for (const k of kids) cursor += visit(k, depth + 1, cursor) + GAP_X;
+    if (stack.length) {
+      const cols = Math.ceil(stack.length / STACK_ROWS), rows = Math.ceil(stack.length / cols);
+      for (let c = 0; c < cols; c++) {
+        const colX = cursor + c * (NODE_W + INDENT + GAP_X);
+        stack.slice(c * rows, (c + 1) * rows).forEach((k, r) => {
+          visit(k, depth + 1, colX + INDENT, childY + r * (NODE_H + ROW_GAP));
+          k.stack = { sx: colX + 8, top: childY - 18, first: r === 0 };
+        });
+      }
+      cursor += cols * (NODE_W + INDENT) + (cols - 1) * GAP_X + GAP_X;
+    }
+    for (const k of kids) if (!stack.includes(k)) cursor += visit(k, depth + 1, cursor, childY) + GAP_X;
     const width = Math.max(NODE_W, cursor - left - GAP_X);
-    const first = kids[0], last = kids[kids.length - 1];
-    n.x = (first.x + last.x) / 2;
+    n.x = left + width / 2 - NODE_W / 2;
     n.w = width;
     return width;
   };
-  visit(root, 0, 0);
+  visit(root, 0, 0, 0);
   const all: N[] = [];
   const walk = (n: N) => { all.push(n); if (!folded.has(n.id)) n.kids.forEach(walk); };
   walk(root);
@@ -250,11 +273,10 @@ function ChartCanvas({ root, folded, setFolded, search, setSearch, onOpen, meId 
 
   const fit = useCallback((animate = true) => {
     const minX = Math.min(...nodes.map((n) => n.x)), maxX = Math.max(...nodes.map((n) => n.x + NODE_W)), maxY = Math.max(...nodes.map((n) => n.y + NODE_H));
-    // Fit everything when it's readable; otherwise open at a readable zoom centred on the top of the tree.
+    // Fit the whole tree on screen (zoom in or press + to read a part of it).
     const fitK = Math.min((size.w - 60) / (maxX - minX), (size.h - 140) / (maxY + 20));
-    const k = Math.min(1.05, Math.max(0.62, fitK));
-    const top = nodes[0];
-    const cxw = fitK >= 0.62 ? (minX + maxX) / 2 : top.x + NODE_W / 2;
+    const k = Math.min(1.05, Math.max(0.15, fitK));
+    const cxw = (minX + maxX) / 2;
     const to = { k, x: size.w / 2 - cxw * k, y: 92 };
     if (animate) anim.current = { from: { ...view.current }, to, t0: performance.now() }; else view.current = to;
   }, [nodes, size]);
@@ -301,11 +323,22 @@ function ChartCanvas({ root, folded, setFolded, search, setSearch, onOpen, meId 
         for (const ch of n.kids) {
           const p = Math.min(1, Math.max(0, (since - ch.depth * 90) / 380));
           if (p <= 0) continue;
+          ctx.lineWidth = focus && (ch.id === focus || n.id === focus) ? 2.6 : 1.6;
+          ctx.globalAlpha = p;
+          if (ch.stack) {
+            // Stacked column: one curve from the manager to the top of the column, a line down its side, a tick to each card.
+            const { sx, top, first } = ch.stack, x1 = n.x + NODE_W / 2, y1 = n.y + NODE_H, cy = ch.y + NODE_H / 2;
+            ctx.strokeStyle = n.tone.color + "99";
+            ctx.beginPath();
+            if (first) { const my = y1 + (top - y1) / 2; ctx.moveTo(x1, y1); ctx.bezierCurveTo(x1, my, sx, my, sx, top); }
+            ctx.moveTo(sx, first ? top : ch.y - ROW_GAP - NODE_H / 2); ctx.lineTo(sx, cy - 8); ctx.quadraticCurveTo(sx, cy, sx + 8, cy); ctx.lineTo(ch.x, cy);
+            ctx.stroke();
+            continue;
+          }
           const x1 = n.x + NODE_W / 2, y1 = n.y + NODE_H, x2 = ch.x + NODE_W / 2, y2 = ch.y;
           const g = ctx.createLinearGradient(x1, y1, x2, y2);
           g.addColorStop(0, n.tone.color + "cc"); g.addColorStop(1, ch.tone.color + "99");
-          ctx.strokeStyle = g; ctx.lineWidth = focus && (ch.id === focus || n.id === focus) ? 2.6 : 1.6;
-          ctx.globalAlpha = p;
+          ctx.strokeStyle = g;
           ctx.beginPath();
           const my = y1 + (y2 - y1) / 2;
           ctx.moveTo(x1, y1); ctx.bezierCurveTo(x1, my, x2, my, x2, y1 + (y2 - y1) * p);

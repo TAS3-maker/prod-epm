@@ -9,6 +9,7 @@ import { get, post, qs } from "../lib/api";
 import { useSession } from "../lib/session";
 import { useAction } from "../lib/hooks";
 import { CATS } from "../components/Charts";
+import { SheetDays } from "../components/SheetDays";
 import {
   Button, Card, DataTable, DateRange, Empty, ErrorNote, PageHeader, Pager, Pill, SearchInput, Select, Spinner, Stat, StatGrid, Table, Tabs, cx, fmtDate, fmtDateTime, hrs, rangeFor, useConfirm, usePaged, useRange, RichText } from "../components/ui";
 
@@ -54,7 +55,8 @@ function Pending({ sheets, loading }: { sheets?: any[]; loading: boolean }) {
   const [project, setProject] = useState("");
   const [order, setOrder] = useState<"old" | "new">("old");
   const [sel, setSel] = useState<Set<string>>(new Set());
-  const [closed, setClosed] = useState<Set<string>>(new Set());
+  // Sheets start collapsed to one row; open one to see its entries.
+  const [opened, setOpened] = useState<Set<string>>(new Set());
   const all = sheets ?? [];
   const t = search.toLowerCase();
   const matches = (s: any) => (!project || s.entries.some((e: any) => e.project_id === project))
@@ -123,13 +125,13 @@ function Pending({ sheets, loading }: { sheets?: any[]; loading: boolean }) {
               <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={allOn} onChange={(e) => toggle(allIds, e.target.checked)} aria-label="Select every sheet shown" />
               {person ? people.find((p) => p.id === person)?.name : "All sheets"}<span className="font-normal text-[var(--muted)]">{list.length} waiting · {hrs(total)}</span>
             </label>
-            {list.length > 0 && <div className="flex gap-2"><Button size="sm" variant="secondary" busy={!!busy} onClick={() => reject(allIds)}><Undo2 />Send all back</Button><Button size="sm" busy={!!busy} onClick={() => approve(allIds)}><CheckCheck />Approve all {list.length}</Button></div>}
+            {list.length > 0 && <div className="flex gap-2"><Button size="sm" variant="ghost" onClick={() => setOpened(pg.rows.every((s) => opened.has(s.id)) ? new Set() : new Set(pg.rows.map((s) => s.id)))}>{pg.rows.every((s) => opened.has(s.id)) ? "Collapse all" : "Expand all"}</Button><Button size="sm" variant="secondary" busy={!!busy} onClick={() => reject(allIds)}><Undo2 />Send all back</Button><Button size="sm" busy={!!busy} onClick={() => approve(allIds)}><CheckCheck />Approve all {list.length}</Button></div>}
           </div>
           {!list.length ? <Empty title="Nothing matches">Try another search or project.</Empty> : (
             <div className="grid gap-3">
               {pg.rows.map((s) => (
-                <SheetCard key={s.id} s={s} showName={!person} open={!closed.has(s.id)} late={s.date < weekStart}
-                  onToggle={() => setClosed((x) => { const n = new Set(x); n.has(s.id) ? n.delete(s.id) : n.add(s.id); return n; })}
+                <SheetCard key={s.id} s={s} showName={!person} open={opened.has(s.id)} late={s.date < weekStart}
+                  onToggle={() => setOpened((x) => { const n = new Set(x); n.has(s.id) ? n.delete(s.id) : n.add(s.id); return n; })}
                   selected={sel.has(s.id)} onSelect={(v: boolean) => toggle([s.id], v)} onApprove={() => approve([s.id])} onReject={() => reject([s.id])} busy={!!busy} />
               ))}
               <Pager {...pg} noun="sheets" />
@@ -282,17 +284,11 @@ function History() {
         <DateRange value={range} onChange={setRange} />
       </div>
       <ErrorNote error={act.err} />
-      <DataTable dateFilter={false} rows={q.data} loading={q.isLoading} rowKey={(s: any) => s.id} exportName={`sheets-${status}`} searchPlaceholder="Search employee, project or date"
-        columns={[
-          { key: "d", header: "Date", cell: (s: any) => fmtDate(s.date, { weekday: "short", day: "numeric", month: "short" }), sort: (s: any) => s.date, text: (s: any) => s.date },
-          { key: "u", header: "Employee", cell: (s: any) => <Link to={`/people/${s.user_id}?tab=timesheet`} className="font-semibold hover:underline">{s.user_name}</Link>, sort: (s: any) => s.user_name, text: (s: any) => s.user_name },
-          { key: "p", header: "Projects", cell: (s: any) => <span className="text-[13px]">{[...new Set(s.entries.map((e: any) => e.project_name))].join(", ")}</span>, text: (s: any) => s.entries.map((e: any) => `${e.project_name} ${e.description}`).join(" ") },
-          { key: "w", header: "Work types", cell: (s: any) => <span className="text-[13px] text-[var(--muted)]">{[...new Set(s.entries.map((e: any) => e.activity_type).filter(Boolean))].join(", ") || "—"}</span> },
-          { key: "sub", header: "Submitted", cell: (s: any) => fmtDateTime(s.submitted_at), sort: (s: any) => s.submitted_at ?? "" },
-          { key: "dec", header: status === "approved" ? "Approved" : "Sent back", cell: (s: any) => fmtDateTime(s.decided_at), sort: (s: any) => s.decided_at ?? "" },
-          { key: "h", header: "Total", cell: (s: any) => <b>{hrs(s.minutes)}</b>, align: "right", sort: (s: any) => s.minutes, text: (s: any) => String(s.minutes / 60) },
-          { key: "x", header: "", cell: (s: any) => status === "approved" && canReopen && <Button size="sm" variant="ghost" onClick={() => act.run(() => post(`/sheets/${s.id}/reopen`), "Sheet reopened").then(() => q.refetch())}>Reopen</Button> },
-        ]} />
+      {q.isLoading ? <Spinner /> : (
+        <SheetDays exportName={`sheets-${status}`} empty={status === "approved" ? "No approved sheets in these dates." : "No sheets sent back in these dates."}
+          days={(q.data ?? []).map((s: any) => ({ ...s, entries: s.entries.map((e: any) => ({ ...e, activity: e.activity_type, task: e.task_title })) }))}
+          extra={(s) => status === "approved" && canReopen ? <Button size="sm" variant="ghost" onClick={() => act.run(() => post(`/sheets/${s.id}/reopen`), "Sheet reopened").then(() => q.refetch())}>Reopen</Button> : null} />
+      )}
     </>
   );
 }

@@ -121,7 +121,8 @@ timeRouter.get("/approvals/sheets", requirePerm("time.approve_team", "time.appro
   const q = z.object({ status: z.enum(["submitted", "approved", "rejected"]).default("submitted"), from: date.optional(), to: date.optional(), summary: z.enum(["1"]).optional() }).parse(req.query);
   const all = can(req, "time.approve_all");
   const sheets = (await db.query(
-    `SELECT s.*, u.name AS user_name, coalesce((SELECT sum(minutes) FROM time_entries e WHERE e.sheet_id = s.id),0)::int AS minutes,
+    `SELECT s.*, u.name AS user_name, t.name AS team_name, (SELECT name FROM users x WHERE x.id = s.decided_by) AS decided_by_name,
+       coalesce((SELECT sum(minutes) FROM time_entries e WHERE e.sheet_id = s.id),0)::int AS minutes,
        (SELECT kind FROM wfh_requests w WHERE w.user_id = s.user_id AND w.date = s.date AND w.status = 'approved') AS wfh
      FROM sheets s JOIN users u ON u.id = s.user_id LEFT JOIN teams t ON t.id = u.team_id
      WHERE s.status = $1 AND ($2 OR (coalesce(u.reporting_manager_id, t.lead_user_id) = $3 AND s.user_id <> $3))

@@ -203,7 +203,8 @@ reportingRouter.get("/reporting/person/:id", h(async (req, db) => {
   const [stats] = await timesheetStats(db, s, from, to, today, { userIds: [id], includeInactive: true }, true);
   if (!stats) throw notFound("This person doesn't fill timesheets");
   const entries = (await db.query(
-    `SELECT e.id, e.date, e.minutes, e.description, e.source, e.offline, e.offline_reason, s.status, p.id AS project_id, p.name AS project_name, c.name AS client_name,
+    `SELECT e.id, e.sheet_id, e.date, e.minutes, e.description, e.source, e.offline, e.offline_reason, s.status, (SELECT name FROM users x WHERE x.id = s.decided_by) AS decided_by_name,
+       p.id AS project_id, p.name AS project_name, c.name AS client_name,
        a.name AS activity, CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END AS category, tk.title AS task, tr.label AS tracker,
        ${INVOICE_STATE} AS invoice_state
      FROM time_entries e JOIN sheets s ON s.id = e.sheet_id JOIN projects p ON p.id = e.project_id JOIN clients c ON c.id = p.client_id
