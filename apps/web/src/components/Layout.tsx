@@ -11,6 +11,7 @@ import {
   Receipt, Settings, Users, Wallet, X, Building2, Percent, Network, StickyNote, ChevronsUpDown, CalendarRange, Activity, Sheet, PanelLeftClose, PanelLeftOpen, Timer, Workflow, ListTree, KeyRound, UserRound, History, Radar, IdCard, MessagesSquare, Columns3,
   ArrowLeftRight,
   Coffee, Factory, Package, ThumbsDown,
+  Settings2, FolderOpen, MessageCircle,
 } from "lucide-react";
 import type { Feature, Permission } from "@eszy/shared";
 import { useSession } from "../lib/session";
@@ -19,7 +20,7 @@ import { cx, fmtDateTime } from "./ui";
 import { Avatar } from "./Avatar";
 
 interface Item { to: string; label: string; icon: ReactNode; perms?: Permission[]; feature?: Feature; badge?: "approvals" | "leads" }
-const NAV: { group: string; items: Item[] }[] = [
+const NAV: { group: string; card?: boolean; items: Item[] }[] = [
   { group: "", items: [{ to: "/", label: "Dashboard", icon: <Home /> }] },
   {
     group: "My work",
@@ -44,6 +45,21 @@ const NAV: { group: string; items: Item[] }[] = [
       { to: "/leads", label: "Leads", icon: <PhoneCall />, feature: "sales_crm", badge: "leads" },
       { to: "/clients", label: "Clients", icon: <Building2 />, perms: ["clients.view", "projects.view_all", "invoices.view"] },
       { to: "/projects", label: "Projects", icon: <Briefcase /> },
+    ],
+  },
+  {
+    group: "Masters",
+    card: true,
+    items: [
+      { to: "/masters/project-sources", label: "Onboarding sources", icon: <FolderOpen />, perms: ["masters.manage"] },
+      { to: "/masters/project-accounts", label: "Source accounts", icon: <Briefcase />, perms: ["masters.manage"] },
+      { to: "/masters/communication-types", label: "Communication types", icon: <MessageCircle />, perms: ["masters.manage"] },
+      { to: "/masters/industries", label: "Industries", icon: <Factory />, perms: ["masters.manage"] },
+      { to: "/masters/services", label: "Services", icon: <Package />, perms: ["masters.manage"] },
+      { to: "/masters/lost-reasons", label: "Lost reasons", icon: <ThumbsDown />, perms: ["masters.manage"] },
+      { to: "/masters/project-stages", label: "Project stages", icon: <Columns3 />, perms: ["masters.manage"] },
+      { to: "/masters/activity-types", label: "Work types", icon: <ListTree />, perms: ["masters.manage"] },
+      { to: "/masters/nonproject-activities", label: "Non-project activities", icon: <Coffee />, perms: ["masters.manage"] },
     ],
   },
   {
@@ -72,20 +88,6 @@ const NAV: { group: string; items: Item[] }[] = [
       { to: "/accessories", label: "Accessories", icon: <Laptop /> },
       { to: "/notes", label: "Notes", icon: <StickyNote /> },
       { to: "/activity", label: "Activity", icon: <History />, perms: ["audit.view"] },
-    ],
-  },
-  {
-    group: "Masters and onboarding",
-    items: [
-      { to: "/masters/activity-types", label: "Work types", icon: <ListTree />, perms: ["masters.manage"] },
-      { to: "/masters/project-sources", label: "Onboarding sources", icon: <Radar />, perms: ["masters.manage"] },
-      { to: "/masters/project-accounts", label: "Onboarding accounts", icon: <IdCard />, perms: ["masters.manage"] },
-      { to: "/masters/communication-types", label: "Communication types", icon: <MessagesSquare />, perms: ["masters.manage"] },
-      { to: "/masters/project-stages", label: "Project stages", icon: <Columns3 />, perms: ["masters.manage"] },
-      { to: "/masters/industries", label: "Industries", icon: <Factory />, perms: ["masters.manage"] },
-      { to: "/masters/services", label: "Services", icon: <Package />, perms: ["masters.manage"] },
-      { to: "/masters/lost-reasons", label: "Lost reasons", icon: <ThumbsDown />, perms: ["masters.manage"] },
-      { to: "/masters/nonproject-activities", label: "Non-project activities", icon: <Coffee />, perms: ["masters.manage"] },
     ],
   },
   {
@@ -135,20 +137,25 @@ export function Layout() {
       {mini && <button onClick={toggle} aria-label="Expand the menu" title="Expand" className="mx-auto mb-2 grid size-9 place-items-center rounded-lg text-[var(--side-muted)] hover:bg-white/5 hover:text-white"><PanelLeftOpen className="size-4" /></button>}
       <div className={cx("scrollbar-thin flex-1 space-y-4 overflow-y-auto overflow-x-hidden pb-4", mini ? "px-2" : "px-3")}>
         {visible.map((g) => (
-          <div key={g.group}>
-            {g.group && (mini ? <div className="mx-auto mb-1.5 h-px w-6 bg-[var(--side-line)]" /> : <div className="mb-1 px-2.5 text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--side-muted)]">{g.group}</div>)}
-            <ul className="grid gap-0.5">
+          <div key={g.group} className={cx(g.card && !mini && "overflow-hidden rounded-2xl border border-[var(--side-line)] bg-white/[.03]")}>
+            {g.group && (mini ? <div className="mx-auto mb-1.5 h-px w-6 bg-[var(--side-line)]" />
+              : g.card
+                ? <div className="mb-1 flex items-center gap-2 border-b border-[var(--side-line)] bg-white/[.04] px-3.5 py-2.5 text-[11.5px] font-bold uppercase tracking-[.1em] text-[var(--side-text)]/90"><Settings2 className="size-3.5 text-[var(--side-muted)]" />{g.group}</div>
+                : <div className="mb-1 px-2.5 text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--side-muted)]">{g.group}</div>)}
+            <ul className={cx("grid gap-0.5", g.card && !mini && "p-1.5")}>
               {g.items.map((i) => (
                 <li key={i.to}>
                   <NavLink to={i.to} end={i.to === "/"} onClick={() => setOpen(false)} title={mini ? i.label : undefined}
                     className={({ isActive: pathActive }) => cx("group relative flex items-center gap-2.5 rounded-xl py-2 text-[14px] font-medium transition-colors [&_svg]:relative [&_svg]:size-[18px] [&_svg]:shrink-0",
                       mini ? "justify-center px-0" : "px-2.5",
-                      itemActive(i.to, pathActive, loc) ? "text-white" : "text-[var(--side-text)]/75 hover:bg-white/[.05] hover:text-white [&_svg]:text-[var(--side-muted)] hover:[&_svg]:text-white")}>
+                      g.card && !mini && "py-1.5", itemActive(i.to, pathActive, loc) ? "text-white" : "text-[var(--side-text)]/75 hover:bg-white/[.05] hover:text-white [&_svg]:text-[var(--side-muted)] hover:[&_svg]:text-white")}>
                     {({ isActive: pathActive }) => {
                       const on = itemActive(i.to, pathActive, loc);
                       return <>
                         {on && <motion.span layoutId={mobile ? "nav-active-m" : "nav-active"} className="absolute inset-0 rounded-xl bg-brand-gradient shadow-[0_0_0_1px_rgb(178_92_255/.45),0_6px_24px_-6px_rgb(168_85_247/.75)]" transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 40 }} />}
-                        {i.icon}
+                        {g.card && !mini
+                          ? <span className={cx("relative grid size-8 shrink-0 place-items-center rounded-full [&_svg]:!size-4", on ? "bg-white/20" : "bg-white/[.07] ring-1 ring-white/[.06]")}>{i.icon}</span>
+                          : i.icon}
                         {!mini && <span className="relative flex-1 truncate">{i.label}</span>}
                         {!!badgeCount(i.badge) && (mini
                           ? <span className="absolute right-1 top-1 size-2 rounded-full bg-[var(--neon)] shadow-[0_0_8px_var(--neon)]" />

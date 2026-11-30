@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Plus } from "lucide-react";
 import { CONTRACT_STATUS_LABEL, countryCurrency, formatMoney, frequencyPeriod, frequencyShort, frequencySpan, validateMilestone, validateProjectSetup } from "@eszy/shared";
 import { get, post } from "../lib/api";
-import { ClientPicker, CurrencyPicker, DueDaysPicker, SourcePicker } from "../components/Masters";
+import { AccountPicker, ChannelPicker, ClientPicker, CurrencyPicker, DueDaysPicker, SourcePicker } from "../components/Masters";
+import { useList } from "../lib/hooks";
 import { CyclePicker } from "../components/CyclePicker";
 import { useSession } from "../lib/session";
 import { Button, Choose, Combobox, ErrorNote, Field, Input, MoneyInput, Textarea, asFieldErrors, cx, fmtDate, focusFirstError, useToast } from "../components/ui";
@@ -74,7 +75,7 @@ export function NewProject() {
 
   const [kind, setKind] = useState<"client" | "internal">(billingOn ? "client" : "internal");
   const [f, setF] = useState({
-    clientId: params.get("clientId") ?? "", name: "", description: "", sourceId: null as string | null, startDate: nextMonday(),
+    clientId: params.get("clientId") ?? "", name: "", description: "", sourceId: null as string | null, accountId: null as string | null, communicationTypeIds: [] as string[], startDate: nextMonday(),
     ndaStatus: "not_needed", ndaSignedOn: "", msaStatus: "not_needed", msaSignedOn: "", internalTag: "In-House", budgetMinutes: null as number | null,
     billing: "hourly" as Billing, currency: home, channel: "direct", marketplace: "Upwork", contractRef: "", invoiceMode: "auto", dueDays: 7,
     hourlyRateMinor: 40_00 as number | null, cycle: "week", capOn: true, clientCapMinutes: 160 * 60 as number | null,
@@ -93,6 +94,13 @@ export function NewProject() {
   const [msTried, setMsTried] = useState(false);
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
   const client = (clients.data ?? []).find((c) => c.id === f.clientId);
+  // A source other than Direct (Etsy, Upwork…) has accounts on it: which one the work came through.
+  const sources = useList("project-sources");
+  const source = (sources.data ?? []).find((x: any) => x.id === f.sourceId);
+  const needsAccount = !!source && !/^direct\b/i.test(source.name);
+  const accounts = useList("project-accounts");
+  const account = (accounts.data ?? []).find((a: any) => a.id === f.accountId);
+  const comms = useList("communication-types");
   const cur = f.currency;
   const m = (minor: number | null | undefined) => formatMoney(minor ?? 0, cur);
 
@@ -126,7 +134,8 @@ export function NewProject() {
     setBusy(true);
     try {
       const r = await post("/projects/setup", {
-        kind, clientId: isC ? f.clientId || null : null, name: f.name, description: f.description, sourceId: isC ? f.sourceId : null, startDate: f.startDate,
+        kind, clientId: isC ? f.clientId || null : null, name: f.name, description: f.description, sourceId: isC ? f.sourceId : null,
+        accountId: isC && needsAccount ? f.accountId : null, communicationTypeIds: isC ? f.communicationTypeIds : [], startDate: f.startDate,
         leadId, salesUserId: f.salesUserId || null, callerUserId: f.callerUserId, serviceIds: f.serviceIds,
         ndaStatus: f.ndaStatus, ndaSignedOn: f.ndaStatus === "signed" ? f.ndaSignedOn || today : null, msaStatus: f.msaStatus, msaSignedOn: f.msaStatus === "signed" ? f.msaSignedOn || today : null,
         internalTag: f.internalTag, budgetMinutes: f.budgetMinutes,
@@ -152,9 +161,11 @@ export function NewProject() {
         <Field label="Project name" required error={E.name} className={isC ? "" : "sm:col-span-2"}><Input value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder={isC ? "e.g. Website redesign" : "e.g. TAS website, lookOn v2"} /></Field>
         <Field label="Description" className="sm:col-span-2"><Textarea plain rows={3} value={f.description} onChange={(e) => set({ description: e.target.value })} placeholder="Scope, goals and what is delivered." /></Field>
         {isC
-          ? <Field label="Source" hint={prefill.data ? "Copied from the lead." : "Where this project came from."}><SourcePicker value={f.sourceId} onChange={(x) => set({ sourceId: x })} placeholder="Choose…" /></Field>
+          ? <Field label="Source" hint={prefill.data ? "Copied from the lead." : "Where this project came from. Not there? Type it and choose Add."}><SourcePicker value={f.sourceId} onChange={(x) => set({ sourceId: x, accountId: null })} placeholder="Choose…" /></Field>
           : <Field label="Activity tag" hint="Every hour on this project gets this tag."><Combobox value={f.internalTag} clearable={false} onChange={(x) => set({ internalTag: x ?? "In-House" })} onCreate={async (n) => n} options={[...new Set(["In-House", "Product-Lab", f.internalTag])].map((t) => ({ value: t, label: t }))} /></Field>}
         <Field label="Start date" required error={E.startDate}><Input type="date" value={f.startDate} onChange={(e) => set({ startDate: e.target.value })} /></Field>
+        {isC && needsAccount && <Field label={`${source.name} account`} error={E.accountId} hint={`The ${source.name} account this work came through. Type “1046 shop name” and choose Add for a new one.`}><AccountPicker value={f.accountId} onChange={(x) => set({ accountId: x })} sourceId={f.sourceId} /></Field>}
+        {isC && <Field label="Communication types" className={needsAccount ? "" : "sm:col-span-2"} hint="How you talk to the client. Pick several, or type a new one and choose Add."><ChannelPicker value={f.communicationTypeIds} onChange={(x) => set({ communicationTypeIds: x })} placeholder="Search communications" /></Field>}
       </div>
       {isC && (
         <div className="mt-5 rounded-xl border border-[var(--line)]">
@@ -320,6 +331,8 @@ export function NewProject() {
   if (isC) {
     r("Contracts", `NDA: ${CONTRACT_STATUS_LABEL[f.ndaStatus]} · MSA: ${CONTRACT_STATUS_LABEL[f.msaStatus]}`);
     r("Pricing", f.billing === "hourly" ? "Hourly (time & materials) · Billed in arrears" : f.billing === "fixed" ? "Fixed price · Milestones" : `Retainer · ${f.retainerKind === "hours" ? `${h(f.retainerMinutes) || 0} h block` : "Flat fee"} · per ${frequencyPeriod(f.retainerPeriod)}`);
+    if (source) r("Source", needsAccount && account ? `${source.name} · ${account.account_ref ? `ID: ${account.account_ref} (${account.name})` : account.name}` : source.name);
+    if (f.communicationTypeIds.length) r("Communication", (comms.data ?? []).filter((c: any) => f.communicationTypeIds.includes(c.id)).map((c: any) => c.name).join(", "));
     r("Billing channel", f.channel === "marketplace" ? `${f.marketplace}${f.contractRef ? ` · ${f.contractRef}` : ""}` : "Direct client");
     r(f.billing === "hourly" ? "Rate" : f.billing === "fixed" ? "Price" : "Fee", f.billing === "hourly" ? `${m(f.hourlyRateMinor)}/h` : f.billing === "fixed" ? m(msTotal) : `${m(f.feeMinor)} per ${frequencyPeriod(f.retainerPeriod)}`);
     const dueTxt = f.dueDays ? `due ${f.dueDays} days after` : "due on receipt";

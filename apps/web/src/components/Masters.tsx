@@ -1,11 +1,11 @@
 import { useSession } from "../lib/session";
 import { opts, useAddToList, useList } from "../lib/hooks";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { COUNTRIES, CURRENCIES, countryName } from "@eszy/shared";
-import { get } from "../lib/api";
+import { get, post } from "../lib/api";
 import { ClientForm } from "../pages/Clients";
-import { Choose, Combobox, MultiSelect } from "./ui";
+import { Choose, Combobox, MultiSelect, useToast } from "./ui";
 
 /**
  * Pickers for the company's onboarding masters. Type a name that isn't there yet and choose "Add" to create it on the spot,
@@ -29,12 +29,31 @@ export function SourcePicker({ value, onChange, disabled, placeholder = "e.g. Up
     options={opts((list.data ?? []).filter((s) => s.active || s.id === value))} />;
 }
 
-export function AccountPicker({ value, onChange, sourceId, disabled, placeholder = "Select" }: { value: string | null; onChange: (v: string | null) => void; sourceId?: string | null; disabled?: boolean; placeholder?: string }) {
+/** "ID: 1046 (creative studio 99)" when the account has its platform ID, otherwise just the name. */
+export const accountLabel = (a: { name: string; account_ref?: string | null }) => (a.account_ref ? `ID: ${a.account_ref} (${a.name})` : a.name);
+/** "1046 creative studio 99" or "ID: 1046 (creative studio 99)" → the ID and the name; anything else is just a name. */
+const parseAccount = (q: string) => {
+  const m = /^\s*(?:id\s*[:#]?\s*)?([A-Za-z]{0,4}[-_]?\d[\w-]*)\s*[-–:(]?\s*(.+?)\)?\s*$/i.exec(q);
+  return m && m[2] ? { accountRef: m[1], name: m[2].trim() } : { accountRef: "", name: q.trim() };
+};
+/** The account on a source (an Etsy shop, an Upwork agency), filtered to the chosen source. */
+export function AccountPicker({ value, onChange, sourceId, disabled, placeholder = "Choose an account" }: { value: string | null; onChange: (v: string | null) => void; sourceId?: string | null; disabled?: boolean; placeholder?: string }) {
   const list = useList("project-accounts");
-  const add = useAddToList("project-accounts", () => ({ sourceId: sourceId ?? null }));
+  const qc = useQueryClient();
+  const toast = useToast();
   const canAdd = useCanAdd();
-  const options = (list.data ?? []).filter((a) => (a.active || a.id === value) && (!sourceId || !a.source_id || a.source_id === sourceId)).map((a) => ({ value: a.id, label: a.name, sub: a.source_name }));
-  return <Combobox value={value} onChange={onChange} disabled={disabled} placeholder={placeholder} onCreate={canAdd ? add : undefined} options={options} />;
+  const add = async (q: string) => {
+    try {
+      const row = await post<any>("/lists/project-accounts", { ...parseAccount(q), sourceId: sourceId ?? null });
+      await qc.invalidateQueries({ queryKey: ["list", "project-accounts"] });
+      toast(`Added ${accountLabel(row)}`);
+      return row.id as string;
+    } catch (e: any) { toast(e?.message ?? "Couldn't add it", "err"); return null; }
+  };
+  const options = (list.data ?? []).filter((a) => (a.active || a.id === value) && (!sourceId || !a.source_id || a.source_id === sourceId))
+    .map((a) => ({ value: a.id, label: accountLabel(a), sub: [a.source_name, a.profile_url].filter(Boolean).join(" · ") }));
+  return <Combobox value={value} onChange={onChange} disabled={disabled} placeholder={placeholder} searchPlaceholder="Search by ID or name" onCreate={canAdd ? add : undefined}
+    createLabel={(q) => { const p = parseAccount(q); return <>Add {p.accountRef ? `ID: ${p.accountRef} (${p.name})` : `“${p.name}”`}</>; }} options={options} />;
 }
 
 export function ChannelPicker({ value, onChange, placeholder = "e.g. Email, Slack, Microsoft Teams" }: { value: string[]; onChange: (v: string[]) => void; placeholder?: string }) {

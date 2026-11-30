@@ -44,7 +44,7 @@ const LISTS: Record<string, { table: string; extra?: string[] }> = {
   "communication-types": { table: "communication_types" },
   "project-sources": { table: "project_sources" },
   "activity-types": { table: "activity_types" },
-  "project-accounts": { table: "project_accounts", extra: ["source_id", "profile_url"] },
+  "project-accounts": { table: "project_accounts", extra: ["source_id", "profile_url", "account_ref"] },
   "project-stages": { table: "project_stages" },
   industries: { table: "industries" },
   services: { table: "services" },
@@ -79,7 +79,7 @@ workspaceRouter.get("/lists/:list", h(async (req, db) => {
   return (await db.query(`SELECT * FROM ${l.table} ORDER BY active DESC, name`)).rows;
 }));
 const listSchema = z.object({
-  name: z.string().trim().min(1).max(120), active: z.boolean().optional(), sourceId: uuid.nullable().optional(), profileUrl: z.string().optional(),
+  name: z.string().trim().min(1).max(120), active: z.boolean().optional(), sourceId: uuid.nullable().optional(), profileUrl: z.string().optional(), accountRef: z.string().trim().max(80).optional(),
   category: z.enum(["billable", "inhouse", "no_work"]).optional(), position: z.number().int().optional(), isDone: z.boolean().optional(),
 });
 /** Adds an item. Anyone who sets up clients or projects can add sources, accounts and channels straight from a picker; adding the same name again returns the existing one. */
@@ -100,7 +100,7 @@ workspaceRouter.post("/lists/:list", h(async (req, db) => {
     return (await db.query("INSERT INTO project_stages (tenant_id, name, position, is_done) VALUES ($1,$2,$3,$4) RETURNING *", [req.tenant!.id, b.name, pos, b.isDone ?? false])).rows[0];
   }
   if (l.table === "project_accounts") {
-    return (await db.query("INSERT INTO project_accounts (tenant_id, name, source_id, profile_url) VALUES ($1,$2,$3,$4) RETURNING *", [req.tenant!.id, b.name, b.sourceId ?? null, b.profileUrl ?? ""])).rows[0];
+    return (await db.query("INSERT INTO project_accounts (tenant_id, name, source_id, profile_url, account_ref) VALUES ($1,$2,$3,$4,$5) RETURNING *", [req.tenant!.id, b.name, b.sourceId ?? null, b.profileUrl ?? "", b.accountRef ?? ""])).rows[0];
   }
   if (l.table === "activity_types") return (await db.query("INSERT INTO activity_types (tenant_id, name, category) VALUES ($1,$2,$3) RETURNING *", [req.tenant!.id, b.name, b.category ?? "billable"])).rows[0];
   if (l.table === "nonproject_activities") {
@@ -121,7 +121,7 @@ workspaceRouter.put("/lists/:list/:id", requirePerm("masters.manage", "settings.
     await db.query("UPDATE nonproject_activities SET category = $2 WHERE id = $1", [id, b.category]);
   }
   if (l.table === "project_stages") await db.query("UPDATE project_stages SET position = coalesce($2, position), is_done = coalesce($3, is_done) WHERE id = $1", [id, b.position ?? null, b.isDone ?? null]);
-  if (l.table === "project_accounts") await db.query("UPDATE project_accounts SET source_id = CASE WHEN $2 THEN $3::uuid ELSE source_id END, profile_url = coalesce($4, profile_url) WHERE id = $1", [id, b.sourceId !== undefined, b.sourceId ?? null, b.profileUrl ?? null]);
+  if (l.table === "project_accounts") await db.query("UPDATE project_accounts SET source_id = CASE WHEN $2 THEN $3::uuid ELSE source_id END, profile_url = coalesce($4, profile_url), account_ref = coalesce($5, account_ref) WHERE id = $1", [id, b.sourceId !== undefined, b.sourceId ?? null, b.profileUrl ?? null, b.accountRef ?? null]);
   return { ok: true };
 }));
 
