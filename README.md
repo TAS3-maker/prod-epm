@@ -15,7 +15,7 @@ The eszy owner runs everything from the platform console at `admin.eszy.com`.
 
 ## What's new in this version (round 17)
 
-- **Masters in the sidebar.** A **Masters** section right below Sales and clients (fold it with its arrow) holds every list you can add to: Onboarding sources, Source accounts, Communication types, Industries, Services, Lost reasons, Project stages, Work types and Non-project activities.
+- **Masters in the sidebar.** A **Masters** section right below Sales and clients holds every list you can add to: Onboarding sources, Source accounts, Communication types, Industries, Services, Lost reasons, Project stages, Work types and Non-project activities.
 - **Source account on the project.** When the project's source isn't Direct (Etsy, Upwork, Fiverr…), the form asks which account on that source the work came through. Accounts show as **"ID: 1046 (creative studio 99)"**. Typing "1046 creative studio 99" and choosing Add saves the ID and the name. Each account's ID is set on the Source accounts page. Migration **020_account_ref.sql** adds the ID.
 - **Communication types on the project**: a searchable multi-select with the picked ones shown as chips (WhatsApp, Email, Slack…), and Add for a new one.
 

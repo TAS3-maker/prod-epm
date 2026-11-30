@@ -11,7 +11,7 @@ import {
   Receipt, Settings, Users, Wallet, X, Building2, Percent, Network, StickyNote, ChevronsUpDown, CalendarRange, Activity, Sheet, PanelLeftClose, PanelLeftOpen, Timer, Workflow, ListTree, KeyRound, UserRound, History, Radar, IdCard, MessagesSquare, Columns3,
   ArrowLeftRight,
   Coffee, Factory, Package, ThumbsDown,
-  FolderOpen, MessageCircle, ChevronDown,
+  FolderOpen, MessageCircle,
 } from "lucide-react";
 import type { Feature, Permission } from "@eszy/shared";
 import { useSession } from "../lib/session";
@@ -20,7 +20,7 @@ import { cx, fmtDateTime } from "./ui";
 import { Avatar } from "./Avatar";
 
 interface Item { to: string; label: string; icon: ReactNode; perms?: Permission[]; feature?: Feature; badge?: "approvals" | "leads" }
-const NAV: { group: string; foldable?: boolean; items: Item[] }[] = [
+const NAV: { group: string; items: Item[] }[] = [
   { group: "", items: [{ to: "/", label: "Dashboard", icon: <Home /> }] },
   {
     group: "My work",
@@ -49,7 +49,6 @@ const NAV: { group: string; foldable?: boolean; items: Item[] }[] = [
   },
   {
     group: "Masters",
-    foldable: true,
     items: [
       { to: "/masters/project-sources", label: "Onboarding sources", icon: <FolderOpen />, perms: ["masters.manage"] },
       { to: "/masters/project-accounts", label: "Source accounts", icon: <Briefcase />, perms: ["masters.manage"] },
@@ -117,9 +116,6 @@ export function Layout() {
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [astra, setAstra] = useState(false);
-  // Sections folded with their arrow (Masters), remembered on this browser. A folded section still opens while you're on one of its pages.
-  const [folded, setFolded] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem("eszy:nav-folded") ?? "[]")); } catch { return new Set(); } });
-  const toggleFold = (g: string) => setFolded((f) => { const n = new Set(f); if (n.has(g)) n.delete(g); else n.add(g); try { localStorage.setItem("eszy:nav-folded", JSON.stringify([...n])); } catch { /* private mode */ } return n; });
   const toggle = () => setCollapsed((c) => { try { localStorage.setItem(COLLAPSE_KEY, c ? "0" : "1"); } catch { /* private mode */ } return !c; });
   const visible = NAV.map((g) => ({ ...g, items: g.items.filter((i) => (!i.perms || can(...i.perms)) && (!i.feature || has(i.feature))) })).filter((g) => g.items.length);
   const approvals = useQuery({ queryKey: ["approvals-count"], queryFn: () => get<any[]>("/approvals/sheets?status=submitted"), enabled: can("time.approve_team", "time.approve_all"), refetchInterval: 120_000 });
@@ -142,13 +138,8 @@ export function Layout() {
         {visible.map((g) => (
           <div key={g.group}>
             {g.group && (mini ? <div className="mx-auto mb-1.5 h-px w-6 bg-[var(--side-line)]" />
-              : g.foldable
-                ? <button type="button" onClick={() => toggleFold(g.group)} aria-expanded={!folded.has(g.group)}
-                    className="mb-1 flex w-full items-center justify-between rounded-md px-2.5 text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--side-muted)] hover:text-[var(--side-text)]">
-                    {g.group}<ChevronDown className={cx("size-3.5 transition-transform", folded.has(g.group) && "-rotate-90")} />
-                  </button>
-                : <div className="mb-1 px-2.5 text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--side-muted)]">{g.group}</div>)}
-            {!(g.foldable && !mini && folded.has(g.group) && !g.items.some((i) => loc.pathname.startsWith(i.to))) && <ul className="grid gap-0.5">
+              : <div className="mb-1 px-2.5 text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--side-muted)]">{g.group}</div>)}
+            <ul className="grid gap-0.5">
               {g.items.map((i) => (
                 <li key={i.to}>
                   <NavLink to={i.to} end={i.to === "/"} onClick={() => setOpen(false)} title={mini ? i.label : undefined}
@@ -169,7 +160,7 @@ export function Layout() {
                   </NavLink>
                 </li>
               ))}
-            </ul>}
+            </ul>
           </div>
         ))}
       </div>
