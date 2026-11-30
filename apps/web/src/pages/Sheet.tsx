@@ -295,7 +295,7 @@ function DaySheet() {
         </Card>
       ) : (
         /* Layout B: the entry form on the left stays in view; the day's entries, totals and Submit are on the right. */
-        <div className={cx("grid items-start gap-5", showForm && "lg:grid-cols-[minmax(340px,420px)_minmax(0,1fr)]")}>
+        <div className={cx("grid items-start gap-5", showForm && "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]")}>
           {showForm && (
             <div className="grid gap-5 lg:sticky lg:top-4">
               <section className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5 shadow-[0_1px_2px_rgba(16,24,40,.05)]">
@@ -441,7 +441,7 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
   const usingOther = r.offline && r.offlineReason && !reasons.includes(r.offlineReason);
   return (
     <div className="grid gap-3">
-      <div className="grid gap-3">
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_200px]">
         <div className="min-w-0"><Label icon={<Briefcase />} required>Project</Label>
           <Combobox aria-label="Project" value={r.projectId || null} clearable={false} disabled={locked || !projects.length} searchPlaceholder="Search projects"
             placeholder={projects.length ? "Pick a project" : r.kind === "internal" ? "You're not on any internal project" : "You're not on any client project"}
@@ -450,7 +450,7 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
         </div>
         <TimeField r={r} locked={locked} set={set} />
       </div>
-      <div className="grid gap-3">
+      <div className="grid gap-3 xl:grid-cols-2">
         <div className="min-w-0"><Label icon={<ListChecks />}>Task</Label>
           <Combobox aria-label="Task" value={r.taskId} disabled={locked || !p?.tasks?.length} searchPlaceholder="Search tasks"
             placeholder={p?.tasks?.length ? "No particular task" : "This project has no open tasks"} onChange={(v) => set({ taskId: v })}
@@ -544,7 +544,7 @@ function NonProjectFields({ r, locked, set, np, projects, onSubmit }: { r: Row; 
           {!np.activities.length && <span className="text-[13px] text-[var(--muted)]">No activities yet. An admin adds them under Masters → Non-project activities.</span>}
         </div>
       </div>
-      <div className="grid gap-3">
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_200px]">
         <div className="min-w-0"><Label icon={<Link2 />}>Related project <span className="font-normal">· optional</span></Label>
           <Combobox aria-label="Related project" value={r.relatedProjectId} disabled={locked || !projects.length} searchPlaceholder="Search projects"
             placeholder={projects.length ? (act?.category === "no_work" ? "Which project were you waiting on?" : "Which project was it for?") : "You're not on any project"}
