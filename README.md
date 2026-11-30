@@ -13,6 +13,17 @@ Multi-company (SaaS) version of EPM. Each company gets its own panel at `<compan
 The eszy owner runs everything from the platform console at `admin.eszy.com`.
 
 
+## What's new in this version (round 16)
+
+- **Searchable dropdowns everywhere** on the lead, client and project forms: type to filter, use the arrow keys and Enter. Lists you can extend (sources, industries, services, lost reasons, marketplaces) offer "Add" for a name that isn't there. The client dropdown has **+ New client**, which opens the New client form on the spot and picks the new client. Country and currency are searchable by name or code. Payment terms accept any number of days, e.g. type 20 for "Net 20 days".
+- **Billing cycle at any interval.** Hourly projects and retainers can be invoiced weekly, bi-weekly, monthly, quarterly, half-yearly or yearly, or at a **custom interval**: every 1–365 days, 1–52 weeks or 1–24 months. Type "3 weeks" in the search, or choose Custom interval. The project's billing settings use the same picker. Migration **019_billing_cycles.sql** allows the new values.
+- **Lead page redesigned.** One stage tracker you can click to move the lead, with Mark won / Mark lost beside it. Key facts (budget, priority, next follow-up, calls) sit at the top, and calls are logged with one click on the outcome above a call timeline. The People and Details panels are compact.
+- **Validation on leads, clients and projects.** Every problem is shown on its field when you save, and the page scrolls to the first one. The server checks the same rules (`packages/shared/src/validate.ts`):
+  - **Leads:** name or company, an email or phone, valid email, phone and website, a source, and a follow-up time in the future.
+  - **Calls:** "Call back later" needs a callback time, and "Not interested" needs a note.
+  - **Clients:** a name, a country, a valid email and website, and a tax ID in the country's format (e.g. a 15-character GSTIN) unless the client is not registered for tax.
+  - **Projects:** a name, client, start date and currency; a rate, cap, fee and hours where they apply; milestones with names, hours and prices; contract signing dates; and authorization hours no more than one person can work.
+
 ## What's new in this version (round 15)
 
 ### Client and project set-up (as in the Lead to Payment guide)

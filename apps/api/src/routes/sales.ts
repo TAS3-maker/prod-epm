@@ -8,7 +8,8 @@ import {
 import { can, h, userId } from "../lib/context";
 import { requirePerm } from "../lib/auth";
 import { requireFeature } from "../lib/tenant";
-import { badRequest, forbidden, notFound } from "../lib/errors";
+import { badRequest, check, forbidden, notFound } from "../lib/errors";
+import { validateCall, validateClient, validateLead } from "@eszy/shared";
 import { audit, notify, usersWithPermission, usersWithRole } from "../lib/audit";
 import { PROJECT_RATES_SQL } from "../services/rates";
 
@@ -141,6 +142,7 @@ async function leadTitle(db: any, b: { title?: string; company?: string; contact
 
 salesRouter.post("/leads", requireFeature("sales_crm"), requirePerm("leads.create"), h(async (req, db) => {
   const b = leadCreateSchema.parse(req.body);
+  check(validateLead(b, { isNew: true }));
   const uid = userId(req);
   const src = await resolveSource(db, b.sourceId, b.source);
   const title = await leadTitle(db, b);
@@ -178,6 +180,12 @@ salesRouter.put("/leads/:id", requireFeature("sales_crm"), h(async (req, db) => 
   const raw = req.body ?? {};
   if (raw.status === "lost") throw badRequest("Use Mark as lost and pick a reason");
   const b = leadInputSchema.partial().extend({ status: z.enum(LEAD_MANUAL_STAGES).optional() }).parse(raw);
+  // The lead as it would be after this change, checked only on the fields being changed.
+  check(validateLead({
+    contactName: b.contactName ?? l.contact_name, company: b.company ?? l.company, email: b.email ?? l.email, phone: b.phone ?? l.phone, website: b.website ?? l.website,
+    title: b.title ?? l.title, estimatedValueMinor: b.estimatedValueMinor !== undefined ? b.estimatedValueMinor : l.estimated_value_minor,
+    budgetCurrency: (b.budgetCurrency ?? l.budget_currency) || (await getSettings(db)).locale.currency,
+  }, { isNew: false }), Object.keys(raw).concat(raw.email !== undefined || raw.phone !== undefined ? ["email"] : []));
   if (b.status && b.status !== l.status) {
     notWhileUnreviewed(l);
     if (LEAD_CLOSED.includes(l.status)) throw badRequest("This lead is closed. Its stage can't be changed.");
@@ -246,6 +254,7 @@ salesRouter.post("/leads/:id/assign", requireFeature("sales_crm"), h(async (req,
 salesRouter.post("/leads/:id/calls", requireFeature("sales_crm"), h(async (req, db) => {
   const l = await loadLead(req, db, uuid.parse(req.params.id));
   const b = leadCallSchema.parse(req.body);
+  check(validateCall(b));
   const uid = userId(req);
   if (l.caller_id !== uid && l.bringer_id !== uid && !can(req, "leads.manage")) throw forbidden("Only the assigned caller or the bringer can log calls");
   notWhileUnreviewed(l);
@@ -462,6 +471,7 @@ const stateFor = (country: string, state: string | undefined, taxId: string | un
 
 salesRouter.post("/clients", requirePerm("clients.manage"), h(async (req, db) => {
   const b = clientInputSchema.parse(req.body);
+  check(validateClient(b));
   b.state = stateFor(b.country, b.state, b.taxId);
   const c = (await db.query(
     `INSERT INTO clients (tenant_id, name, company, email, phone, country, state, tax_id, address, created_by, client_type, hiring_id, source_id, account_id,
@@ -478,6 +488,16 @@ salesRouter.put("/clients/:id", requirePerm("clients.manage"), h(async (req, db)
   const raw = req.body ?? {};
   const b = clientInputSchema.partial().parse(raw);
   const id = uuid.parse(req.params.id);
+  {
+    const c = (await db.query("SELECT * FROM clients WHERE id = $1", [id])).rows[0];
+    if (!c) throw notFound("Client not found");
+    // Checked as the client would be after the change, only on the fields this request sends.
+    const notReg = "taxNotRegistered" in raw ? !!b.taxNotRegistered : c.tax_not_registered;
+    check(validateClient({
+      name: b.name ?? c.name, country: b.country ?? c.country, email: b.email ?? c.email, phone: b.phone ?? c.phone, website: b.website ?? c.website,
+      legalName: b.legalName ?? c.legal_name, taxId: b.taxId ?? c.tax_id, taxNotRegistered: notReg, dueDays: "dueDays" in raw ? b.dueDays : c.due_days,
+    }), Object.keys(raw));
+  }
   await db.query(
     `UPDATE clients SET name=coalesce($2,name), company=coalesce($3,company), email=coalesce($4,email), phone=coalesce($5,phone), country=coalesce($6,country),
        state=coalesce($7,state), tax_id=coalesce($8,tax_id), address=coalesce($9,address), client_type=coalesce($10,client_type), hiring_id=coalesce($11,hiring_id),

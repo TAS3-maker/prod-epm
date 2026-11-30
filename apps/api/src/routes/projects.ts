@@ -1,10 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
-import { ONBOARDING_KEYS, projectSetupSchema, billingLineInputSchema, extraHoursSchema, projectCreateSchema, projectInputSchema, projectOnboardingSchema } from "@eszy/shared";
+import { ONBOARDING_KEYS, validateProjectSetup, projectSetupSchema, billingLineInputSchema, extraHoursSchema, projectCreateSchema, projectInputSchema, projectOnboardingSchema } from "@eszy/shared";
 import { can, h, userId } from "../lib/context";
 import { requirePerm } from "../lib/auth";
 import { requireFeature } from "../lib/tenant";
-import { badRequest, conflict, forbidden, notFound } from "../lib/errors";
+import { badRequest, check, conflict, forbidden, notFound } from "../lib/errors";
 import { audit, auditChange, notify, snapshot } from "../lib/audit";
 import { getSettings } from "../lib/settings";
 import { todayIn } from "../lib/dates";
@@ -14,7 +14,7 @@ import { projectCap, projectRemaining, taskBudget } from "../services/time";
 import { PROJECT_RATES_SQL } from "../services/rates";
 import { invoiceBillingLine, invoiceRetainerPeriod, recordPayment, runProjectBilling } from "../services/invoices";
 import { setupProject } from "../services/setup";
-import { formatMinutes, FREQUENCY_LABEL, INVOICE_FREQUENCIES, capPeriodsPerInvoice, isWeekly, upcomingRuns } from "@eszy/shared";
+import { formatMinutes, frequencyLabel, isDaily, isFrequency, capPeriodsPerInvoice, isWeekly, upcomingRuns } from "@eszy/shared";
 
 export const projectsRouter = Router();
 const billingFeature = requireFeature("projects_billing");
@@ -153,6 +153,7 @@ projectsRouter.post("/projects", requirePerm("projects.manage", "projects.billin
 /** The New project form: client or internal work, billing terms and employee hour authorization. */
 projectsRouter.post("/projects/setup", requirePerm("projects.manage", "projects.billing"), h(async (req, db) => {
   const b = projectSetupSchema.parse(req.body);
+  check(validateProjectSetup({ ...b, capOn: b.clientCapMinutes != null }));
   if (b.kind === "client" && !req.tenant!.features.has("projects_billing")) throw forbidden("Billing isn't part of your plan. Create internal work, or ask the owner to upgrade.");
   if (b.kind === "client" && !can(req, "projects.billing") && !can(req, "projects.manage")) throw forbidden();
   const s = await getSettings(db);
@@ -175,7 +176,7 @@ const billingSchema = z.object({
   dueDays: z.number().int().min(0).nullable().optional(), dueSoonDays: z.number().int().min(0).max(60).nullable().optional(),
   dueSoonClientEmail: z.boolean().nullable().optional(), invoicing: z.enum(["one_time", "recurring"]).optional(),
   nextBillingDate: z.string().nullable().optional(),
-  invoiceFrequency: z.enum(INVOICE_FREQUENCIES).nullable().optional(), invoiceWeekday: z.number().int().min(0).max(6).nullable().optional(),
+  invoiceFrequency: z.string().refine(isFrequency, "Pick how often invoices are created").nullable().optional(), invoiceWeekday: z.number().int().min(0).max(6).nullable().optional(),
   invoiceMonthDay: z.number().int().min(0).max(28).nullable().optional(), invoiceStartsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
 });
 
@@ -221,12 +222,12 @@ projectsRouter.put("/projects/:id", h(async (req, db) => {
       const billingType = p.billing_type, capPeriod = b.billingPeriod !== undefined ? b.billingPeriod : p.billing_period;
       const sched = { frequency: b.invoiceFrequency, weekday: b.invoiceWeekday ?? null, monthDay: b.invoiceMonthDay ?? null, startsOn: b.invoiceStartsOn ?? p.start_date ?? todayIn((await getSettings(db)).locale.timezone) };
       if (isWeekly(sched.frequency) && sched.weekday == null) throw badRequest("Pick the day of the week invoices are created");
-      if (!isWeekly(sched.frequency) && sched.monthDay == null) throw badRequest("Pick the day of the month invoices are created");
+      if (!isWeekly(sched.frequency) && !isDaily(sched.frequency) && sched.monthDay == null) throw badRequest("Pick the day of the month invoices are created");
       if (p.type === "hourly" && billingType === "prepaid" && capPeriodsPerInvoice(capPeriod, sched.frequency) == null)
-        throw badRequest(`A ${capPeriod}ly billing cap can't be invoiced ${FREQUENCY_LABEL[sched.frequency].toLowerCase()}. Pick a schedule that fits whole ${capPeriod}s.`);
+        throw badRequest(`A ${capPeriod}ly billing cap can't be invoiced ${frequencyLabel(sched.frequency).toLowerCase()}. Pick a schedule that fits whole ${capPeriod}s.`);
       const today = todayIn((await getSettings(db)).locale.timezone);
       put("invoice_frequency", sched.frequency); put("invoice_weekday", isWeekly(sched.frequency) ? sched.weekday : null);
-      put("invoice_month_day", isWeekly(sched.frequency) ? null : sched.monthDay); put("invoice_starts_on", sched.startsOn);
+      put("invoice_month_day", isWeekly(sched.frequency) || isDaily(sched.frequency) ? null : sched.monthDay); put("invoice_starts_on", sched.startsOn);
       if (b.invoicing === undefined) put("invoicing", "recurring");
       if (b.nextBillingDate === undefined) put("next_billing_date", upcomingRuns(sched, 1, sched.startsOn > today ? sched.startsOn : today)[0]);
     } else {

@@ -67,6 +67,17 @@ export function Field({ label, hint, error, children, info, className, required 
     </label>
   );
 }
+/** After a failed save: scroll to the first field with an error and put the cursor in it. */
+export function focusFirstError() {
+  requestAnimationFrame(() => {
+    const el = document.querySelector<HTMLElement>("[data-invalid=true]");
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.querySelector<HTMLElement>("input:not([disabled]), textarea, button[aria-haspopup], select")?.focus({ preventScroll: true });
+  });
+}
+/** Turns field → message into the { field: [message] } shape the server uses, so both show the same way. */
+export const asFieldErrors = (e: Record<string, string>) => Object.fromEntries(Object.entries(e).map(([k, m]) => [k, [m]])) as Record<string, string[]>;
 const inputBase = "rounded-xl border border-[var(--line)] bg-[var(--card)] px-3 text-[14px] outline-none transition placeholder:text-[var(--muted)]/70 focus:border-[var(--brand-2)] focus:ring-[3px] focus:ring-[var(--brand-2)]/20 disabled:bg-[var(--bg)] disabled:text-[var(--muted)]";
 const inputCls = (c?: string) => cx(inputBase, !/(^|\s)w-/.test(c ?? "") && "w-full", !/(^|\s)(h-|py-)/.test(c ?? "") && "h-10", c);
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...p }, ref) {
@@ -136,56 +147,98 @@ export interface Opt { value: string; label: string; sub?: string }
 /** A dropdown with a search box, for long lists of people, projects or clients. */
 /** Type a name that isn't in the list and press "Add" to create it (when onCreate is given). */
 type CreateFn = (label: string) => Promise<string | null | undefined>;
-function CreateRow({ q, options, onCreate, onCreated, busy, setBusy }: { q: string; options: Opt[]; onCreate?: CreateFn; onCreated: (v: string) => void; busy: boolean; setBusy: (b: boolean) => void }) {
+function CreateRow({ q, options, onCreate, onCreated, busy, setBusy, createLabel }: { q: string; options: Opt[]; onCreate?: CreateFn; onCreated: (v: string) => void; busy: boolean; setBusy: (b: boolean) => void; createLabel?: (q: string) => ReactNode }) {
   const label = q.trim();
   if (!onCreate || !label || options.some((o) => o.label.toLowerCase() === label.toLowerCase())) return null;
   return (
     <li className="border-t border-[var(--line)]">
       <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { const v = await onCreate(label); if (v) onCreated(v); } finally { setBusy(false); } }}
         className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[14px] font-semibold text-[var(--brand)] hover:bg-[var(--bg)] disabled:opacity-60">
-        <Plus className="size-4" />{busy ? "Adding…" : <>Add “{label}”</>}
+        <Plus className="size-4" />{busy ? "Adding…" : createLabel ? createLabel(label) : <>Add “{label}”</>}
       </button>
     </li>
   );
 }
-export function Combobox({ value, onChange, options, placeholder = "Select", clearable = true, disabled, onCreate }: { value: string | null | undefined; onChange: (v: string | null) => void; options: Opt[]; placeholder?: string; clearable?: boolean; disabled?: boolean; onCreate?: CreateFn }) {
+/**
+ * A dropdown you can search. With `onCreate`, typing a name that isn't there offers "Add …"; with `addAction`, a
+ * "+ New …" button is always at the bottom (e.g. to open the full New client form).
+ */
+export function Combobox({ value, onChange, options, placeholder = "Select", clearable = true, disabled, onCreate, createLabel, addAction, searchPlaceholder, id, "aria-label": ariaLabel }: {
+  value: string | null | undefined; onChange: (v: string | null) => void; options: Opt[]; placeholder?: string; clearable?: boolean; disabled?: boolean;
+  onCreate?: CreateFn; createLabel?: (q: string) => ReactNode; addAction?: { label: string; onClick: (q: string) => void }; searchPlaceholder?: string; id?: string; "aria-label"?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
+  const [hi, setHi] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const pop = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   useOutside(ref, () => setOpen(false), pop);
   const sel = options.find((o) => o.value === value);
-  const list = options.filter((o) => !q || `${o.label} ${o.sub ?? ""}`.toLowerCase().includes(q.toLowerCase())).slice(0, 100);
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const list = options.filter((o) => { const t = `${o.label} ${o.sub ?? ""}`.toLowerCase(); return words.every((w) => t.includes(w)); }).slice(0, 200);
+  useEffect(() => { setHi(Math.max(0, list.findIndex((o) => o.value === value))); }, [open, q]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { listRef.current?.querySelector(`[data-i="${hi}"]`)?.scrollIntoView({ block: "nearest" }); }, [hi]);
+  const pick = (v: string) => { onChange(v); setOpen(false); setQ(""); };
+  const create = async () => { if (!onCreate || !q.trim() || busy) return; setBusy(true); try { const v = await onCreate(q.trim()); if (v) pick(v); } finally { setBusy(false); } };
   return (
     <div ref={ref} className="relative">
-      <button type="button" disabled={disabled} onClick={() => setOpen((o) => !o)} className={cx(inputBase, "flex h-10 w-full items-center justify-between gap-2 text-left")}>
+      <button type="button" id={id} aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={open} disabled={disabled} onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) => { if ((e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") && !open) { e.preventDefault(); setOpen(true); } }}
+        className={cx(inputBase, "flex h-10 w-full items-center justify-between gap-2 text-left")}>
         <span className={cx("truncate", !sel && "text-[var(--muted)]")}>{sel?.label ?? placeholder}</span>
         <span className="flex items-center gap-1">
-          {clearable && sel && <span role="button" tabIndex={0} aria-label="Clear" onClick={(e) => { e.stopPropagation(); onChange(null); }} className="rounded p-0.5 text-[var(--muted)] hover:bg-black/5"><X className="size-3.5" /></span>}
-          <ChevronDown className="size-4 text-[var(--muted)]" />
+          {clearable && sel && !disabled && <span role="button" tabIndex={-1} aria-label="Clear" onClick={(e) => { e.stopPropagation(); onChange(null); }} className="rounded p-0.5 text-[var(--muted)] hover:bg-black/5"><X className="size-3.5" /></span>}
+          <ChevronDown className={cx("size-4 text-[var(--muted)] transition", open && "rotate-180")} />
         </span>
       </button>
       {open && (
         <Floating anchor={ref} pop={pop} match minWidth={224} className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--card)] shadow-[0_18px_50px_-12px_rgba(20,10,50,.35)]">
-          <div className="border-b border-[var(--line)] p-2"><Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={onCreate ? "Search or type a new name" : "Type to search"} className="h-9"
-            onKeyDown={async (e) => { if (e.key === "Enter" && onCreate && q.trim() && !list.length && !busy) { e.preventDefault(); setBusy(true); try { const v = await onCreate(q.trim()); if (v) { onChange(v); setOpen(false); setQ(""); } } finally { setBusy(false); } } }} /></div>
-          <ul className="max-h-64 overflow-y-auto py-1" role="listbox">
-            {list.map((o) => (
+          <div className="border-b border-[var(--line)] p-2">
+            <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={searchPlaceholder ?? (onCreate ? "Search or type a new one" : "Type to search")} className="h-9"
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown") { e.preventDefault(); setHi((i) => Math.min(list.length - 1, i + 1)); }
+                else if (e.key === "ArrowUp") { e.preventDefault(); setHi((i) => Math.max(0, i - 1)); }
+                else if (e.key === "Escape") { e.preventDefault(); setOpen(false); setQ(""); }
+                else if (e.key === "Tab") setOpen(false);
+                else if (e.key === "Enter") {
+                  e.preventDefault();
+                  const exact = list.find((o) => o.label.toLowerCase() === q.trim().toLowerCase());
+                  if (exact) pick(exact.value); else if (list[hi]) pick(list[hi].value); else void create();
+                }
+              }} />
+          </div>
+          <ul ref={listRef} className="max-h-64 overflow-y-auto py-1" role="listbox">
+            {list.map((o, i) => (
               <li key={o.value}>
-                <button type="button" onClick={() => { onChange(o.value); setOpen(false); setQ(""); }} className={cx("flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[14px] hover:bg-[var(--bg)]", o.value === value && "font-semibold")}>
-                  <span className="min-w-0"><span className="block truncate">{o.label}</span>{o.sub && <span className="block truncate text-[12.5px] text-[var(--muted)]">{o.sub}</span>}</span>
-                  {o.value === value && <Check className="size-4 text-[var(--brand)]" />}
+                <button type="button" data-i={i} role="option" aria-selected={o.value === value} onMouseEnter={() => setHi(i)} onClick={() => pick(o.value)}
+                  className={cx("flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[14px]", i === hi && "bg-[var(--bg)]", o.value === value && "font-semibold")}>
+                  <span className="min-w-0"><span className="block truncate">{o.label}</span>{o.sub && <span className="block truncate text-[12.5px] font-normal text-[var(--muted)]">{o.sub}</span>}</span>
+                  {o.value === value && <Check className="size-4 shrink-0 text-[var(--brand)]" />}
                 </button>
               </li>
             ))}
             {!list.length && !(onCreate && q.trim()) && <li className="px-3 py-4 text-center text-[13px] text-[var(--muted)]">No matches</li>}
-            <CreateRow q={q} options={options} onCreate={onCreate} busy={busy} setBusy={setBusy} onCreated={(v) => { onChange(v); setOpen(false); setQ(""); }} />
+            <CreateRow q={q} options={options} onCreate={onCreate} busy={busy} setBusy={setBusy} createLabel={createLabel} onCreated={pick} />
           </ul>
+          {addAction && (
+            <button type="button" onClick={() => { const t = q.trim(); setOpen(false); setQ(""); addAction.onClick(t); }}
+              className="flex w-full items-center gap-2 border-t border-[var(--line)] px-3 py-2.5 text-left text-[14px] font-semibold text-[var(--brand)] hover:bg-[var(--bg)]">
+              <Plus className="size-4" />{addAction.label}
+            </button>
+          )}
         </Floating>
       )}
     </div>
   );
+}
+/** A fixed list of choices as a searchable dropdown: `options` are [value, label] pairs or {value,label,sub}. */
+export function Choose({ value, onChange, options, placeholder = "Select", ...rest }: Omit<Parameters<typeof Combobox>[0], "options" | "onChange" | "value"> & {
+  value: string | number | null | undefined; onChange: (v: string) => void; options: (readonly [string | number, string] | Opt)[];
+}) {
+  const opts: Opt[] = options.map((o) => (Array.isArray(o) ? { value: String(o[0]), label: o[1] } : (o as Opt)));
+  return <Combobox clearable={false} {...rest} value={value == null ? null : String(value)} onChange={(v) => v != null && onChange(v)} options={opts} placeholder={placeholder} />;
 }
 /** Pick several from a long list; picked items show as removable chips. */
 export function MultiSelect({ value, onChange, options, placeholder = "Add", onCreate }: { value: string[]; onChange: (v: string[]) => void; options: Opt[]; placeholder?: string; onCreate?: CreateFn }) {

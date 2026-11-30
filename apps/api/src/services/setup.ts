@@ -1,3 +1,4 @@
+import { isDaily, isWeekly } from "@eszy/shared";
 import type { Db } from "@eszy/db";
 import { projectInputSchema, type CompanySettings, type ProjectInput, type ProjectSetup } from "@eszy/shared";
 import { badRequest, notFound } from "../lib/errors";
@@ -56,8 +57,9 @@ export async function setupProject(db: Db, tenantId: string, settings: CompanySe
     const auto = s.invoiceMode === "auto";
     input = {
       ...base, type: "hourly", billingType: "postpaid", hourlyRateMinor: s.hourlyRateMinor!, invoicing: auto ? "recurring" : "one_time",
-      billingPeriod: auth?.period ?? s.cycle,
-      ...(auto ? { invoiceFrequency: s.cycle, invoiceWeekday: s.cycle === "week" ? settings.locale.weekStartsOn : null, invoiceMonthDay: s.cycle === "month" ? 1 : null, invoiceStartsOn: s.startDate } : {}),
+      billingPeriod: auth?.period ?? (s.cycle === "week" || s.cycle === "month" ? s.cycle : null),
+      // Weekly cycles close on the company's first day of the week, monthly ones on the 1st; "every n days" counts from the start date.
+      ...(auto ? { invoiceFrequency: s.cycle as any, invoiceWeekday: isWeekly(s.cycle) ? settings.locale.weekStartsOn : null, invoiceMonthDay: isWeekly(s.cycle) || isDaily(s.cycle) ? null : 1, invoiceStartsOn: s.startDate } : {}),
     };
     extra.client_cap_minutes = s.clientCapMinutes ?? null;
   } else if (s.billing === "fixed") {
@@ -68,12 +70,12 @@ export async function setupProject(db: Db, tenantId: string, settings: CompanySe
     };
   } else {
     // Retainer: the first fee covers the period starting on the first invoice date.
-    const first = s.firstInvoiceOn ?? (s.retainerPeriod === "week" ? s.startDate : firstOfNextMonth(s.startDate));
+    const first = s.firstInvoiceOn ?? (isWeekly(s.retainerPeriod) || isDaily(s.retainerPeriod) ? s.startDate : firstOfNextMonth(s.startDate));
     input = { ...base, type: "retainer", invoicing: "recurring" };
     Object.assign(extra, {
       price_minor: s.feeMinor, retainer_kind: s.retainerKind, retainer_minutes: s.retainerKind === "hours" ? s.retainerMinutes ?? null : null,
-      invoice_frequency: s.retainerPeriod, invoice_weekday: s.retainerPeriod === "week" ? dow(first) : null,
-      invoice_month_day: s.retainerPeriod === "week" ? null : dom(first) > 28 ? 0 : dom(first), invoice_starts_on: first, next_billing_date: first,
+      invoice_frequency: s.retainerPeriod, invoice_weekday: isWeekly(s.retainerPeriod) ? dow(first) : null,
+      invoice_month_day: isWeekly(s.retainerPeriod) || isDaily(s.retainerPeriod) ? null : dom(first) > 28 ? 0 : dom(first), invoice_starts_on: first, next_billing_date: first,
       status: s.invoiceMode === "auto" ? "awaiting_payment" : "active",
     });
   }

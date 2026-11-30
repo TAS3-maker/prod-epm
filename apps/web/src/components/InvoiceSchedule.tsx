@@ -1,6 +1,7 @@
 import { CalendarClock } from "lucide-react";
-import { FREQUENCY_LABEL, INVOICE_FREQUENCIES, WEEKDAYS, capPeriodsPerInvoice, describeSchedule, isWeekly, upcomingRuns, type InvoiceFrequency } from "@eszy/shared";
-import { Field, Input, Select, fmtDate, iso } from "./ui";
+import { frequencyLabel, WEEKDAYS, capPeriodsPerInvoice, describeSchedule, isDaily, isWeekly, upcomingRuns, type InvoiceFrequency } from "@eszy/shared";
+import { CyclePicker } from "./CyclePicker";
+import { Button, Choose, Field, Input, fmtDate, iso } from "./ui";
 
 export interface ScheduleValue { frequency: InvoiceFrequency | ""; weekday: number | null; monthDay: number | null; startsOn: string }
 export const emptySchedule = (startsOn = iso(new Date())): ScheduleValue => ({ frequency: "", weekday: 1, monthDay: 1, startsOn });
@@ -12,7 +13,7 @@ export const scheduleFromProject = (p: any): ScheduleValue => ({
 /** The fields the API takes. An empty frequency switches the schedule off (invoices then follow the billing-cap week or month). */
 export const scheduleBody = (v: ScheduleValue) => ({
   invoiceFrequency: v.frequency || null, invoiceWeekday: v.frequency && isWeekly(v.frequency) ? v.weekday : null,
-  invoiceMonthDay: v.frequency && !isWeekly(v.frequency) ? v.monthDay : null, invoiceStartsOn: v.frequency ? v.startsOn : null,
+  invoiceMonthDay: v.frequency && !isWeekly(v.frequency) && !isDaily(v.frequency) ? v.monthDay : null, invoiceStartsOn: v.frequency ? v.startsOn : null,
 });
 
 /**
@@ -34,23 +35,22 @@ export function InvoiceScheduleFields({ value: v, onChange, capPeriod, prepaid, 
     <div className="grid gap-4">
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label={label}>
-          <Select value={v.frequency} onChange={(e) => set({ frequency: e.target.value as any })}>
-            {allowOff && <option value="">At the start of each {capPeriod ?? "period"}</option>}
-            {INVOICE_FREQUENCIES.map((f) => <option key={f} value={f}>{FREQUENCY_LABEL[f]}</option>)}
-          </Select>
+          {on ? <CyclePicker value={v.frequency} onChange={(f) => set({ frequency: f as InvoiceFrequency })} /> : (
+            <Choose value="" onChange={() => set({ frequency: "month" })} options={[["", `At the start of each ${capPeriod ?? "period"}`], ["on", "On a schedule…"]]} />
+          )}
+          {on && allowOff && <Button type="button" size="sm" variant="ghost" className="mt-1 px-0" onClick={() => set({ frequency: "" })}>Turn the schedule off</Button>}
         </Field>
-        {on && (weekly ? (
-          <Field label="On"><Select value={v.weekday ?? 1} onChange={(e) => set({ weekday: Number(e.target.value) })}>{WEEKDAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</Select></Field>
+        {on && !isDaily(v.frequency) && (weekly ? (
+          <Field label="On"><Choose value={v.weekday ?? 1} onChange={(d) => set({ weekday: Number(d) })} options={WEEKDAYS.map((d, i) => [i, d] as const)} /></Field>
         ) : (
-          <Field label="On day"><Select value={v.monthDay ?? 1} onChange={(e) => set({ monthDay: Number(e.target.value) })}>
-            {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{d}</option>)}<option value={0}>Last day of the month</option>
-          </Select></Field>
+          <Field label="On day"><Choose value={v.monthDay ?? 1} onChange={(d) => set({ monthDay: Number(d) })}
+            options={[...Array.from({ length: 28 }, (_, i) => [i + 1, String(i + 1)] as const), [0, "Last day of the month"] as const]} /></Field>
         ))}
-        {on && <Field label={startLabel} hint="The first invoice is on the first matching day from here."><Input type="date" value={v.startsOn} onChange={(e) => set({ startsOn: e.target.value })} /></Field>}
+        {on && <Field label={startLabel} hint={isDaily(v.frequency) ? "The first invoice is on this day; the next ones follow at the interval." : "The first invoice is on the first matching day from here."}><Input type="date" value={v.startsOn} onChange={(e) => set({ startsOn: e.target.value })} /></Field>}
       </div>
       {sched && (
         <div className={misfit ? "rounded-xl border border-[#f3c2ad] bg-[#fbe5dc] p-3.5 text-[13.5px] text-[#9c3a19]" : "rounded-xl border border-[var(--line)] bg-[var(--bg)] p-3.5 text-[13.5px]"}>
-          {misfit ? <>A {capPeriod}ly billing cap can't be invoiced {FREQUENCY_LABEL[sched.frequency].toLowerCase()}. Pick a schedule that fits whole {capPeriod}s, or change the cap to per {isWeekly(sched.frequency) ? "week" : "month"}.</> : (
+          {misfit ? <>A {capPeriod}ly billing cap can't be invoiced {frequencyLabel(sched.frequency).toLowerCase()}. Pick a schedule that fits whole {capPeriod}s, or change the cap to per {isWeekly(sched.frequency) ? "week" : "month"}{isDaily(sched.frequency) ? " (or pick weeks or months)" : ""}.</> : (
             <>
               <div className="flex items-center gap-2 font-semibold"><CalendarClock className="size-4 text-[var(--brand)]" />{describeSchedule(sched)}</div>
               <div className="mt-1.5 flex flex-wrap gap-1.5">{next.map((d, i) => <span key={d} className={i ? "rounded-md bg-[var(--card)] px-2 py-0.5 text-[12.5px] ring-1 ring-[var(--line)]" : "rounded-md bg-[var(--brand-soft)] px-2 py-0.5 text-[12.5px] font-semibold text-[var(--brand)] dark:text-white"}>{fmtDate(d, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>)}</div>

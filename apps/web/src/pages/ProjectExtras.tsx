@@ -6,7 +6,7 @@ import { del, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
 import { AccountPicker, ChannelPicker, SourcePicker } from "../components/Masters";
 import { ProjectActivityFeed } from "./ProjectParts";
-import { Button, Card, Checkbox, ErrorNote, Field, Input, Pill, Select, Table, Textarea, cx, fmtDate, useToast, RichText } from "../components/ui";
+import { Choose, Button, Card, Checkbox, ErrorNote, Field, Input, Pill, Select, Table, Textarea, cx, fmtDate, useToast, RichText } from "../components/ui";
 
 const ACTION_LABEL: Record<string, string> = {
   "project.create": "created the project", "project.update": "changed the project", "project.status": "changed the status",
@@ -116,9 +116,7 @@ export function ProjectOnboarding({ project: p, canEdit, onChange }: { project: 
             <div className="text-[12.5px] font-semibold text-[var(--muted)]">{k === "nda" ? "NDA · Non-disclosure agreement" : "MSA · Master services agreement"}</div>
             {canEdit ? (
               <div className="mt-1.5 flex gap-2">
-                <Select value={p[`${k}_status`]} disabled={busy} onChange={(e) => save({ [`${k}Status`]: e.target.value }, `${k.toUpperCase()}: ${CONTRACT_STATUS_LABEL[e.target.value]}`)}>
-                  {Object.entries(CONTRACT_STATUS_LABEL).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-                </Select>
+                <div className="min-w-0 flex-1"><Choose value={p[`${k}_status`]} disabled={busy} onChange={(x) => save({ [`${k}Status`]: x }, `${k.toUpperCase()}: ${CONTRACT_STATUS_LABEL[x]}`)} options={Object.entries(CONTRACT_STATUS_LABEL)} /></div>
                 {p[`${k}_status`] === "signed" && <Input type="date" className="w-40" aria-label="Signed on" value={p[`${k}_signed_on`] ?? ""} onChange={(e) => e.target.value && save({ [`${k}SignedOn`]: e.target.value }, "Date saved")} />}
               </div>
             ) : <div className="mt-1 font-semibold">{CONTRACT_STATUS_LABEL[p[`${k}_status`]]}{p[`${k}_signed_on`] ? `, ${fmtDate(p[`${k}_signed_on`])}` : ""}</div>}

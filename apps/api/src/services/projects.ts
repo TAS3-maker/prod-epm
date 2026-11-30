@@ -1,5 +1,5 @@
 import type { Db } from "@eszy/db";
-import { FREQUENCY_LABEL, ONBOARDING_KEYS, capPeriodsPerInvoice, firstRun, isWeekly, nextRun, upcomingRuns, type CompanySettings, type ProjectInput } from "@eszy/shared";
+import { frequencyLabel, isDaily, ONBOARDING_KEYS, capPeriodsPerInvoice, firstRun, isWeekly, nextRun, upcomingRuns, type CompanySettings, type ProjectInput } from "@eszy/shared";
 import { badRequest, conflict, notFound } from "../lib/errors";
 import { addDays, addPeriod, periodBounds } from "../lib/dates";
 import { recordPayment, runProjectBilling } from "./invoices";
@@ -80,16 +80,16 @@ export async function createProject(db: Db, tenantId: string, settings: CompanyS
   // Internal work hangs on the company's hidden internal client; client work needs a real client.
   const client = (await db.query("SELECT id FROM clients WHERE id = $1 AND (NOT is_system OR $2)", [input.clientId, !!input.isInternal])).rows[0];
   if (!client) throw notFound("Client not found");
-  if (input.invoicing === "recurring" && input.type === "hourly" && !input.billingPeriod) throw badRequest("Recurring invoices need a billing period (week or month)");
+  if (input.invoicing === "recurring" && input.type === "hourly" && !input.billingPeriod && (!input.invoiceFrequency || input.billingType === "prepaid")) throw badRequest("Recurring invoices need a billing period (week or month)");
   const start = input.startDate ?? today;
   // A chosen schedule decides the first invoice day; prepaid blocks then cover one invoice period each.
   const sched = input.type === "hourly" && input.invoicing === "recurring" && input.invoiceFrequency
     ? { frequency: input.invoiceFrequency, weekday: input.invoiceWeekday ?? null, monthDay: input.invoiceMonthDay ?? null, startsOn: input.invoiceStartsOn ?? start }
     : null;
   if (sched && isWeekly(sched.frequency) && sched.weekday == null) throw badRequest("Pick the day of the week invoices are created");
-  if (sched && !isWeekly(sched.frequency) && sched.monthDay == null) throw badRequest("Pick the day of the month invoices are created");
+  if (sched && !isWeekly(sched.frequency) && !isDaily(sched.frequency) && sched.monthDay == null) throw badRequest("Pick the day of the month invoices are created");
   const factor = sched ? capPeriodsPerInvoice(input.billingPeriod, sched.frequency) : 1;
-  if (sched && input.billingType === "prepaid" && factor == null) throw badRequest(`A ${input.billingPeriod}ly billing cap can't be invoiced ${FREQUENCY_LABEL[sched.frequency].toLowerCase()}. Pick a schedule that fits whole ${input.billingPeriod}s.`);
+  if (sched && input.billingType === "prepaid" && factor == null) throw badRequest(`A ${input.billingPeriod}ly billing cap can't be invoiced ${frequencyLabel(sched.frequency).toLowerCase()}. Pick a schedule that fits whole ${input.billingPeriod}s.`);
   const firstInvoice = sched ? firstRun(sched) : null;
   const lines = planBillingLines(sched && input.billingType === "prepaid" ? { ...input, billingDate: firstInvoice } : input, start);
   if (sched && input.billingType === "prepaid" && !input.billingLines.length && lines[0] && factor && input.billingCapMinutes && input.hourlyRateMinor != null) {
@@ -131,7 +131,7 @@ export async function createProject(db: Db, tenantId: string, settings: CompanyS
     ]);
   }
   if (sched) await db.query("UPDATE projects SET invoice_frequency = $2, invoice_weekday = $3, invoice_month_day = $4, invoice_starts_on = $5 WHERE id = $1",
-    [p.id, sched.frequency, isWeekly(sched.frequency) ? sched.weekday : null, isWeekly(sched.frequency) ? null : sched.monthDay, sched.startsOn]);
+    [p.id, sched.frequency, isWeekly(sched.frequency) ? sched.weekday : null, isWeekly(sched.frequency) || isDaily(sched.frequency) ? null : sched.monthDay, sched.startsOn]);
   await db.query("UPDATE projects SET is_internal = $2, estimator_user_id = $3, caller_user_id = $4, tags = $5 WHERE id = $1",
     [p.id, input.isInternal ?? false, input.estimatorUserId ?? null, input.callerUserId ?? null, input.tags ?? []]);
   // Services, contracts and the onboarding checklist. A signed contract without a date counts as signed today.
