@@ -87,6 +87,7 @@ export function ListsTab() {
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: "activity-types", label: "Work types" }, { id: "project-sources", label: "Onboarding sources" },
         { id: "project-accounts", label: "Onboarding accounts" }, { id: "communication-types", label: "Communication types" }, { id: "project-stages", label: "Project stages" },
+        { id: "industries", label: "Industries" }, { id: "services", label: "Services" }, { id: "lost-reasons", label: "Lost reasons" }, { id: "nonproject-activities", label: "Non-project activities" },
       ]} />
       <MasterTable key={tab} id={tab} />
     </>
@@ -97,6 +98,10 @@ export const MASTER_INFO: Record<string, { hint: string; noun: string; placehold
   "project-sources": { noun: "source", placeholder: "e.g. Upwork", hint: "Where clients and projects come from (Upwork, Direct, Referral…)." },
   "project-accounts": { noun: "account", placeholder: "e.g. Agency profile", hint: "Your accounts on each source, e.g. your Upwork agency or freelancer profiles. Clients and projects record which account they came through." },
   "communication-types": { noun: "communication type", placeholder: "e.g. Slack", hint: "How each client talks to you." },
+  industries: { noun: "industry", placeholder: "e.g. Healthcare", hint: "The client's industry, picked on each lead, for sales reports." },
+  services: { noun: "service", placeholder: "e.g. Mobile app", hint: "What you sell. Picked on leads (services they're interested in) and on projects, so reports can compare them." },
+  "nonproject-activities": { noun: "activity", placeholder: "e.g. Waiting for client", hint: "Time not on a project, picked on the sheet under Non-project. No work (idle, waiting, blocked) shows the planning gaps; in-house (meetings, research, training) is normal overhead. Never billed." },
+  "lost-reasons": { noun: "lost reason", placeholder: "e.g. Chose a competitor", hint: "Why a lead was lost. Required when someone marks a lead Lost." },
   "project-stages": { noun: "stage", placeholder: "e.g. Awaiting feedback", hint: "The columns of the project board, in order. PMs drag projects between them. Mark the last one as done so finished work is easy to spot." },
 };
 export function MasterTable({ id }: { id: string }) {
@@ -123,9 +128,13 @@ export function MasterTable({ id }: { id: string }) {
       <p className="mb-4 max-w-[80ch] text-[13.5px] text-[var(--muted)]">{info.hint}</p>
       <DataTable rows={rows} loading={q.isLoading} rowKey={(x: any) => x.id} searchPlaceholder={`Search ${info.noun}s`} exportName={id}
         filters={<Select value={show} onChange={(e) => setShow(e.target.value as any)} className="w-36" aria-label="Show"><option value="active">In use</option><option value="all">Including hidden</option></Select>}
-        actions={<Button size="sm" onClick={() => setEdit({ name: "", category: "billable", sourceId: "", profileUrl: "" })}>Add {info.noun}</Button>}
+        actions={<Button size="sm" onClick={() => setEdit({ name: "", category: id === "nonproject-activities" ? "no_work" : "billable", sourceId: "", profileUrl: "" })}>Add {info.noun}</Button>}
         columns={[
           { key: "n", header: "Name", cell: (x: any) => <span className={x.active ? "font-semibold" : "text-[var(--muted)] line-through"}>{x.name}</span>, sort: (x: any) => x.name, text: (x: any) => x.name },
+          ...(id === "nonproject-activities" ? [
+            { key: "c", header: "Kind of work", cell: (x: any) => <Pill status={x.category}>{cat[x.category]}</Pill>, sort: (x: any) => x.category, text: (x: any) => x.category },
+            { key: "h", header: "Hours logged", cell: (x: any) => formatMinutes(x.logged_minutes ?? 0), align: "right" as const, sort: (x: any) => x.logged_minutes },
+          ] : []),
           ...(id === "activity-types" ? [
             { key: "c", header: "Kind of work", cell: (x: any) => <Pill status={x.category}>{cat[x.category]}</Pill>, sort: (x: any) => x.category, text: (x: any) => x.category },
             { key: "h", header: "Hours logged", cell: (x: any) => formatMinutes(x.logged_minutes ?? 0), align: "right" as const, sort: (x: any) => x.logged_minutes },
@@ -139,6 +148,8 @@ export function MasterTable({ id }: { id: string }) {
             { key: "d", header: "Counts as done", cell: (x: any) => (x.is_done ? "Yes" : "—") },
             { key: "p", header: "Projects", cell: (x: any) => x.project_count, align: "right" as const, sort: (x: any) => x.project_count },
           ] : []),
+          ...(["industries", "services", "lost-reasons"].includes(id) ? [{ key: "lc", header: "Leads", cell: (x: any) => x.lead_count ?? 0, align: "right" as const, sort: (x: any) => x.lead_count ?? 0 }] : []),
+          ...(id === "services" ? [{ key: "pc", header: "Projects", cell: (x: any) => x.project_count ?? 0, align: "right" as const, sort: (x: any) => x.project_count ?? 0 }] : []),
           ...(id === "project-sources" ? [{ key: "a", header: "Accounts", cell: (x: any) => x.account_count, align: "right" as const, sort: (x: any) => x.account_count }] : []),
           ...(id === "project-sources" || id === "project-accounts" ? [
             { key: "cl", header: "Clients", cell: (x: any) => x.client_count, align: "right" as const, sort: (x: any) => x.client_count },
@@ -155,6 +166,7 @@ export function MasterTable({ id }: { id: string }) {
         {edit && (
           <div className="grid gap-4">
             <Field label="Name"><Input autoFocus value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder={info.placeholder} /></Field>
+            {id === "nonproject-activities" && <Field label="Kind of work" hint="Never billable. Decides how reports count it."><Select value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value })}><option value="no_work">No work (idle, waiting, blocked)</option><option value="inhouse">In-house (meetings, research, training)</option></Select></Field>}
             {id === "activity-types" && <Field label="Kind of work" hint="Decides how this work type counts in utilization and sheet reports."><Select value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value })}><option value="billable">Billable (client work)</option><option value="inhouse">In-house (meetings, training, internal)</option><option value="no_work">No work (idle, waiting)</option></Select></Field>}
             {id === "project-stages" && <>
               <Field label="Order" hint="Lower numbers come first on the board."><Input type="number" min={0} value={edit.position ?? ""} onChange={(e) => setEdit({ ...edit, position: e.target.value })} placeholder="Next after the last" /></Field>

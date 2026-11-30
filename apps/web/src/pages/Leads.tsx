@@ -1,118 +1,367 @@
 import { ActivityLog } from "../components/ActivityLog";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { leadInputSchema } from "@eszy/shared";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { Check, Plus, X } from "lucide-react";
+import { CURRENCIES, LEAD_CLOSED, LEAD_MANUAL_STAGES, LEAD_STATUS_LABEL, countryCurrency, countryName, formatMoney, onboardingState } from "@eszy/shared";
 import { get, post, put, qs } from "../lib/api";
 import { useSession } from "../lib/session";
-import { Button, Card, Combobox, cx, DataTable, ErrorNote, Field, Input, Modal, MoneyInput, PageHeader, Pill, Select, Spinner, Table, Tabs, Textarea, fmtDate, fmtDateTime, useToast, RichText } from "../components/ui";
+import { CountrySelect, IndustryPicker, LostReasonPicker, ServicePicker, SourcePicker } from "../components/Masters";
+import {
+  Button, Card, Checkbox, Combobox, cx, DataTable, ErrorNote, Field, Input, Modal, MoneyInput, PageHeader, Pill, Segmented, Select, Spinner, Tabs, Textarea,
+  fmtDate, fmtDateTime, useToast, RichText, type Column,
+} from "../components/ui";
 
-const STATUS_TABS = ["all", "new", "contacted", "follow_up", "converted", "onboarded", "lost"];
+const label = (s: string) => LEAD_STATUS_LABEL[s] ?? s;
+/** Stages on the pipeline board, in order. Pending and rejected leads aren't in the pipeline yet (or ever). */
+const BOARD = ["new", "contacted", "follow_up", "qualified", "proposal_sent", "negotiation", "converted", "lost"];
+/** The stage bar on a lead: follow-up is a kind of Contacted, so it lights up that step. */
+const BAR = ["pending_approval", "new", "contacted", "qualified", "proposal_sent", "negotiation", "converted", "onboarded"];
+const barIndex = (s: string) => (s === "follow_up" ? BAR.indexOf("contacted") : BAR.indexOf(s));
+const budget = (l: any, fallback: string) => (l.estimated_value_minor == null ? null : formatMoney(l.estimated_value_minor, l.budget_currency || fallback));
 
 export function Leads() {
-  const { can } = useSession();
-  const [tab, setTab] = useState("all");
+  const { can, me } = useSession();
+  const cur = me!.settings.locale.currency;
+  const approver = can("leads.approve");
+  const [tab, setTab] = useState<string>("open");
+  const [view, setView] = useState<"list" | "board">("list");
   const [open, setOpen] = useState(false);
-  const q = useQuery({ queryKey: ["leads", tab], queryFn: () => get<any[]>(`/leads${qs({ status: tab === "all" ? "" : tab })}`) });
+  const [review, setReview] = useState<{ lead: any; kind: "approve" | "reject" } | null>(null);
+  const q = useQuery({ queryKey: ["leads", "all"], queryFn: () => get<any[]>("/leads") });
+  const all = q.data ?? [];
+  const count = (s: string) => all.filter((l) => l.status === s).length;
+  const openRows = all.filter((l) => !["pending_approval", "rejected"].includes(l.status));
+  const rows = tab === "open" ? openRows : all.filter((l) => l.status === tab);
+  const pending = count("pending_approval");
+
+  const cols: Column<any>[] = [
+    { key: "l", header: "Lead", cell: (l) => <>{l.title}<div className="text-[12.5px] font-normal text-[var(--muted)]">{[l.contact_name, l.company].filter(Boolean).join(", ")}</div></>, sort: (l) => l.title, text: (l) => `${l.title} ${l.contact_name ?? ""} ${l.company ?? ""} ${l.email ?? ""}`, filter: false },
+    { key: "src", header: "Source", cell: (l) => <>{l.source_name ?? "—"}{l.source_detail && <div className="text-[12.5px] text-[var(--muted)]">{l.source_detail}</div>}</>, sort: (l) => l.source_name ?? "", filter: (l) => l.source_name ?? "None" },
+    { key: "dir", header: "Direction", cell: (l) => (l.direction === "outbound" ? "Outbound" : "Inbound"), filter: (l) => (l.direction === "outbound" ? "Outbound" : "Inbound"), optional: true },
+    { key: "b", header: "Brought by", cell: (l) => l.bringer_name ?? "—", sort: (l) => l.bringer_name ?? "", text: (l) => l.bringer_name ?? "" },
+    { key: "cl", header: "Caller", cell: (l) => l.caller_name ?? <span className="text-[var(--muted)]">Not assigned</span>, sort: (l) => l.caller_name ?? "", filter: (l) => l.caller_name ?? "Not assigned" },
+    { key: "ind", header: "Industry · services", optional: true, cell: (l) => <>{l.industry_name ?? "—"}{l.service_names?.length > 0 && <div className="text-[12.5px] text-[var(--muted)]">{l.service_names.join(", ")}</div>}</>, text: (l) => `${l.industry_name ?? ""} ${(l.service_names ?? []).join(" ")}`, filter: (l) => l.industry_name ?? "None" },
+    { key: "co", header: "Country", optional: true, cell: (l) => countryName(l.country) || "—", filter: (l) => countryName(l.country) || "None" },
+    { key: "bud", header: "Budget", cell: (l) => budget(l, cur) ?? <span className="text-[var(--muted)]">—</span>, sort: (l) => Number(l.estimated_value_minor ?? -1), align: "right", filter: false },
+    { key: "cv", header: "Converted by", cell: (l) => l.converter_name ?? "—", sort: (l) => l.converter_name ?? "", optional: true },
+    { key: "cli", header: "Client", cell: (l) => (l.client_id ? <Link to={`/clients/${l.client_id}`} onClick={(e) => e.stopPropagation()} className="font-medium text-[var(--brand)] hover:underline dark:text-[var(--accent)]">{l.client_name}</Link> : <span className="text-[var(--muted)]">—</span>), sort: (l) => l.client_name ?? "", text: (l) => l.client_name ?? "", filter: false, optional: true },
+    { key: "n", header: "Calls", cell: (l) => l.call_count, sort: (l) => l.call_count, align: "right", optional: true },
+    { key: "f", header: "Next follow-up", cell: (l) => (l.next_follow_up_at ? fmtDateTime(l.next_follow_up_at) : "—"), sort: (l) => l.next_follow_up_at ?? "" },
+    { key: "c", header: "Added", cell: (l) => fmtDate(l.created_at), sort: (l) => l.created_at ?? "", optional: tab !== "pending_approval" },
+    { key: "s", header: "Stage", cell: (l) => <>{<Pill status={l.status}>{label(l.status)}</Pill>}{l.status === "lost" && l.lost_reason_name && <div className="mt-0.5 text-[12px] text-[var(--muted)]">{l.lost_reason_name}</div>}{l.status === "rejected" && l.rejection_comment && <div className="mt-0.5 max-w-56 truncate text-[12px] text-[var(--muted)]" title={l.rejection_comment}>{l.rejection_comment}</div>}</>, sort: (l) => BOARD.indexOf(l.status), filter: (l) => label(l.status) },
+    {
+      key: "act", header: "", hide: !(approver && tab === "pending_approval"), cell: (l) => (
+        <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+          <Button size="sm" variant="secondary" onClick={() => setReview({ lead: l, kind: "reject" })}><X />Reject</Button>
+          <Button size="sm" onClick={() => setReview({ lead: l, kind: "approve" })}><Check />Approve</Button>
+        </div>
+      ),
+    },
+  ];
+  const tabs = [
+    { id: "open", label: "All leads", count: openRows.length },
+    { id: "pending_approval", label: "Pending approval", count: pending, hide: !pending && !approver },
+    ...["new", "contacted", "follow_up", "qualified", "proposal_sent", "negotiation", "converted", "onboarded", "lost", "rejected"].map((s) => ({ id: s, label: label(s), count: count(s), hide: s === "rejected" && !count(s) })),
+  ];
   return (
     <>
-      <PageHeader title="Leads" sub={can("leads.view_all") ? "Every lead in the company." : "Leads you brought in, and leads assigned to you to call."}
-        actions={can("leads.create") ? <Button onClick={() => setOpen(true)}>New lead</Button> : undefined} />
-      <Tabs value={tab} onChange={setTab} tabs={STATUS_TABS.map((s) => ({ id: s, label: s === "all" ? "All" : s === "follow_up" ? "Follow-up" : s[0].toUpperCase() + s.slice(1) }))} />
-      <DataTable rows={q.data} loading={q.isLoading} rowKey={(l: any) => l.id} rowHref={(l: any) => `/leads/${l.id}`} searchPlaceholder="Search title, company or contact" exportName="leads" tableId="leads" empty="No leads here yet."
-        initialSort={{ key: "c", dir: "desc" }} dateFilter="c"
-        columns={[
-          { key: "l", header: "Lead", cell: (l: any) => <>{l.title}<div className="text-[12.5px] font-normal text-[var(--muted)]">{[l.contact_name, l.company].filter(Boolean).join(", ")}</div></>, sort: (l: any) => l.title, text: (l: any) => `${l.title} ${l.contact_name ?? ""} ${l.company ?? ""}`, filter: false },
-          { key: "b", header: "Brought by", cell: (l: any) => l.bringer_name ?? "—", sort: (l: any) => l.bringer_name ?? "", text: (l: any) => l.bringer_name ?? "" },
-          { key: "cl", header: "Caller", cell: (l: any) => l.caller_name ?? <span className="text-[var(--muted)]">Not assigned</span>, sort: (l: any) => l.caller_name ?? "", filter: (l: any) => l.caller_name ?? "Not assigned" },
-          { key: "cv", header: "Converted by", cell: (l: any) => l.converter_name ?? "—", sort: (l: any) => l.converter_name ?? "", optional: true },
-          { key: "cli", header: "Client", cell: (l: any) => (l.client_id ? <Link to={`/clients/${l.client_id}`} onClick={(e) => e.stopPropagation()} className="font-medium text-[var(--brand)] hover:underline dark:text-[var(--accent)]">{l.client_name}</Link> : <span className="text-[var(--muted)]">—</span>), sort: (l: any) => l.client_name ?? "", text: (l: any) => l.client_name ?? "", filter: false, optional: true },
-          { key: "n", header: "Calls", cell: (l: any) => l.call_count, sort: (l: any) => l.call_count, align: "right" },
-          { key: "f", header: "Next follow-up", cell: (l: any) => (l.next_follow_up_at ? fmtDateTime(l.next_follow_up_at) : "—"), sort: (l: any) => l.next_follow_up_at ?? "" },
-          { key: "c", header: "Added", cell: (l: any) => fmtDate(l.created_at), sort: (l: any) => l.created_at ?? "", optional: true },
-          { key: "s", header: "Status", cell: (l: any) => <Pill status={l.status} />, sort: (l: any) => l.status, filter: (l: any) => (l.status === "follow_up" ? "Follow-up" : l.status[0].toUpperCase() + l.status.slice(1)) },
-        ]} />
+      <PageHeader title="Leads" sub={can("leads.view_all") ? "Every lead in the company. New leads wait for the Sales TL's approval before anyone works on them." : "Leads you brought in, and leads assigned to you to call."}
+        actions={<>
+          <Segmented value={view} onChange={setView} options={[{ id: "list", label: "List" }, { id: "board", label: "Pipeline" }]} />
+          {can("leads.create") && <Button onClick={() => setOpen(true)}><Plus />New lead</Button>}
+        </>} />
+      {approver && pending > 0 && tab !== "pending_approval" && (
+        <button onClick={() => { setTab("pending_approval"); setView("list"); }} className="mb-4 flex w-full items-center justify-between rounded-xl border border-[#f0c36d]/60 bg-[#fff7e6] px-4 py-3 text-left text-[14px] text-[#7a4b00] dark:bg-[#7a4b00]/20 dark:text-[#f5d08a]">
+          <span><b>{pending} new lead{pending > 1 ? "s" : ""}</b> waiting for your approval. Nobody works on them until you approve.</span><span className="font-semibold">Review →</span>
+        </button>
+      )}
+      {view === "board" ? <LeadBoard leads={openRows} currency={cur} /> : (
+        <>
+          <Tabs value={tab} onChange={setTab} tabs={tabs} />
+          {tab === "pending_approval" && <p className="mb-3 text-[13.5px] text-[var(--muted)]">Check each lead is genuine. Approved leads move to New; rejected leads need a comment and never enter the pipeline.</p>}
+          <DataTable rows={rows} loading={q.isLoading} rowKey={(l: any) => l.id} rowHref={(l: any) => `/leads/${l.id}`} searchPlaceholder="Search title, company, contact or email" exportName="leads" tableId="leads"
+            empty={tab === "pending_approval" ? "No leads waiting for approval." : "No leads here yet."} initialSort={{ key: "c", dir: "desc" }} dateFilter="c" columns={cols} />
+        </>
+      )}
       <LeadForm open={open} onClose={() => setOpen(false)} />
+      <ReviewModal review={review} onClose={() => setReview(null)} />
     </>
   );
 }
 
+function LeadBoard({ leads, currency }: { leads: any[]; currency: string }) {
+  const nav = useNavigate();
+  return (
+    <div className="no-scrollbar grid auto-cols-[minmax(220px,1fr)] grid-flow-col gap-3 overflow-x-auto pb-2">
+      {BOARD.map((s) => {
+        const ls = leads.filter((l) => l.status === s);
+        return (
+          <div key={s} className="min-h-60 rounded-2xl border border-[var(--line)] bg-[var(--bg)]/60 p-2.5">
+            <div className="mb-2 flex items-center justify-between px-1.5 text-[13px] font-bold"><span>{label(s)}</span><span className="rounded-full bg-[var(--card)] px-2 text-[11.5px] text-[var(--muted)] ring-1 ring-[var(--line)]">{ls.length}</span></div>
+            <div className="grid gap-2">
+              {ls.map((l) => (
+                <button key={l.id} onClick={() => nav(`/leads/${l.id}`)} className="rounded-xl border border-[var(--line)] bg-[var(--card)] p-3 text-left shadow-sm transition hover:border-[var(--brand)]/50">
+                  <div className="text-[13.5px] font-semibold">{l.company || l.title}</div>
+                  <div className="text-[12.5px] text-[var(--muted)]">{[l.contact_name, countryName(l.country)].filter(Boolean).join(" · ")}</div>
+                  <div className="mt-2 flex items-center justify-between border-t border-[var(--line)] pt-2 text-[12.5px]">
+                    <span className="tabnum">{budget(l, currency) ?? "—"}</span><span className="text-[var(--muted)]">{l.caller_name ?? l.bringer_name}</span>
+                  </div>
+                  {l.next_follow_up_at && new Date(l.next_follow_up_at) <= new Date() && s !== "lost" && s !== "converted" && <div className="mt-1.5"><Pill status="follow_up">Follow-up due</Pill></div>}
+                  {s === "lost" && l.lost_reason_name && <div className="mt-1.5 text-[12px] text-[var(--muted)]">{l.lost_reason_name}</div>}
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Approve (optionally setting the caller) or reject with a comment. Only people with "Approve leads". */
+function ReviewModal({ review, onClose }: { review: { lead: any; kind: "approve" | "reject" } | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const users = useQuery({ queryKey: ["users"], queryFn: () => get<any[]>("/users"), enabled: !!review });
+  const [caller, setCaller] = useState<string | null | undefined>(undefined);
+  const [comment, setComment] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const close = () => { setCaller(undefined); setComment(""); setErr(null); onClose(); };
+  if (!review) return null;
+  const l = review.lead;
+  const approve = review.kind === "approve";
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try {
+      if (approve) await post(`/leads/${l.id}/approve`, caller === undefined ? {} : { callerId: caller });
+      else await post(`/leads/${l.id}/reject`, { comment });
+      toast(approve ? "Lead approved · moved to New" : "Lead rejected · comment sent to the person who added it");
+      qc.invalidateQueries({ queryKey: ["leads"] }); qc.invalidateQueries({ queryKey: ["lead", l.id] });
+      close();
+    } catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  return (
+    <Modal open onClose={close} title={`${approve ? "Approve" : "Reject"} ${l.title}`}
+      footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button variant={approve ? "primary" : "danger"} busy={busy} disabled={!approve && !comment.trim()} onClick={save}>{approve ? "Approve · move to New" : "Reject lead"}</Button></>}>
+      <div className="grid gap-4">
+        <p className="text-[14px]"><b>{[l.contact_name, l.company].filter(Boolean).join(", ")}</b><span className="text-[var(--muted)]"> · {[l.email, l.phone, l.source_name].filter(Boolean).join(" · ")}</span></p>
+        {approve ? (
+          <Field label="Caller" hint="Who makes the calls. They're told once you approve. Leave as is to keep what the bringer picked.">
+            <Select value={caller === undefined ? l.caller_id ?? "" : caller ?? ""} onChange={(e) => setCaller(e.target.value || null)}>
+              <option value="">Not assigned (the bringer calls)</option>{(users.data ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            </Select>
+          </Field>
+        ) : (
+          <Field label="Why isn't it genuine?" required hint="The person who added the lead sees this comment. A rejected lead can't be reopened.">
+            <Textarea plain value={comment} onChange={(e) => setComment(e.target.value)} placeholder="e.g. Spam form submission, not a real business" />
+          </Field>
+        )}
+        <ErrorNote error={err} />
+      </div>
+    </Modal>
+  );
+}
+
+type LeadDraft = {
+  title: string; contactName: string; company: string; email: string; phone: string; country: string; sourceId: string | null; sourceDetail: string; direction: string;
+  externalRef: string; website: string; industryId: string | null; serviceIds: string[]; estimatedValueMinor: number | null; budgetCurrency: string; priority: string;
+  consent: boolean; callerId: string; nextFollowUpAt: string; notes: string;
+};
+const draftOf = (l: any, cur: string): LeadDraft => ({
+  title: l?.title ?? "", contactName: l?.contact_name ?? "", company: l?.company ?? "", email: l?.email ?? "", phone: l?.phone ?? "", country: l?.country ?? "",
+  sourceId: l?.source_id ?? null, sourceDetail: l?.source_detail ?? "", direction: l?.direction ?? "inbound", externalRef: l?.external_ref ?? "", website: l?.website ?? "",
+  industryId: l?.industry_id ?? null, serviceIds: l?.service_ids ?? [], estimatedValueMinor: l?.estimated_value_minor ?? null, budgetCurrency: l?.budget_currency || cur,
+  priority: l?.priority ?? "normal", consent: !!l?.consent, callerId: l?.caller_id ?? "", nextFollowUpAt: l?.next_follow_up_at ? l.next_follow_up_at.slice(0, 16) : "", notes: l?.notes ?? "",
+});
+
+/**
+ * New lead or edit. Only three things are required: a name, one contact detail and the source. Before a new lead is
+ * saved, eszy looks for the same email, phone or company and offers to add the enquiry to what already exists.
+ */
 function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void; lead?: any }) {
   const qc = useQueryClient();
   const nav = useNavigate();
   const toast = useToast();
   const { me } = useSession();
-  const users = useQuery({ queryKey: ["users"], queryFn: () => get<any[]>("/users") });
-  const form = useForm({
-    resolver: zodResolver(leadInputSchema),
-    values: lead ? { title: lead.title, contactName: lead.contact_name, email: lead.email, phone: lead.phone, company: lead.company, country: lead.country, source: lead.source, notes: lead.notes, estimatedValueMinor: lead.estimated_value_minor, callerId: lead.caller_id } : undefined,
-    defaultValues: { title: "", contactName: "", email: "", phone: "", company: "", country: "", source: "", notes: "", callerId: null, estimatedValueMinor: null },
-  });
+  const cur = me!.settings.locale.currency;
+  const users = useQuery({ queryKey: ["users"], queryFn: () => get<any[]>("/users"), enabled: open });
+  const [f, setF] = useState<LeadDraft | null>(null);
+  const [dups, setDups] = useState<{ leads: any[]; clients: any[] } | null>(null);
+  const dupRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (dups) dupRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [dups]);
   const [err, setErr] = useState<unknown>(null);
-  const submit = form.handleSubmit(async (v) => {
-    setErr(null);
+  const [busy, setBusy] = useState(false);
+  const v = f ?? draftOf(lead, cur);
+  const set = (p: Partial<LeadDraft>) => { setF({ ...v, ...p }); setDups(null); };
+  const close = () => { setF(null); setDups(null); setErr(null); onClose(); };
+  const fe = (err as any)?.fields ?? (err as any)?.body?.error?.fields ?? {};
+  const body = () => ({ ...v, country: v.country, callerId: v.callerId || null, nextFollowUpAt: v.nextFollowUpAt ? new Date(v.nextFollowUpAt).toISOString() : null, budgetCurrency: v.budgetCurrency === cur ? "" : v.budgetCurrency });
+  const enquiry = { contactName: v.contactName, company: v.company, email: v.email, phone: v.phone, notes: v.notes };
+  const done = () => { qc.invalidateQueries({ queryKey: ["leads"] }); close(); };
+
+  const save = async (force = false) => {
+    setErr(null); setBusy(true);
     try {
-      if (lead) { await put(`/leads/${lead.id}`, v); toast("Lead saved"); qc.invalidateQueries({ queryKey: ["lead", lead.id] }); onClose(); }
-      else { const l = await post("/leads", { ...v, callerId: v.callerId || null }); qc.invalidateQueries({ queryKey: ["leads"] }); onClose(); nav(`/leads/${l.id}`); }
-    } catch (e) { setErr(e); }
-  });
-  const e = form.formState.errors;
+      if (lead) {
+        await put(`/leads/${lead.id}`, body()); toast("Lead saved"); qc.invalidateQueries({ queryKey: ["lead", lead.id] }); done(); return;
+      }
+      if (!force) {
+        const d = await get<{ leads: any[]; clients: any[] }>(`/leads/duplicates${qs({ email: v.email, phone: v.phone, company: v.company })}`);
+        if (d.leads.length || d.clients.length) { setDups(d); return; }
+      }
+      const l = await post("/leads", body());
+      toast("Lead saved · sent for approval");
+      done(); nav(`/leads/${l.id}`);
+    } catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  const addTo = async (kind: "lead" | "client", x: any) => {
+    setBusy(true); setErr(null);
+    try {
+      await post(kind === "lead" ? `/leads/${x.id}/enquiry` : `/clients/${x.id}/enquiry`, enquiry);
+      toast(kind === "lead" ? `Added to lead “${x.title}”` : `Added to client ${x.name}`);
+      done();
+    } catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+
   return (
-    <Modal open={open} onClose={onClose} title={lead ? "Edit lead" : "New lead"} wide>
-      <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
-        <Field label="What's the lead" error={e.title?.message} className="sm:col-span-2"><Input {...form.register("title")} placeholder="e.g. Shopify store rebuild" /></Field>
-        <Field label="Contact name"><Input {...form.register("contactName")} /></Field>
-        <Field label="Company"><Input {...form.register("company")} /></Field>
-        <Field label="Email"><Input type="email" {...form.register("email")} /></Field>
-        <Field label="Phone"><Input {...form.register("phone")} /></Field>
-        <Field label="Country"><Input {...form.register("country")} placeholder="e.g. US" /></Field>
-        <Field label="Source"><Input {...form.register("source")} placeholder="e.g. Upwork, referral" /></Field>
-        <Field label="Estimated value"><MoneyInput currency={me!.settings.locale.currency} value={form.watch("estimatedValueMinor") ?? null} onChange={(m) => form.setValue("estimatedValueMinor", m)} /></Field>
-        {!lead && (
-          <Field label="Caller" hint="Who will make the calls. You can do it yourself or assign anyone.">
-            <Select {...form.register("callerId")}><option value="">Me / decide later</option>{(users.data ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select>
-          </Field>
+    <Modal open={open} onClose={close} title={lead ? "Edit lead" : "New lead"} wide
+      footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button busy={busy} onClick={() => save(false)}>{lead ? "Save" : "Save lead"}</Button></>}>
+      <div className="grid gap-5">
+        {dups && (
+          <div ref={dupRef} className="scroll-mt-4 rounded-xl border border-[#f0c36d]/70 bg-[#fff7e6] p-4 text-[14px] text-[#5c3a00] dark:bg-[#7a4b00]/20 dark:text-[#f5d08a]">
+            <b>This looks like someone you already have.</b> Add the enquiry to the existing record instead of creating a second one.
+            <ul className="mt-3 grid gap-2">
+              {dups.leads.map((x) => (
+                <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/70 px-3 py-2 dark:bg-black/20">
+                  <span>Lead <b>{x.title}</b> · {label(x.status)} · brought by {x.bringer_name} <span className="opacity-70">({x.why})</span></span>
+                  <Button size="sm" variant="secondary" busy={busy} onClick={() => addTo("lead", x)}>Add to this lead</Button>
+                </li>
+              ))}
+              {dups.clients.map((x) => (
+                <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/70 px-3 py-2 dark:bg-black/20">
+                  <span>Client <b>{x.name}</b>{x.company && x.company !== x.name ? ` (${x.company})` : ""} <span className="opacity-70">({x.why})</span></span>
+                  <Button size="sm" variant="secondary" busy={busy} onClick={() => addTo("client", x)}>Add to this client</Button>
+                </li>
+              ))}
+            </ul>
+            <Button className="mt-3" size="sm" variant="ghost" busy={busy} onClick={() => save(true)}>It's different, save as a new lead</Button>
+          </div>
         )}
-        <Field label="Notes" className="sm:col-span-2"><Textarea {...form.register("notes")} /></Field>
-        <div className="sm:col-span-2"><ErrorNote error={err} /></div>
-        <div className="sm:col-span-2"><Button type="submit" busy={form.formState.isSubmitting}>{lead ? "Save" : "Create lead"}</Button></div>
-      </form>
+        {!lead && <p className="text-[13px] text-[var(--muted)]">Only three things are required: a name, one contact detail and the source. New leads go to the Sales TL for approval.</p>}
+        <section className="grid gap-4 sm:grid-cols-2">
+          <Field label="Contact name" required error={fe.contactName?.[0]}><Input value={v.contactName} onChange={(e) => set({ contactName: e.target.value })} placeholder="Full name" /></Field>
+          <Field label="Company"><Input value={v.company} onChange={(e) => set({ company: e.target.value })} /></Field>
+          <Field label="Email" error={fe.email?.[0]} hint="An email or a phone number is required."><Input type="email" value={v.email} onChange={(e) => set({ email: e.target.value })} /></Field>
+          <Field label="Phone with country code" error={fe.phone?.[0]}><Input value={v.phone} onChange={(e) => set({ phone: e.target.value })} placeholder="+44 20 7946 0000" /></Field>
+          <Field label="Source" required error={fe.sourceId?.[0]} hint="Leads and projects share this list. Not there? Type it and choose Add."><SourcePicker value={v.sourceId} onChange={(x) => set({ sourceId: x })} /></Field>
+          <Field label="Source detail"><Input value={v.sourceDetail} onChange={(e) => set({ sourceDetail: e.target.value })} placeholder="Campaign, job post or who referred them" /></Field>
+          <Field label="Direction"><Select value={v.direction} onChange={(e) => set({ direction: e.target.value })}><option value="inbound">Inbound: they contacted us</option><option value="outbound">Outbound: we reached out</option></Select></Field>
+          <Field label="ID or profile link" hint="On the platform it came from, e.g. the Upwork job or LinkedIn profile."><Input value={v.externalRef} onChange={(e) => set({ externalRef: e.target.value })} /></Field>
+        </section>
+        <section className="grid gap-4 sm:grid-cols-2">
+          <h3 className="text-[13px] font-bold text-[var(--muted)] sm:col-span-2">What they want</h3>
+          <Field label="Country" hint="Sets the budget currency."><CountrySelect allowEmpty value={v.country} onChange={(c) => set({ country: c, ...(!lead && countryCurrency(c) && !v.estimatedValueMinor ? { budgetCurrency: countryCurrency(c)! } : {}) })} /></Field>
+          <Field label="Website" error={fe.website?.[0]}><Input value={v.website} onChange={(e) => set({ website: e.target.value })} placeholder="company.com" /></Field>
+          <Field label="Industry"><IndustryPicker value={v.industryId} onChange={(x) => set({ industryId: x })} /></Field>
+          <Field label="Services interested in"><ServicePicker value={v.serviceIds} onChange={(x) => set({ serviceIds: x })} /></Field>
+          <Field label="Budget">
+            <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-2">
+              <MoneyInput currency={v.budgetCurrency} value={v.estimatedValueMinor} onChange={(m) => set({ estimatedValueMinor: m })} />
+              <Select aria-label="Currency" value={v.budgetCurrency} onChange={(e) => set({ budgetCurrency: e.target.value })}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select>
+            </div>
+          </Field>
+          <Field label="Priority"><Select value={v.priority} onChange={(e) => set({ priority: e.target.value })}><option value="normal">Normal</option><option value="high">High</option><option value="low">Low</option></Select></Field>
+          <Field label="Next follow-up"><Input type="datetime-local" value={v.nextFollowUpAt} onChange={(e) => set({ nextFollowUpAt: e.target.value })} /></Field>
+          {!lead && (
+            <Field label="Caller" hint="Who makes the calls: you or anyone else. They're told once the lead is approved.">
+              <Select value={v.callerId} onChange={(e) => set({ callerId: e.target.value })}><option value="">Me / decide later</option>{(users.data ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select>
+            </Field>
+          )}
+          <Field label="Title" hint="A short name for the opportunity. Left empty: “Company · Service”." className={lead ? "" : "sm:col-span-2"}><Input value={v.title} onChange={(e) => set({ title: e.target.value })} placeholder="e.g. Shopify store rebuild" /></Field>
+          <Field label="Notes" className="sm:col-span-2"><Textarea value={v.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
+          <div className="sm:col-span-2"><Checkbox label="Consent to contact given" hint="The date is saved with it (GDPR)." checked={v.consent} onChange={(x) => set({ consent: x })} /></div>
+        </section>
+        <ErrorNote error={err} />
+      </div>
     </Modal>
   );
 }
 
 export function LeadDetail() {
   const { id } = useParams();
-  const { me, can, money } = useSession();
+  const { me, can } = useSession();
   const qc = useQueryClient();
-  const nav = useNavigate();
   const toast = useToast();
   const q = useQuery({ queryKey: ["lead", id], queryFn: () => get(`/leads/${id}`) });
   const users = useQuery({ queryKey: ["users"], queryFn: () => get<any[]>("/users") });
   const [call, setCall] = useState({ outcome: "interested", notes: "", nextFollowUpAt: "" });
-  const [edit, setEdit] = useState(false);
+  const [modal, setModal] = useState<null | "edit" | "won" | "lost" | "approve" | "reject">(null);
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   if (q.isLoading || !q.data) return <Spinner />;
   const l = q.data;
+  const cur = me!.settings.locale.currency;
   const uid = me!.user.id;
   const isBringer = l.bringer_id === uid;
-  const canAssign = isBringer || can("leads.assign");
-  const canCall = (l.caller_id === uid || isBringer || can("leads.manage")) && !["converted", "onboarded", "lost"].includes(l.status);
+  const pending = l.status === "pending_approval", rejected = l.status === "rejected";
+  const closed = LEAD_CLOSED.includes(l.status);
+  const canEdit = (isBringer || can("leads.manage")) && !rejected;
+  const canAssign = (isBringer || can("leads.assign")) && !["converted", "onboarded", "rejected"].includes(l.status);
+  const canCall = (l.caller_id === uid || isBringer || can("leads.manage")) && !closed && !pending;
+  const canStage = canEdit && !closed && !pending;
   const name = (x: string | null) => l.people.find((p: any) => p.id === x)?.name ?? "—";
   const refresh = () => { qc.invalidateQueries({ queryKey: ["lead", id] }); qc.invalidateQueries({ queryKey: ["leads"] }); };
   const run = async (fn: () => Promise<any>, msg: string) => { setBusy(true); setErr(null); try { await fn(); toast(msg); refresh(); } catch (e) { setErr(e); } finally { setBusy(false); } };
+  const at = barIndex(l.status);
+  const dl = (k: string, v: any) => <div><dt className="text-[var(--muted)]">{k}</dt><dd>{v || v === 0 ? v : "—"}</dd></div>;
 
   return (
     <>
-      <PageHeader title={l.title} sub={[l.contact_name, l.company, l.email, l.phone].filter(Boolean).join(" · ")}
-        actions={<>{(isBringer || can("leads.manage")) && <Button variant="outline" onClick={() => setEdit(true)}>Edit</Button>}<Pill status={l.status} /></>} />
+      <PageHeader back={{ to: "/leads", label: "Leads" }} title={l.title} sub={[l.contact_name, l.company, l.email, l.phone].filter(Boolean).join(" · ")}
+        actions={<>{canEdit && <Button variant="outline" onClick={() => setModal("edit")}>Edit</Button>}<Pill status={l.status}>{label(l.status)}</Pill></>} />
+      {/* Where the lead is: approval, the pipeline, then won and onboarded. */}
+      <ol className="mb-5 flex flex-wrap gap-y-1 text-[12.5px] font-semibold">
+        {rejected ? <>
+          <li className="rounded-l-lg bg-[var(--brand-soft)] px-3 py-1.5 text-[var(--brand)] dark:text-white">Pending approval</li>
+          <li className="rounded-r-lg bg-[#fde8e4] px-3 py-1.5 text-[#a1301b]">Rejected</li>
+        </> : BAR.map((s, i) => (
+          <li key={s} className={cx("px-3 py-1.5 first:rounded-l-lg last:rounded-r-lg", l.status === "lost" ? "bg-[var(--bg)] text-[var(--muted)]" : i === at ? "bg-brand-gradient text-white" : i < at ? "bg-[var(--brand-soft)] text-[var(--brand)] dark:text-white" : "bg-[var(--bg)] text-[var(--muted)] ring-1 ring-inset ring-[var(--line)]")}>
+            {s === "contacted" && l.status === "follow_up" ? "Contacted · follow-up" : label(s)}
+          </li>
+        ))}
+        {l.status === "lost" && <li className="ml-1 rounded-lg bg-[#fde8e4] px-3 py-1.5 text-[#a1301b]">Lost{l.lost_reason_name ? `: ${l.lost_reason_name}` : ""}</li>}
+      </ol>
       <ErrorNote error={err} />
+      {pending && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f0c36d]/60 bg-[#fff7e6] px-4 py-3 text-[14px] text-[#7a4b00] dark:bg-[#7a4b00]/20 dark:text-[#f5d08a]">
+          <span>Waiting for the Sales TL. Nobody works on this lead until it's approved.</span>
+          {can("leads.approve") && <span className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => setModal("reject")}><X />Reject</Button><Button size="sm" onClick={() => setModal("approve")}><Check />Approve</Button></span>}
+        </div>
+      )}
+      {rejected && (
+        <div className="mb-5 rounded-xl border border-[#f3b7a8] bg-[#fdf0ec] px-4 py-3 text-[14px] text-[#8a2a16] dark:bg-[#8a2a16]/20 dark:text-[#f5b4a3]">
+          <b>Rejected</b> by {l.reviewer_name ?? "the Sales TL"}{l.reviewed_at ? ` on ${fmtDate(l.reviewed_at)}` : ""}: “{l.rejection_comment}”. A rejected lead is kept with its comment and can't be reopened.
+        </div>
+      )}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="grid gap-5">
+        <div className="grid content-start gap-5">
           {["converted", "onboarded"].includes(l.status) && <OnboardingCard lead={l} canAct={isBringer || can("clients.manage")} onChange={refresh} />}
+          {canStage && (
+            <Card title="Stage" sub="Calls move a new lead to Contacted or Follow-up. Set Qualified, Proposal sent and Negotiation here.">
+              <div className="flex flex-wrap gap-1.5">
+                {LEAD_MANUAL_STAGES.map((s) => (
+                  <button key={s} disabled={busy || s === l.status} onClick={() => run(() => put(`/leads/${l.id}`, { status: s }), `Moved to ${label(s)}`)}
+                    className={cx("rounded-lg px-3 py-1.5 text-[13px] font-semibold ring-1 transition", s === l.status ? "bg-[var(--brand-soft)] text-[var(--brand)] ring-[var(--brand-2)]/50 dark:text-white" : "text-[var(--muted)] ring-[var(--line)] hover:text-[var(--text)]")}>{label(s)}</button>
+                ))}
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--line)] pt-4">
+                {canCall && <Button onClick={() => setModal("won")}><Check />Proposal signed · Mark won</Button>}
+                <Button variant="secondary" onClick={() => setModal("lost")}>Mark as lost</Button>
+              </div>
+            </Card>
+          )}
           {canCall && (
             <Card title="Log a call">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -145,35 +394,85 @@ export function LeadDetail() {
               <div><dt className="text-[var(--muted)]">Brought by</dt><dd className="font-semibold">{name(l.bringer_id)}</dd></div>
               <div>
                 <dt className="text-[var(--muted)]">Caller</dt>
-                {canAssign && !["converted", "onboarded"].includes(l.status) ? (
+                {canAssign ? (
                   <Select className="mt-1" value={l.caller_id ?? ""} onChange={(e) => run(() => post(`/leads/${l.id}/assign`, { callerId: e.target.value || null }), "Caller assigned")}>
                     <option value="">Not assigned</option>{(users.data ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
                   </Select>
                 ) : <dd className="font-semibold">{name(l.caller_id)}</dd>}
               </div>
               <div><dt className="text-[var(--muted)]">Converted by</dt><dd className="font-semibold">{name(l.converter_id)}</dd></div>
+              {l.reviewed_by && !rejected && <div><dt className="text-[var(--muted)]">Approved by</dt><dd className="font-semibold">{l.reviewer_name}{l.reviewed_at && <span className="font-normal text-[var(--muted)]">, {fmtDate(l.reviewed_at)}</span>}</dd></div>}
             </dl>
           </Card>
-          <Card title="Details">
+          <Card title="Source">
             <dl className="grid gap-2 text-[14.5px]">
-              <div><dt className="text-[var(--muted)]">Source</dt><dd>{l.source || "—"}</dd></div>
-              <div><dt className="text-[var(--muted)]">Country</dt><dd>{l.country || "—"}</dd></div>
-              {l.estimated_value_minor != null && <div><dt className="text-[var(--muted)]">Estimated value</dt><dd>{money(l.estimated_value_minor)}</dd></div>}
+              {dl("Source", l.source_name)}{dl("Source detail", l.source_detail)}{dl("Direction", l.direction === "outbound" ? "Outbound" : "Inbound")}
+              {dl("ID or profile link", l.external_ref && (/^https?:\/\//.test(l.external_ref) ? <a className="text-[var(--brand)] underline" href={l.external_ref} target="_blank" rel="noreferrer">Open</a> : l.external_ref))}
+              {dl("Added", fmtDateTime(l.created_at))}
+              {dl("Consent to contact", l.consent ? `Yes${l.consent_at ? `, ${fmtDate(l.consent_at)}` : ""}` : "No")}
+            </dl>
+          </Card>
+          <Card title="Interest">
+            <dl className="grid gap-2 text-[14.5px]">
+              {dl("Country", countryName(l.country))}{dl("Website", l.website)}{dl("Industry", l.industry_name)}{dl("Services", l.service_names?.join(", "))}
+              {l.estimated_value_minor != null && dl("Budget", budget(l, cur))}
+              {dl("Priority", l.priority === "high" ? "High" : l.priority === "low" ? "Low" : "Normal")}
+              {dl("Next follow-up", l.next_follow_up_at && fmtDateTime(l.next_follow_up_at))}
+              {l.status === "lost" && dl("Lost reason", [l.lost_reason_name, l.lost_note].filter(Boolean).join(": "))}
               {l.notes && <div><dt className="text-[var(--muted)]">Notes</dt><dd><RichText text={l.notes} /></dd></div>}
             </dl>
-            {(isBringer || can("leads.manage")) && !["converted", "onboarded", "lost"].includes(l.status) && (
-              <Button variant="ghost" size="sm" className="mt-3" onClick={() => run(() => put(`/leads/${l.id}`, { status: "lost" }), "Marked as lost")}>Mark as lost</Button>
-            )}
           </Card>
         </div>
       </div>
-      <Card className="mt-5" title="Activity" sub="Calls, assignments and changes to this lead."><ActivityLog entity="lead" id={l.id} compact /></Card>
-      <LeadForm open={edit} onClose={() => setEdit(false)} lead={l} />
+      <Card className="mt-5" title="Activity" sub="Approval, calls, assignments and changes to this lead."><ActivityLog entity="lead" id={l.id} compact /></Card>
+      <LeadForm open={modal === "edit"} onClose={() => setModal(null)} lead={l} />
+      <ReviewModal review={modal === "approve" || modal === "reject" ? { lead: { ...l, source_name: l.source_name }, kind: modal } : null} onClose={() => setModal(null)} />
+      <WonModal open={modal === "won"} lead={l} onClose={() => setModal(null)} onDone={refresh} />
+      <LostModal open={modal === "lost"} lead={l} onClose={() => setModal(null)} onDone={refresh} />
     </>
   );
 }
 
-/** A converted lead's path to a client and projects: create the client, or link one that exists, then set up the project. */
+/** Won by hand when the proposal is signed: logged as a converted call, so the converter and sales stats stay right. */
+function WonModal({ open, lead: l, onClose, onDone }: { open: boolean; lead: any; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const [note, setNote] = useState("Proposal signed");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  return (
+    <Modal open={open} onClose={onClose} title="Mark won"
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button busy={busy} onClick={async () => { setBusy(true); setErr(null); try { await post(`/leads/${l.id}/calls`, { outcome: "converted", notes: note }); toast("Lead won · now onboard the client"); onDone(); onClose(); } catch (e) { setErr(e); } finally { setBusy(false); } }}>Mark won</Button></>}>
+      <div className="grid gap-4">
+        <p className="text-[14px] text-[var(--muted)]">You're recorded as the person who converted it. Next: create or link the client, then set up the project.</p>
+        <Field label="Note"><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <ErrorNote error={err} />
+      </div>
+    </Modal>
+  );
+}
+
+function LostModal({ open, lead: l, onClose, onDone }: { open: boolean; lead: any; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const [reason, setReason] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  return (
+    <Modal open={open} onClose={onClose} title="Mark as lost"
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" busy={busy} disabled={!reason} onClick={async () => { setBusy(true); setErr(null); try { await post(`/leads/${l.id}/lost`, { lostReasonId: reason, note }); toast("Marked as lost"); onDone(); onClose(); } catch (e) { setErr(e); } finally { setBusy(false); } }}>Mark lost</Button></>}>
+      <div className="grid gap-4">
+        <Field label="Reason" required hint="Saved for reports. A lost lead can still be called again later."><LostReasonPicker value={reason} onChange={setReason} /></Field>
+        <Field label="Note"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Went with a cheaper freelancer" /></Field>
+        <ErrorNote error={err} />
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * A converted lead's path to a client and projects: link the suggested client, link another, or create one; then set
+ * up the project. Someone who can't create projects (a salesperson) sends it to the people who can instead.
+ */
 function OnboardingCard({ lead: l, canAct, onChange }: { lead: any; canAct: boolean; onChange: () => void }) {
   const nav = useNavigate();
   const toast = useToast();
@@ -181,15 +480,22 @@ function OnboardingCard({ lead: l, canAct, onChange }: { lead: any; canAct: bool
   const [pick, setPick] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
+  const canProject = can("projects.manage", "projects.billing");
   const clients = useQuery({ queryKey: ["clients"], queryFn: () => get<any[]>("/clients"), enabled: canAct && !l.client && can("clients.manage") });
-  const newProject = (clientId: string) => nav(`/projects/new?clientId=${clientId}&leadId=${l.id}&salesUserId=${l.bringer_id}`);
+  const projectUrl = (clientId: string) => `/projects/new?clientId=${clientId}&leadId=${l.id}&salesUserId=${l.bringer_id}`;
+  const act = async (fn: () => Promise<any>) => { setBusy(true); setErr(null); try { await fn(); } catch (e) { setErr(e); } finally { setBusy(false); } };
+  const requestProject = () => act(async () => { const r = await post<any>(`/leads/${l.id}/request-project`, {}); toast(r.notified ? `Sent to ${r.notified} ${r.notified > 1 ? "people" : "person"} who set up projects` : "Nobody can set up projects yet. Ask an admin."); });
+  const link = (clientId: string) => act(async () => { await post(`/leads/${l.id}/link-client`, { clientId }); toast("Client linked"); onChange(); });
+  const first = l.projects[0];
+  const ob = first ? onboardingState(first, first.has_team) : null;
   const steps = [
-    { done: true, label: "Lead converted" },
+    { done: true, label: "Lead won" },
     { done: !!l.client, label: l.client ? <>Client <Link className="font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]" to={`/clients/${l.client.id}`}>{l.client.name}</Link></> : "Client created or linked" },
-    { done: l.projects.length > 0, label: l.projects.length ? <>Project{l.projects.length > 1 ? "s" : ""} {l.projects.map((p: any, i: number) => <span key={p.id}>{i > 0 && ", "}<Link className="font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]" to={`/projects/${p.id}`}>{p.name}</Link></span>)}</> : "Project set up" },
+    { done: l.projects.length > 0, label: l.projects.length ? <>Project{l.projects.length > 1 ? "s" : ""} {l.projects.map((p: any, i: number) => <span key={p.id}>{i > 0 && ", "}<Link className="font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]" to={`/projects/${p.id}`}>{p.name}</Link></span>)}</> : "Project set up: billing, contracts and team" },
+    { done: !!ob && ob.mustLeft === 0, label: ob ? <>Onboarding checklist: {ob.done} of {ob.total} done{ob.mustLeft > 0 && <span className="text-[#8a5300] dark:text-[#f0a531]"> · {ob.mustLeft} must-do left</span>}</> : "Onboarding checklist" },
   ];
   return (
-    <Card title="Onboarding" sub="From converted lead to client and project.">
+    <Card title="Onboarding" sub="From won lead to client and project.">
       <ErrorNote error={err} />
       <ol className="grid gap-2.5">
         {steps.map((st, i) => (
@@ -200,17 +506,33 @@ function OnboardingCard({ lead: l, canAct, onChange }: { lead: any; canAct: bool
         ))}
       </ol>
       {canAct && !l.client && (
-        <div className="mt-4 grid gap-3 rounded-xl border border-[var(--line)] bg-[var(--bg)]/60 p-4 sm:grid-cols-[auto_1fr] sm:items-end">
-          <Button busy={busy} onClick={async () => { setBusy(true); try { const c = await post(`/leads/${l.id}/client`, {}); newProject(c.id); } catch (e) { setErr(e); setBusy(false); } }}>Create client and project</Button>
-          {can("clients.manage") && (
-            <div className="flex flex-wrap items-end gap-2">
-              <div className="min-w-56 flex-1"><Field label="Or link a client that already exists"><Combobox value={pick} onChange={setPick} options={(clients.data ?? []).map((c: any) => ({ value: c.id, label: c.name, sub: c.company }))} placeholder="Search clients" /></Field></div>
-              <Button variant="secondary" disabled={!pick || busy} onClick={async () => { setBusy(true); setErr(null); try { await post(`/leads/${l.id}/link-client`, { clientId: pick }); toast("Client linked"); onChange(); } catch (e) { setErr(e); } finally { setBusy(false); } }}>Link</Button>
+        <div className="mt-4 grid gap-3">
+          {l.suggestedClient && can("clients.manage") && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#a8dcc0] bg-[#ecf8f1] px-4 py-3 text-[14px] text-[#17623f] dark:bg-[#17623f]/20 dark:text-[#8fd8b2]">
+              <span>Suggested match: <b>{l.suggestedClient.name}</b> (same {l.suggestedClient.why}). Its billing profile already exists.</span>
+              <Button size="sm" busy={busy} onClick={() => link(l.suggestedClient.id)}>Link {l.suggestedClient.name}</Button>
             </div>
           )}
+          <div className="grid gap-3 rounded-xl border border-[var(--line)] bg-[var(--bg)]/60 p-4 sm:grid-cols-[auto_1fr] sm:items-end">
+            <Button busy={busy} variant={l.suggestedClient ? "secondary" : "primary"} onClick={() => act(async () => { const c = await post<any>(`/leads/${l.id}/client`, {}); if (canProject) nav(projectUrl(c.id)); else { toast(`Client ${c.name} created`); onChange(); } })}>
+              {canProject ? "Create client and project" : "Create client"}
+            </Button>
+            {can("clients.manage") && (
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="min-w-56 flex-1"><Field label="Or link a client that already exists"><Combobox value={pick} onChange={setPick} options={(clients.data ?? []).map((c: any) => ({ value: c.id, label: c.name, sub: c.company }))} placeholder="Search clients" /></Field></div>
+                <Button variant="secondary" disabled={!pick || busy} onClick={() => pick && link(pick)}>Link</Button>
+              </div>
+            )}
+          </div>
         </div>
       )}
-      {canAct && l.client && <div className="mt-4"><Button variant={l.projects.length ? "secondary" : "primary"} onClick={() => newProject(l.client.id)}>{l.projects.length ? "Add another project" : "Set up the project"}</Button></div>}
+      {canAct && l.client && (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          {canProject
+            ? <Button variant={l.projects.length ? "secondary" : "primary"} onClick={() => nav(projectUrl(l.client.id))}>{l.projects.length ? "Add another project" : "Set up the project"}</Button>
+            : <><Button variant={l.projects.length ? "secondary" : "primary"} busy={busy} onClick={requestProject}>Ask for the project to be set up</Button><span className="text-[13px] text-[var(--muted)]">Project Managers and admins get a link with the form filled in from this lead.</span></>}
+        </div>
+      )}
     </Card>
   );
 }

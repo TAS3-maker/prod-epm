@@ -1,153 +1,136 @@
+import { projectMoney, typeLabel } from "./Projects";
 import { ActivityLog } from "../components/ActivityLog";
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Globe, Mail, Pencil, Phone, Plus, Upload } from "lucide-react";
-import { formatMinutes } from "@eszy/shared";
+import { TAX_ID, countryName, formatMinutes, taxIdInfo, taxIdWarning } from "@eszy/shared";
 import { get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
-import { opts, useAction, useClients, useList } from "../lib/hooks";
+import { useAction, useClients } from "../lib/hooks";
 import { BarChart, RankList } from "../components/Charts";
 import {
-  Button, Card, Combobox, DataTable, DetailList, Drawer, Empty, ErrorNote, Field, Input, LinkButton, MultiSelect, PageHeader, Pill, Segmented, Select, Spinner, Stat, StatGrid,
+  Button, Card, Checkbox, DataTable, DetailList, Empty, ErrorNote, Field, Input, LinkButton, Modal, PageHeader, Pill, Select, Spinner, Stat, StatGrid,
   Tabs, Textarea, fmtDate, fmtDateTime, hrs, useToast, type Column, RichText } from "../components/ui";
 import { ImportModal } from "./People";
-import { AccountPicker, ChannelPicker, SourcePicker } from "../components/Masters";
+import { CountrySelect } from "../components/Masters";
+import { fmtAmounts, sumAmounts, amountsSort } from "../lib/money";
 
-const TYPE: Record<string, string> = { upwork: "Hired on Upwork", direct: "Direct", other: "Other platform" };
 
 export function Clients() {
-  const { can, money } = useSession();
+  const { can } = useSession();
   const nav = useNavigate();
   const q = useClients();
-  const sources = useList("project-sources");
-  const [type, setType] = useState("");
   const [status, setStatus] = useState("active");
-  const [source, setSource] = useState("");
   const [edit, setEdit] = useState<any | null>(null);
   const [importing, setImporting] = useState(false);
   const all = q.data ?? [];
-  const rows = all.filter((c) => (!type || c.client_type === type) && (status === "all" || c.status === status) && (!source || c.source_id === source));
+  const rows = all.filter((c) => status === "all" || c.status === status);
   const moneyOn = can("money.view");
   const cols: Column<any>[] = [
-    { key: "n", header: "Client", cell: (c) => <><span className="font-semibold">{c.name}</span>{c.company && <div className="text-[12.5px] text-[var(--muted)]">{c.company}</div>}</>, sort: (c) => c.name.toLowerCase(), text: (c) => `${c.name} ${c.company}` },
-    { key: "t", header: "Hiring", cell: (c) => <><Pill status={c.client_type}>{TYPE[c.client_type]}</Pill>{c.hiring_id && <div className="mt-0.5 text-[12px] text-[var(--muted)]">ID {c.hiring_id}</div>}</>, sort: (c) => c.client_type, text: (c) => `${c.client_type} ${c.hiring_id}` },
-    { key: "c", header: "Contact", optional: true, cell: (c) => <>{c.contact_name || "—"}<div className="text-[12.5px] text-[var(--muted)]">{[c.email, c.phone].filter(Boolean).join(" · ")}</div></>, text: (c) => `${c.contact_name} ${c.email} ${c.phone}` },
-    { key: "s", header: "Source", cell: (c) => <>{c.source_name ?? "—"}{c.account_name && <div className="text-[12.5px] text-[var(--muted)]">{c.account_name}</div>}</>, sort: (c) => c.source_name ?? "", text: (c) => `${c.source_name ?? ""} ${c.account_name ?? ""}` },
-    { key: "ch", header: "Communication", optional: true, cell: (c) => c.communication_types?.length ? <span className="text-[13px]">{c.communication_types.join(", ")}</span> : "—", text: (c) => (c.communication_types ?? []).join(" ") },
-    { key: "co", header: "Country", optional: true, cell: (c) => `${c.country}${c.state ? `, ${c.state}` : ""}`, sort: (c) => c.country, text: (c) => `${c.country} ${c.state}` },
+    { key: "n", header: "Client", cell: (c) => <><span className="font-semibold">{c.name}</span><div className="text-[12.5px] text-[var(--muted)]">{[countryName(c.country), c.legal_name].filter(Boolean).join(" · ")}{c.lead_id ? "" : " · no lead"}</div></>, sort: (c) => c.name.toLowerCase(), text: (c) => `${c.name} ${c.legal_name ?? ""} ${c.company ?? ""}` },
+    { key: "c", header: "Main contact", cell: (c) => <>{c.contact_name || "—"}{c.email && <div className="text-[12.5px] text-[var(--muted)]">{c.email}</div>}</>, text: (c) => `${c.contact_name} ${c.email}` },
+    { key: "co", header: "Country", optional: true, cell: (c) => countryName(c.country), sort: (c) => countryName(c.country), filter: (c) => countryName(c.country) },
     { key: "p", header: "Projects", cell: (c) => <>{c.active_projects}<span className="text-[var(--muted)]"> / {c.project_count}</span></>, sort: (c) => c.project_count, align: "right" },
-    { key: "h", header: "Hours", cell: (c) => hrs(c.logged_minutes), sort: (c) => c.logged_minutes, align: "right" },
-    { key: "r", header: "Revenue", cell: (c) => money(c.revenue_minor), sort: (c) => Number(c.revenue_minor), align: "right", hide: !moneyOn },
-    { key: "ar", header: "Average rate", cell: (c) => (c.avg_rate_minor != null ? `${money(c.avg_rate_minor)}/h` : <span className="text-[var(--muted)]">—</span>), sort: (c) => Number(c.avg_rate_minor ?? -1), align: "right", hide: !moneyOn },
-    { key: "o", header: "Outstanding", cell: (c) => (Number(c.outstanding_minor) ? <span className="font-semibold text-[#9c3a19]">{money(c.outstanding_minor)}</span> : "—"), sort: (c) => Number(c.outstanding_minor), align: "right", hide: !moneyOn },
+    { key: "h", header: "Hours", cell: (c) => hrs(c.logged_minutes), sort: (c) => c.logged_minutes, align: "right", optional: true },
+    { key: "o", header: "Outstanding", cell: (c) => (c.outstanding?.length ? <span className="font-semibold text-[#9c3a19]">{fmtAmounts(c.outstanding)}</span> : "—"), sort: (c) => amountsSort(c.outstanding), align: "right", hide: !moneyOn },
+    { key: "ar", header: "Average rate", cell: (c) => fmtAmounts(c.avg_rates, "—", "/h"), sort: (c) => amountsSort(c.avg_rates), align: "right", hide: !moneyOn },
   ];
   return (
     <>
-      <PageHeader title="Clients" sub="Everyone you work for, how they hired you, and what they've paid."
-        actions={can("clients.manage") && <>{can("import_export") && <Button variant="secondary" onClick={() => setImporting(true)}><Upload />Import</Button>}<Button onClick={() => setEdit({})}><Plus />Add client</Button></>} />
-      <StatGrid cols={4}>
-        <Stat label="Active clients" value={all.filter((c) => c.status === "active").length} onClick={() => setStatus("active")} active={status === "active" && !type} />
-        <Stat label="Hired on Upwork" value={all.filter((c) => c.client_type === "upwork").length} onClick={() => setType(type === "upwork" ? "" : "upwork")} active={type === "upwork"} />
-        <Stat label="Direct" value={all.filter((c) => c.client_type === "direct").length} onClick={() => setType(type === "direct" ? "" : "direct")} active={type === "direct"} />
-        {moneyOn ? <Stat label="Outstanding" value={money(all.reduce((a, c) => a + Number(c.outstanding_minor ?? 0), 0))} tone="late" /> : <Stat label="With active projects" value={all.filter((c) => c.active_projects).length} />}
+      <PageHeader title="Clients" sub="Clients from won leads, or created directly. How each one pays is set on its projects."
+        actions={can("clients.manage") && <>{can("import_export") && <Button variant="secondary" onClick={() => setImporting(true)}><Upload />Import</Button>}<Button onClick={() => setEdit({})}><Plus />New client</Button></>} />
+      <StatGrid cols={3}>
+        <Stat label="Active clients" value={all.filter((c) => c.status === "active").length} onClick={() => setStatus("active")} active={status === "active"} />
+        <Stat label="With active projects" value={all.filter((c) => c.active_projects).length} />
+        {moneyOn ? <Stat label="Outstanding" value={fmtAmounts(sumAmounts(all.map((c) => c.outstanding)), "Nothing owed")} tone="late" /> : <Stat label="Clients" value={all.length} />}
       </StatGrid>
-      <DataTable rows={rows} columns={cols} rowKey={(c) => c.id} loading={q.isLoading} onRowClick={(c) => nav(`/clients/${c.id}`)} exportName="clients" searchPlaceholder="Search name, company, email, hiring ID"
-        empty={all.length ? "No clients match these filters." : "No clients yet. Add one, or onboard a converted lead."}
-        filters={<>
-          <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-32" aria-label="Status"><option value="active">Active</option><option value="inactive">Inactive</option><option value="all">All</option></Select>
-          <Select value={type} onChange={(e) => setType(e.target.value)} className="w-40" aria-label="Hiring"><option value="">Any hiring</option>{Object.entries(TYPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
-          <Select value={source} onChange={(e) => setSource(e.target.value)} className="w-36" aria-label="Source"><option value="">Any source</option>{sources.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
-        </>} />
+      <DataTable rows={rows} columns={cols} rowKey={(c) => c.id} loading={q.isLoading} onRowClick={(c) => nav(`/clients/${c.id}`)} exportName="clients" searchPlaceholder="Search name, legal name, contact or email"
+        empty={all.length ? "No clients match these filters." : "No clients yet. Add one, or convert a won lead."}
+        filters={<Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-32" aria-label="Status"><option value="active">Active</option><option value="inactive">Inactive</option><option value="all">All</option></Select>} />
       <ClientForm client={edit} onClose={() => setEdit(null)} />
       <ImportModal open={importing} onClose={() => setImporting(false)} entity="clients" title="Import clients" invalidate={["clients"]} />
     </>
   );
 }
 
-/** Upwork hiring form or Direct hiring form, like the old EPM. */
+const DUE_OPTIONS = [0, 7, 15, 30, 45, 60];
+/** The company's home country, from its currency, as the default for new clients. */
+const countryOf = (cur?: string) => (cur === "INR" ? "IN" : cur === "USD" ? "US" : cur === "GBP" ? "GB" : cur === "AED" ? "AE" : cur === "AUD" ? "AU" : cur === "CAD" ? "CA" : null);
+/**
+ * New client, as in the Lead to Payment guide: created directly, without the lead process. Only the name matters; the
+ * rest can be added later. How the client pays and contracts are set on each project. The country sets the tax ID type.
+ */
 export function ClientForm({ client, onClose }: { client: any; onClose: () => void }) {
   const open = !!client;
-  const sources = useList("project-sources", open);
   const qc = useQueryClient();
   const toast = useToast();
   const nav = useNavigate();
+  const { can, me } = useSession();
   const isNew = !client?.id;
   const [f, setF] = useState<any>(null);
   const [err, setErr] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
-  const upworkSource = sources.data?.find((s) => s.name.toLowerCase() === "upwork")?.id ?? null;
+  const [busy, setBusy] = useState<null | "save" | "project">(null);
+  const home = (me?.settings as any)?.tax?.country || countryOf(me?.settings?.locale?.currency) || "IN";
   const v = f ?? {
-    clientType: client?.client_type ?? "direct", name: client?.name ?? "", company: client?.company ?? "", contactName: client?.contact_name ?? "", email: client?.email ?? "",
-    phone: client?.phone ?? "", website: client?.website ?? "", hiringId: client?.hiring_id ?? "", sourceId: client?.source_id ?? null, accountId: client?.account_id ?? null,
-    communicationTypeIds: client?.communication_type_ids ?? [], country: client?.country ?? "IN", state: client?.state ?? "", taxId: client?.tax_id ?? "", address: client?.address ?? "",
-    preferredBilling: client?.preferred_billing ?? null, notes: client?.notes ?? "", status: client?.status ?? "active", leadId: client?.lead_id ?? null,
-  };
-  const leads = useQuery({ queryKey: ["leads", "converted-for-client"], queryFn: () => get<any[]>("/leads?status=converted"), enabled: open, retry: false });
-  const leadOpts = (leads.data ?? []).filter((l: any) => !l.client_id || l.client_id === client?.id || l.id === v.leadId)
-    .map((l: any) => ({ value: l.id, label: l.title, sub: [l.contact_name, l.company].filter(Boolean).join(", ") }));
-  const pickLead = (id: string | null) => {
-    const l = (leads.data ?? []).find((x: any) => x.id === id);
-    if (!l) return set({ leadId: id });
-    // Fill empty fields from the lead so nobody types them twice.
-    set({ leadId: id, name: v.name || l.contact_name || l.company || l.title, company: v.company || l.company || "", email: v.email || l.email || "", phone: v.phone || l.phone || "", contactName: v.contactName || l.contact_name || "", country: v.country || l.country || "IN" });
+    name: client?.name ?? "", country: client?.country ?? home, contactName: client?.contact_name ?? "", email: client?.email ?? "", legalName: client?.legal_name ?? "",
+    taxId: client?.tax_id ?? "", taxNotRegistered: !!client?.tax_not_registered, dueDays: client?.due_days ?? 7, address: client?.address ?? "",
   };
   const set = (p: any) => setF({ ...v, ...p });
   const close = () => { setF(null); setErr(null); onClose(); };
-  const upwork = v.clientType === "upwork";
-  const save = async () => {
-    setErr(null); setBusy(true);
+  const tax = taxIdInfo(v.country);
+  const taxWarn = v.taxNotRegistered ? null : taxIdWarning(v.country, v.taxId);
+  const fe = (err as any)?.fields ?? {};
+  const save = async (thenProject: boolean) => {
+    setErr(null); setBusy(thenProject ? "project" : "save");
     try {
-      const body = { ...v, sourceId: v.sourceId ?? (upwork ? upworkSource : null) };
-      if (isNew) { const c = await post("/clients", body); toast("Client added"); qc.invalidateQueries({ queryKey: ["clients"] }); close(); nav(`/clients/${c.id}`); return; }
-      await put(`/clients/${client.id}`, body); toast("Saved");
+      const body = { ...v, name: v.name.trim() || "New client", taxId: v.taxNotRegistered ? "" : v.taxId, dueDays: Number(v.dueDays) };
+      if (isNew) {
+        const c = await post("/clients", body);
+        toast(`${c.name} created`); qc.invalidateQueries({ queryKey: ["clients"] }); close();
+        nav(thenProject ? `/projects/new?clientId=${c.id}` : `/clients/${c.id}`);
+        return;
+      }
+      await put(`/clients/${client.id}`, body); toast("Client saved");
       qc.invalidateQueries({ queryKey: ["clients"] }); qc.invalidateQueries({ queryKey: ["client", client.id] }); close();
-    } catch (e) { setErr(e); } finally { setBusy(false); }
+    } catch (e) { setErr(e); } finally { setBusy(null); }
   };
   return (
-    <Drawer open={open} onClose={close} title={isNew ? "Add client" : `Edit ${client?.name}`} width="max-w-2xl"
-      footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button busy={busy} disabled={!v.name} onClick={save}>{isNew ? "Add client" : "Save changes"}</Button></>}>
-      <div className="grid gap-6">
-        <Segmented value={v.clientType} onChange={(x) => set({ clientType: x, sourceId: x === "upwork" ? upworkSource : v.sourceId })} options={[{ id: "upwork", label: "Upwork hiring form" }, { id: "direct", label: "Direct hiring form" }, { id: "other", label: "Other platform" }]} />
-        {(leadOpts.length > 0 || v.leadId) && (
-          <Field label="From lead" info="Link the converted lead this client came from. The lead shows as onboarded once a project is set up." hint="Picking a lead fills in the contact details that are still empty.">
-            <Combobox value={v.leadId} onChange={pickLead} options={leadOpts.length ? leadOpts : v.leadId ? [{ value: v.leadId, label: client?.lead_title ?? "Linked lead" }] : []} placeholder="Not from a lead" />
+    <Modal open={open} onClose={close} title={isNew ? "New client" : `Edit client · ${client?.name}`} wide
+      footer={<>
+        <Button variant="secondary" onClick={close}>Cancel</Button>
+        <Button variant={isNew && can("projects.manage", "projects.billing") ? "secondary" : "primary"} busy={busy === "save"} onClick={() => save(false)}>{isNew ? "Save client" : "Save"}</Button>
+        {isNew && can("projects.manage", "projects.billing") && <Button busy={busy === "project"} onClick={() => save(true)}>Save &amp; set up project →</Button>}
+      </>}>
+      <div className="grid gap-5">
+        {isNew && <p className="rounded-xl border border-[var(--brand-2)]/30 bg-[var(--brand-soft)]/60 px-4 py-3 text-[14px] text-[var(--brand)] dark:text-white">Created directly, without the lead process. Only the name matters; the rest can be added later. How the client pays and contracts are set on each project.</p>}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Client name" error={fe.name?.[0]}><Input autoFocus value={v.name} onChange={(e) => set({ name: e.target.value })} placeholder="Company or person" /></Field>
+          <Field label="Country" hint="Sets currency, tax ID type and invoice template."><CountrySelect value={v.country} onChange={(c) => set({ country: c })} /></Field>
+          <Field label="Main contact"><Input value={v.contactName} onChange={(e) => set({ contactName: e.target.value })} placeholder="Full name" /></Field>
+          <Field label="Contact email" error={fe.email?.[0]}><Input type="email" value={v.email} onChange={(e) => set({ email: e.target.value })} /></Field>
+          <Field label="Legal name"><Input value={v.legalName} onChange={(e) => set({ legalName: e.target.value })} /></Field>
+          <Field label={tax.label}>
+            <Input value={v.taxNotRegistered ? "" : v.taxId} disabled={v.taxNotRegistered} placeholder={tax.example ? `e.g. ${tax.example}` : ""} onChange={(e) => set({ taxId: e.target.value })} />
+            <p className="mt-1.5 text-[12.5px] text-[var(--muted)]">{v.country in TAX_ID ? `The client's ${tax.tax} number in ${countryName(v.country)}.` : "The client's tax registration number, if they have one."}</p>
+            {taxWarn && <p className="mt-1 text-[12.5px] text-[#8a5300] dark:text-[#f0a531]">{taxWarn}</p>}
+            <div className="mt-2.5"><Checkbox label="Not registered for tax" checked={v.taxNotRegistered} onChange={(x) => set({ taxNotRegistered: x, ...(x ? { taxId: "" } : {}) })} /></div>
           </Field>
-        )}
-        <section className="grid gap-4 sm:grid-cols-2">
-          <Field label="Client name" required><Input value={v.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Mia Chen" /></Field>
-          <Field label="Company"><Input value={v.company} onChange={(e) => set({ company: e.target.value })} placeholder="e.g. BrightCart" /></Field>
-          <Field label="Contact person"><Input value={v.contactName} onChange={(e) => set({ contactName: e.target.value })} placeholder="Who you talk to day to day" /></Field>
-          <Field label="Contact email"><Input type="email" value={v.email} onChange={(e) => set({ email: e.target.value })} /></Field>
-          <Field label="Contact number"><Input value={v.phone} onChange={(e) => set({ phone: e.target.value })} /></Field>
-          <Field label="Website"><Input value={v.website} onChange={(e) => set({ website: e.target.value })} placeholder="https://" /></Field>
-        </section>
-        <section className="grid gap-4 sm:grid-cols-2">
-          <h3 className="text-[13px] font-bold text-[var(--muted)] sm:col-span-2">{upwork ? "Upwork details" : "How they hired you"}</h3>
-          <Field label={upwork ? "Upwork hiring ID" : "Contract or reference ID"} info={upwork ? "The client or contract ID on Upwork, so anyone can find them there." : undefined}><Input value={v.hiringId} onChange={(e) => set({ hiringId: e.target.value })} placeholder={upwork ? "e.g. 01a2b3c4d5e6" : "Optional"} /></Field>
-          <Field label="Project type they prefer"><Select value={v.preferredBilling ?? ""} onChange={(e) => set({ preferredBilling: e.target.value || null })}><option value="">Not set</option><option value="hourly">Hourly</option><option value="fixed">Fixed price</option></Select></Field>
-          <Field label="Onboarding source" hint="Not in the list? Type it and choose Add."><SourcePicker value={v.sourceId} onChange={(x) => set({ sourceId: x, accountId: null })} /></Field>
-          <Field label="Onboarding account" info="Which of your accounts on that source they hired (e.g. your Upwork agency profile)." hint="New accounts are added under the source picked."><AccountPicker value={v.accountId} sourceId={v.sourceId} onChange={(x) => set({ accountId: x })} /></Field>
-          <Field label="Communication channels" className="sm:col-span-2" hint="Pick as many as apply, or type a new one and press Enter."><ChannelPicker value={v.communicationTypeIds} onChange={(x) => set({ communicationTypeIds: x })} placeholder={upwork ? "e.g. Upwork messages, Zoom" : "e.g. Email, Slack, Microsoft Teams"} /></Field>
-        </section>
-        <section className="grid gap-4 sm:grid-cols-2">
-          <h3 className="text-[13px] font-bold text-[var(--muted)] sm:col-span-2">Billing address and tax</h3>
-          <Field label="Country code" hint="Two letters, e.g. IN, US, GB"><Input value={v.country} maxLength={2} onChange={(e) => set({ country: e.target.value.toUpperCase() })} /></Field>
-          <Field label="State" hint="For GST: same state gets CGST + SGST, other states IGST"><Input value={v.state} onChange={(e) => set({ state: e.target.value })} /></Field>
-          <Field label="GSTIN / VAT number"><Input value={v.taxId} onChange={(e) => set({ taxId: e.target.value })} /></Field>
-          <Field label="Status"><Select value={v.status} onChange={(e) => set({ status: e.target.value })}><option value="active">Active</option><option value="inactive">Inactive</option></Select></Field>
-          <Field label="Address" className="sm:col-span-2"><Textarea plain value={v.address} onChange={(e) => set({ address: e.target.value })} className="min-h-16" /></Field>
-          <Field label="Notes" className="sm:col-span-2"><Textarea value={v.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Anything the team should know about this client" /></Field>
-        </section>
+          {!isNew && <Field label="Address" className="sm:col-span-2"><Input value={v.address} onChange={(e) => set({ address: e.target.value })} /></Field>}
+          <Field label="Default due days">
+            <Select value={String(v.dueDays)} onChange={(e) => set({ dueDays: Number(e.target.value) })}>{DUE_OPTIONS.map((d) => <option key={d} value={d}>{d}</option>)}</Select>
+          </Field>
+        </div>
         <ErrorNote error={err} />
       </div>
-    </Drawer>
+    </Modal>
   );
 }
 
 export function ClientDetail() {
   const { id } = useParams();
   const { can, money } = useSession();
+  const pmoney = projectMoney(money);
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") ?? "overview";
   const [edit, setEdit] = useState(false);
@@ -161,22 +144,22 @@ export function ClientDetail() {
   return (
     <>
       <PageHeader back={{ to: "/clients", label: "Clients" }} title={c.name}
-        meta={<>{c.company && <span className="font-semibold text-[var(--text)]">{c.company}</span>}<Pill status={c.client_type}>{TYPE[c.client_type]}</Pill>{c.status !== "active" && <Pill status="inactive" />}{c.hiring_id && <span>Hiring ID {c.hiring_id}</span>}{c.source_name && <span>via {c.source_name}{c.account_name ? ` · ${c.account_name}` : ""}</span>}</>}
+        meta={<><span>{countryName(c.country)}</span>{c.legal_name && <span className="font-semibold text-[var(--text)]">{c.legal_name}</span>}{c.status !== "active" && <Pill status="inactive" />}{c.lead_id ? <span>From lead {c.lead_title}</span> : <span>Created directly, no lead</span>}</>}
         actions={<>
           {c.email && <a href={`mailto:${c.email}`}><Button variant="secondary" size="sm"><Mail />Email</Button></a>}
           {c.phone && <a href={`tel:${c.phone}`}><Button variant="secondary" size="sm"><Phone />Call</Button></a>}
           {c.website && <a href={c.website} target="_blank" rel="noreferrer"><Button variant="secondary" size="sm"><Globe />Website</Button></a>}
           {can("projects.manage") && <LinkButton size="sm" to={`/projects/new?clientId=${c.id}`}><Plus />New project</LinkButton>}
-          {can("clients.manage") && <Button size="sm" onClick={() => setEdit(true)}><Pencil />Edit</Button>}
+          {can("clients.manage") && <Button size="sm" variant="secondary" onClick={() => setEdit(true)}><Pencil />Edit client</Button>}
         </>} />
       <StatGrid cols={moneyOn ? 6 : 3}>
         <Stat label="Active projects" value={c.projects.filter((p: any) => p.status === "active").length} sub={`${c.projects.length} in total`} />
         <Stat label="Hours worked" value={hrs(c.totals.logged_minutes)} />
         <Stat label="People on their work" value={c.people.length} />
-        {moneyOn && <Stat label="Invoiced" value={money(c.totals.invoiced_minor)} />}
-        {moneyOn && <Stat label="Outstanding" value={money(c.totals.outstanding_minor)} tone={c.totals.outstanding_minor > 0 ? "late" : "paid"} sub={`${money(c.totals.paid_minor)} received`} />}
+        {moneyOn && <Stat label="Invoiced" value={fmtAmounts(c.totals.invoiced, money(0))} />}
+        {moneyOn && <Stat label="Outstanding" value={fmtAmounts(c.totals.outstanding, "Nothing owed")} tone={c.totals.outstanding?.length ? "late" : "paid"} sub={`${fmtAmounts(c.totals.paid, money(0))} received`} />}
         {moneyOn && <Stat label="Average rate" info="Invoiced before tax (minus refunds and cancellations) across their projects ÷ approved hours."
-          value={c.totals.avg_rate_minor != null ? `${money(c.totals.avg_rate_minor)}/h` : "—"} sub={c.totals.approved_minutes ? `${hrs(c.totals.approved_minutes)} approved` : "No approved hours yet"} />}
+          value={fmtAmounts(c.totals.avg_rates, "—", "/h")} sub={c.totals.approved_minutes ? `${hrs(c.totals.approved_minutes)} approved` : "No approved hours yet"} />}
       </StatGrid>
       <Tabs value={tab} onChange={(t) => setParams({ tab: t })} tabs={[
         { id: "overview", label: "Overview" }, { id: "projects", label: "Projects", count: c.projects.length },
@@ -188,10 +171,10 @@ export function ClientDetail() {
         <div className="grid gap-5 lg:grid-cols-3">
           <Card title="Client details" className="lg:col-span-2">
             <DetailList items={[
-              ["Contact person", c.contact_name], ["Email", c.email], ["Phone", c.phone], ["Website", c.website],
-              ["Hiring", TYPE[c.client_type]], ["Hiring ID", c.hiring_id], ["Onboarding source", c.source_name], ["Onboarding account", c.account_name],
-              ["Communication", c.communication_types?.join(", ")], ["Prefers", c.preferred_billing === "hourly" ? "Hourly" : c.preferred_billing === "fixed" ? "Fixed price" : null],
-              ["Country", `${c.country}${c.state ? `, ${c.state}` : ""}`], ["GSTIN / VAT", c.tax_id], ["Address", c.address], ["From lead", c.lead_id ? <Link to={`/leads/${c.lead_id}`} className="font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]">{c.lead_title ?? "Open lead"}</Link> : null],
+              ["Main contact", c.contact_name], ["Contact email", c.email], ["Phone", c.phone], ["Legal name", c.legal_name],
+              ["Country", `${countryName(c.country)}${c.state ? `, ${c.state}` : ""}`], [taxIdInfo(c.country).label, c.tax_not_registered ? "Not registered for tax" : c.tax_id ? <>{c.tax_id}{taxIdWarning(c.country, c.tax_id) && <span title={taxIdWarning(c.country, c.tax_id)!} className="ml-1.5 rounded bg-[#fff2d6] px-1.5 text-[12px] font-semibold text-[#8a5300]">check format</span>}</> : null],
+              ["Address", c.address], ["Default due days", c.due_days != null ? String(c.due_days) : null],
+              ["From lead", c.lead_id ? <Link to={`/leads/${c.lead_id}`} className="font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]">{c.lead_title ?? "Open lead"}</Link> : "Created directly"],
               ["Added", `${fmtDate(c.created_at)}${c.created_by_name ? ` by ${c.created_by_name}` : ""}`],
             ]} />
             {c.notes && <RichText className="mt-5 rounded-lg bg-[var(--bg)] p-3 text-[14px]" text={c.notes} />}
@@ -208,12 +191,12 @@ export function ClientDetail() {
         <DataTable rows={c.projects} rowKey={(p: any) => p.id} rowHref={(p: any) => `/projects/${p.id}`} search={false}
           columns={[
             { key: "n", header: "Project", cell: (p: any) => p.name, sort: (p: any) => p.name },
-            { key: "t", header: "Type", cell: (p: any) => (p.type === "fixed" ? "Fixed price" : `Hourly, ${p.billing_type}`) },
+            { key: "t", header: "Type", cell: (p: any) => typeLabel(p) },
             { key: "pm", header: "PM", cell: (p: any) => p.pm_name ?? "—" },
             { key: "s", header: "Status", cell: (p: any) => <Pill status={p.status} /> },
             { key: "h", header: "Hours", cell: (p: any) => <>{hrs(p.logged_minutes)}{p.cap_minutes ? <span className="text-[var(--muted)]"> of {hrs(p.cap_minutes)}</span> : null}</>, align: "right", sort: (p: any) => p.logged_minutes },
-            { key: "r", header: "Rate / price", cell: (p: any) => (p.type === "fixed" ? money(p.price_minor) : `${money(p.hourly_rate_minor)}/h`), align: "right", hide: !moneyOn },
-            { key: "ar", header: "Average rate", cell: (p: any) => (p.avg_rate_minor != null ? `${money(p.avg_rate_minor)}/h` : "—"), sort: (p: any) => Number(p.avg_rate_minor ?? -1), align: "right", hide: !moneyOn },
+            { key: "r", header: "Rate / price", cell: (p: any) => (p.type === "retainer" ? `${pmoney(p, p.price_minor)}/${p.invoice_frequency ?? "period"}` : p.type === "fixed" ? pmoney(p, p.price_minor) : `${pmoney(p, p.hourly_rate_minor)}/h`), align: "right", hide: !moneyOn },
+            { key: "ar", header: "Average rate", cell: (p: any) => (p.avg_rate_minor != null ? `${pmoney(p, p.avg_rate_minor)}/h` : "—"), sort: (p: any) => Number(p.avg_rate_minor ?? -1), align: "right", hide: !moneyOn },
           ]} />
       )}
       {tab === "invoices" && (
@@ -223,8 +206,8 @@ export function ClientDetail() {
             { key: "p", header: "Project", cell: (i: any) => i.project_name },
             { key: "d", header: "Date", cell: (i: any) => fmtDate(i.issue_date), sort: (i: any) => i.issue_date },
             { key: "due", header: "Due", cell: (i: any) => fmtDate(i.due_date), sort: (i: any) => i.due_date },
-            { key: "t", header: "Total", cell: (i: any) => money(i.total_minor), align: "right", hide: !moneyOn },
-            { key: "pd", header: "Paid", cell: (i: any) => money(i.paid_minor), align: "right", hide: !moneyOn },
+            { key: "t", header: "Total", cell: (i: any) => pmoney(i, i.total_minor), align: "right", hide: !moneyOn },
+            { key: "pd", header: "Paid", cell: (i: any) => pmoney(i, i.paid_minor), align: "right", hide: !moneyOn },
             { key: "s", header: "Status", cell: (i: any) => <Pill status={i.status} /> },
           ]} />
       )}

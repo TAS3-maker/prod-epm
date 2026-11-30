@@ -163,7 +163,7 @@ export function Dashboard() {
           {d.myLeads && (d.myLeads.to_call > 0 || d.myLeads.brought > 0 || can("leads.create")) && (
             <Card title="Leads" actions={<CardLink to="/leads">Open leads</CardLink>}>
               <dl className="grid grid-cols-3 gap-3 text-center">
-                {[["To call", d.myLeads.to_call], ["Follow-ups", d.myLeads.follow_ups_due], ["Brought", d.myLeads.brought]].map(([l, v]) => <div key={l} className="rounded-xl bg-[var(--bg)] py-2.5"><dd className="font-display text-[20px] font-bold tabnum">{v}</dd><dt className="text-[12px] text-[var(--muted)]">{l}</dt></div>)}
+                {[["To call", d.myLeads.to_call], ["Follow-ups", d.myLeads.follow_ups_due], d.myLeads.to_approve ? ["To approve", d.myLeads.to_approve] : ["Brought", d.myLeads.brought]].map(([l, v]) => <div key={l} className="rounded-xl bg-[var(--bg)] py-2.5"><dd className="font-display text-[20px] font-bold tabnum">{v}</dd><dt className="text-[12px] text-[var(--muted)]">{l}</dt></div>)}
               </dl>
               {perf.data?.sales && <p className="mt-3 text-[12.5px] text-[var(--muted)]">This month: {perf.data.sales.leads_converted} of {perf.data.sales.leads_brought} of your leads converted; {perf.data.sales.calls_converted} conversions from {perf.data.sales.calls_made} calls.</p>}
             </Card>
@@ -180,7 +180,8 @@ const hrs2 = (m: number | null | undefined) => (m ? formatMinutes(m) : "0 h");
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
 const hrs = (m: number) => `${Math.round(m / 6) / 10}h`;
 const STATUS_ORDER: [string, string, string][] = [["paid", "Paid", "#1c7a4f"], ["partially_paid", "Partially paid", "#e08a1e"], ["unpaid", "Unpaid", "#7d8a85"], ["overdue", "Overdue", "#b4441f"], ["refunded", "Refunded", "#6b4fa0"], ["cancelled", "Cancelled", "#b5bdb9"]];
-const FUNNEL: [string, string][] = [["new", "New"], ["contacted", "Contacted"], ["follow_up", "Follow-up"], ["converted", "Converted"], ["onboarded", "Onboarded"], ["lost", "Lost"]];
+const FUNNEL: [string, string][] = [["pending_approval", "Pending approval"], ["new", "New"], ["contacted", "Contacted"], ["follow_up", "Follow-up"], ["qualified", "Qualified"],
+  ["proposal_sent", "Proposal sent"], ["negotiation", "Negotiation"], ["converted", "Converted"], ["onboarded", "Onboarded"], ["lost", "Lost"]];
 
 function Charts({ data, label = "last 14 days" }: { data: any; label?: string }) {
   const { money } = useSession();

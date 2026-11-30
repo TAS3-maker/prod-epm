@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Columns3, IdCard, KeyRound, ListTree, MessagesSquare, Plus, Radar, Search, ShieldCheck, Trash2, UserCog, Users } from "lucide-react";
+import { Coffee, Columns3, Factory, IdCard, Package, ThumbsDown, KeyRound, ListTree, MessagesSquare, Plus, Radar, Search, ShieldCheck, Trash2, UserCog, Users } from "lucide-react";
 import type { Permission } from "@eszy/shared";
 import { del, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -20,6 +20,10 @@ const MASTERS = [
   { id: "project-accounts", label: "Onboarding accounts", icon: <IdCard /> },
   { id: "communication-types", label: "Communication types", icon: <MessagesSquare /> },
   { id: "project-stages", label: "Project stages", icon: <Columns3 /> },
+  { id: "industries", label: "Industries", icon: <Factory /> },
+  { id: "services", label: "Services", icon: <Package /> },
+  { id: "lost-reasons", label: "Lost reasons", icon: <ThumbsDown /> },
+  { id: "nonproject-activities", label: "Non-project activities", icon: <Coffee /> },
 ];
 export function MastersPage() {
   const { list } = useParams();

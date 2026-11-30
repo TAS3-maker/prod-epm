@@ -493,7 +493,7 @@ export function ProjectBoard({ projects, canMove, onMoved }: { projects: any[]; 
                           <div className="flex -space-x-1.5">
                             {[...(p.pms ?? []), ...(p.tls ?? [])].slice(0, 4).map((u: any) => <span key={u.id} title={u.name} className="rounded-full ring-2 ring-[var(--card)]"><Avatar id={u.id} name={u.name} size={24} /></span>)}
                           </div>
-                          <span className="text-[12px] text-[var(--muted)]">{p.is_internal ? "Internal" : p.type === "fixed" ? "Fixed" : "Hourly"} · <span className="tabnum">{hrs(p.logged_minutes)}</span></span>
+                          <span className="text-[12px] text-[var(--muted)]">{p.is_internal ? "Internal" : p.type === "fixed" ? "Fixed" : p.type === "retainer" ? "Retainer" : "Hourly"} · <span className="tabnum">{hrs(p.logged_minutes)}</span></span>
                         </div>
                         {p.open_tasks > 0 && <p className="mt-1.5 text-[12px] text-[var(--muted)]">{p.open_tasks} open task{p.open_tasks === 1 ? "" : "s"}</p>}
                       </article>

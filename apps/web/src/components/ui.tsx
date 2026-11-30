@@ -399,15 +399,15 @@ const N = "bg-[#edf0ee] text-[#4d5955] dark:bg-white/10 dark:text-[#c5cfcb]";
 const V = "bg-[#efe8f8] text-[#5b3290] dark:bg-[#5b3290]/30 dark:text-[#cdb3ef]";
 const PILL: Record<string, string> = {
   paid: G, partially_paid: A, unpaid: N, overdue: R, due_soon: A, refunded: V, cancelled: `${N} line-through`,
-  approved: G, submitted: B, draft: N, rejected: R, none: N, pending: A, active: G, paused: A, ended: N,
-  new: B, contacted: N, follow_up: A, converted: G, lost: N, onboarded: G, invited: B, disabled: N,
+  approved: G, submitted: B, draft: N, rejected: R, none: N, pending: A, active: G, paused: A, ended: N, awaiting_payment: A,
+  new: B, contacted: N, follow_up: A, converted: G, lost: N, onboarded: G, pending_approval: A, qualified: B, proposal_sent: V, negotiation: V, invited: B, disabled: N,
   trial: B, past_due: A, read_only: R, suspended: R, done: G, running: B, failed: R, open: B, todo: N, in_progress: B, review: V,
   provisional: B, appointed: G, notice: A, inactive: N, present: G, absent: R, leave: A, holiday: V, wfh: B, used: N, expired: N,
   billable: G, inhouse: B, no_work: A, high: R, medium: A, low: N, upwork: G, direct: B, other: N, unassigned: A, assigned: G, good: G, fair: A, damaged: R, retired: N,
 };
 const LABEL: Record<string, string> = {
   ...INVOICE_STATUS_LABEL, follow_up: "Follow-up", none: "Not started", read_only: "Read-only", past_due: "Past due", in_progress: "In progress", todo: "To do",
-  inhouse: "In-house", no_work: "No work", wfh: "WFH", upwork: "Upwork",
+  inhouse: "In-house", no_work: "No work", wfh: "WFH", upwork: "Upwork", pending_approval: "Pending approval", awaiting_payment: "Awaiting payment", proposal_sent: "Proposal sent",
 };
 export function Pill({ status, children }: { status: string; children?: ReactNode }) {
   return <span className={cx("inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-[12px] font-semibold", PILL[status] ?? N)}>{children ?? LABEL[status] ?? String(status ?? "—").replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase())}</span>;

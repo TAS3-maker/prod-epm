@@ -8,7 +8,7 @@ import { badRequest } from "../lib/errors";
 /** Every company table, parents first, so a restore can insert them in this order. */
 export const TENANT_TABLES = [
   "company_settings", "roles", "departments", "teams", "users", "user_roles", "user_files", "holidays", "leave_types", "leave_balances", "leave_requests", "wfh_requests",
-  "communication_types", "project_sources", "project_accounts", "activity_types", "project_stages",
+  "communication_types", "project_sources", "project_accounts", "activity_types", "project_stages", "industries", "services", "lost_reasons", "nonproject_activities",
   "clients", "leads", "lead_calls", "projects", "project_members", "project_files", "project_trackers", "tasks", "project_notes", "comments",
   "invoices", "billing_lines", "invoice_lines", "invoice_taxes", "invoice_sequences", "payments", "refunds",
   "sheets", "time_entries", "time_allocations", "sheet_requests", "standups", "expenses", "events", "assets", "asset_assignments",

@@ -79,10 +79,15 @@ describe("company set-up", () => {
 
 describe("sales: lead to project", () => {
   it("keeps the bringer, lets the bringer assign a caller, and credits the converter", async () => {
-    const l = await api("post", "/leads", sales).send({ title: "Store rebuild", contactName: "Mia", company: "BrightCart", country: "IN" });
-    expect(l.status).toBe(200);
+    const l = await api("post", "/leads", sales).send({ title: "Store rebuild", contactName: "Mia", company: "BrightCart", country: "IN", email: "mia@brightcart.test", source: "Upwork" });
+    expect(l.status, JSON.stringify(l.body)).toBe(200);
     ids.lead = l.body.id;
     expect(l.body.bringer_id).toBe(sales.id);
+    expect(l.body.status).toBe("pending_approval");
+    // Nobody works on it until the Sales TL (here the owner) approves it.
+    expect((await api("post", `/leads/${ids.lead}/calls`, sales).send({ outcome: "interested" })).status).toBe(400);
+    expect((await api("post", `/leads/${ids.lead}/approve`, sales).send({})).status).toBe(403);
+    expect((await api("post", `/leads/${ids.lead}/approve`, owner).send({})).status).toBe(200);
 
     // The caller can't see the lead until it is assigned to them.
     expect((await api("get", `/leads/${ids.lead}`, caller)).status).toBe(404);
@@ -309,7 +314,8 @@ describe("fixed price and postpaid", () => {
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     ids.postpaid = r.body.project.id;
     // TL logs 9 h on a day last week; an Admin (approve_all) approves it.
-    const day = addDays(lastWeek.start, 4); // last Friday: inside the 7-day edit window
+    // A day last week that is still inside the 7-day edit window, whatever weekday the tests run on.
+    const day = [addDays(lastWeek.start, 4), lastWeek.end].find((d) => d >= addDays(today, -6)) ?? lastWeek.end;
     { const sv = await api("put", "/sheets/day", tl).send({ date: day, entries: [{ projectId: ids.postpaid, minutes: 540 }] }); expect(sv.status, JSON.stringify(sv.body)).toBe(200); }
     const s = await api("post", "/sheets/day/submit", tl).send({ date: day });
     expect([200, 400]).toContain(s.status);

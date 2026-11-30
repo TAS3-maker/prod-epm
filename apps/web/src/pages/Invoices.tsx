@@ -3,7 +3,8 @@ import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Hourglass, Plus, Receipt, Trash2, Wallet } from "lucide-react";
-import { formatMinutes } from "@eszy/shared";
+import { formatMinutes, formatMoney } from "@eszy/shared";
+import { fmtAmounts, sumAmounts } from "../lib/money";
 import { del, get, openFile, post, put, qs } from "../lib/api";
 import { useSession } from "../lib/session";
 import { Button, Card, DataTable, ErrorNote, Field, HoursInput, Input, Modal, MoneyInput, PageHeader, Pill, Select, Spinner, Stat, StatGrid, Table, Tabs, Textarea, fmtDate, useToast } from "../components/ui";
@@ -13,7 +14,9 @@ const TABS = [
   { id: "due_soon", label: "Due soon" }, { id: "overdue", label: "Overdue" }, { id: "refunded", label: "Refunded" }, { id: "cancelled", label: "Cancelled" },
 ];
 
-const KIND_LABEL: Record<string, string> = { postpaid: "Postpaid", prepaid: "Prepaid", fixed: "Fixed price", manual: "Manual", extra: "Extra hours" };
+const KIND_LABEL: Record<string, string> = { postpaid: "Postpaid", prepaid: "Prepaid", fixed: "Fixed price", manual: "Manual", extra: "Extra hours", retainer: "Retainer", milestone: "Milestone" };
+/** An invoice amount in the invoice's own currency. */
+const im = (i: any, m: number | null | undefined) => (m == null ? "—" : formatMoney(Number(m), i.currency));
 const STATUS_NAME = (s: string) => TABS.find((t) => t.id === s)?.label ?? s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
 export function Invoices() {
@@ -36,8 +39,8 @@ export function Invoices() {
           { key: "d", header: "Date", cell: (i: any) => fmtDate(i.issue_date), sort: (i: any) => i.issue_date },
           { key: "due", header: "Due", cell: (i: any) => fmtDate(i.due_date), sort: (i: any) => i.due_date ?? "" },
           ...(moneyOn ? [
-            { key: "t", header: "Total", cell: (i: any) => money(i.total_minor), sort: (i: any) => i.total_minor, align: "right" as const },
-            { key: "pd", header: "Paid", cell: (i: any) => money(i.paid_minor), sort: (i: any) => i.paid_minor, align: "right" as const },
+            { key: "t", header: "Total", cell: (i: any) => im(i, i.total_minor), sort: (i: any) => i.total_minor, align: "right" as const },
+            { key: "pd", header: "Paid", cell: (i: any) => im(i, i.paid_minor), sort: (i: any) => i.paid_minor, align: "right" as const },
           ] : []),
           { key: "s", header: "Status", cell: (i: any) => <Pill status={i.display_status} />, sort: (i: any) => i.display_status, filter: (i: any) => STATUS_NAME(i.display_status) },
         ]} />
@@ -59,9 +62,8 @@ export function PendingPayments() {
   const in30 = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   const rows = all.filter((i) => (!status || i.display_status === status) && (!client || i.client_name === client) && (!project || i.project_name === project)
     && (!due || (due === "past" ? i.due_date < today : due === "week" ? i.due_date >= today && i.due_date <= in7 : due === "month" ? i.due_date >= today && i.due_date <= in30 : i.due_date > in30)));
-  const total = rows.reduce((a, i) => a + i.outstanding_minor, 0);
-  const overdue = rows.filter((i) => i.display_status === "overdue").reduce((a, i) => a + i.outstanding_minor, 0);
-  const soon = rows.filter((i) => i.display_status === "due_soon").reduce((a, i) => a + i.outstanding_minor, 0);
+  const per = (list: any[]) => sumAmounts(list.map((i) => [{ c: i.currency, m: Number(i.outstanding_minor) }]));
+  const total = per(rows), overdue = per(rows.filter((i) => i.display_status === "overdue")), soon = per(rows.filter((i) => i.display_status === "due_soon"));
   const uniq = (k: string) => [...new Set(all.map((i) => i[k]).filter(Boolean))].sort() as string[];
   const statuses = [...new Set(all.map((i) => i.display_status))] as string[];
   const late = (d: string) => Math.round((Date.parse(today) - Date.parse(d)) / 864e5);
@@ -69,9 +71,9 @@ export function PendingPayments() {
     <>
       <PageHeader title="Pending payments" sub="Every invoice with money still to come in, oldest due date first." />
       <StatGrid cols={4}>
-        <Stat label="Outstanding" value={money(total)} tone="amber" icon={<Wallet />} />
-        <Stat label="Overdue" value={money(overdue)} tone={overdue ? "late" : undefined} icon={<AlertTriangle />} />
-        <Stat label="Due soon" value={money(soon)} icon={<Hourglass />} />
+        <Stat label="Outstanding" value={fmtAmounts(total, money(0))} tone="amber" icon={<Wallet />} />
+        <Stat label="Overdue" value={fmtAmounts(overdue, money(0))} tone={overdue.length ? "late" : undefined} icon={<AlertTriangle />} />
+        <Stat label="Due soon" value={fmtAmounts(soon, money(0))} icon={<Hourglass />} />
         <Stat label="Invoices" value={rows.length} sub={rows.length !== all.length ? `of ${all.length}` : undefined} icon={<Receipt />} />
       </StatGrid>
       <DataTable rows={rows} loading={q.isLoading} rowKey={(i: any) => i.id} exportName="pending-payments" searchPlaceholder="Search invoice, client or project" empty="Nothing outstanding. Everything is paid."
@@ -86,7 +88,7 @@ export function PendingPayments() {
           { key: "n", header: "Invoice", cell: (i: any) => <div><Link to={`/invoices/${i.id}`} className="font-semibold hover:underline">{i.number}</Link><div className="text-[12px] text-[var(--muted)]">{i.project_name}</div></div>, sort: (i: any) => i.number, text: (i: any) => `${i.number} ${i.project_name}` },
           { key: "c", header: "Client", cell: (i: any) => i.client_name, sort: (i: any) => i.client_name, text: (i: any) => i.client_name },
           { key: "due", header: "Due", cell: (i: any) => <div><div>{fmtDate(i.due_date)}</div>{i.due_date < today && <div className="text-[12px] font-semibold text-[#b4441f]">{late(i.due_date)} {late(i.due_date) === 1 ? "day" : "days"} late</div>}</div>, sort: (i: any) => i.due_date, text: (i: any) => i.due_date },
-          { key: "o", header: "Outstanding", cell: (i: any) => <b>{money(i.outstanding_minor)}</b>, align: "right", sort: (i: any) => i.outstanding_minor, text: (i: any) => String(i.outstanding_minor / 100) },
+          { key: "o", header: "Outstanding", cell: (i: any) => <b>{im(i, i.outstanding_minor)}</b>, align: "right", sort: (i: any) => i.outstanding_minor, text: (i: any) => String(i.outstanding_minor / 100) },
           { key: "s", header: "Status", cell: (i: any) => <Pill status={i.display_status} />, sort: (i: any) => i.display_status, text: (i: any) => i.display_status },
           { key: "x", header: "", cell: (i: any) => <Button size="sm" onClick={() => setPay(i)}>Record payment</Button> },
         ]} />
@@ -106,7 +108,7 @@ function PaymentModal({ invoice, onClose }: { invoice: any; onClose: () => void 
   const [busy, setBusy] = useState(false);
   return (
     <Modal open onClose={onClose} title={`Record payment on ${invoice.number}`}>
-      <p className="mb-4 text-sm text-[var(--muted)]">{money(outstanding)} is outstanding. Enter what the client paid. Less than the full amount makes the invoice Partially paid.</p>
+      <p className="mb-4 text-sm text-[var(--muted)]">{im(invoice, outstanding)} is outstanding. Enter what the client paid. Less than the full amount makes the invoice Partially paid.</p>
       <div className="grid gap-4">
         <div className="grid grid-cols-2 gap-3">
           <Field label="Amount received"><MoneyInput currency={invoice.currency} value={f.amountMinor} onChange={(m) => setF({ ...f, amountMinor: m })} /></Field>
@@ -127,7 +129,7 @@ function PaymentModal({ invoice, onClose }: { invoice: any; onClose: () => void 
 
 export function InvoiceDetail() {
   const { id } = useParams();
-  const { can, money, me } = useSession();
+  const { can, me } = useSession();
   const qc = useQueryClient();
   const toast = useToast();
   const q = useQuery({ queryKey: ["invoice", id], queryFn: () => get(`/invoices/${id}`) });
@@ -139,6 +141,7 @@ export function InvoiceDetail() {
   const [due, setDue] = useState("");
   if (q.isLoading || !q.data) return <Spinner />;
   const i = q.data;
+  const money = (m: number | null | undefined) => im(i, m);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: me!.settings.locale.timezone }).format(new Date());
   const open = ["unpaid", "partially_paid"].includes(i.status);
   const run = async (fn: () => Promise<any>, msg: string) => { setErr(null); try { await fn(); toast(msg); qc.invalidateQueries(); setModal(null); } catch (e) { setErr(e); } };

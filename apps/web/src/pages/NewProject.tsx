@@ -1,38 +1,63 @@
-import { InvoiceScheduleFields, emptySchedule, scheduleBody, type ScheduleValue } from "../components/InvoiceSchedule";
-import { useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
-import { FIXED_OPTION_INFO, formatMinutes, type ProjectInput } from "@eszy/shared";
+import { ArrowLeft, Plus } from "lucide-react";
+import { CONTRACT_STATUS_LABEL, CURRENCIES, countryCurrency, formatMoney } from "@eszy/shared";
 import { get, post } from "../lib/api";
-import { AccountPicker, ChannelPicker, SourcePicker } from "../components/Masters";
+import { SourcePicker } from "../components/Masters";
 import { useSession } from "../lib/session";
-import { Button, Card, Checkbox, Combobox, ErrorNote, Field, HoursInput, Input, MoneyInput, MultiSelect, PageHeader, Select, Textarea, cx, useToast } from "../components/ui";
-import { userOpts } from "../lib/hooks";
+import { Button, Combobox, ErrorNote, Field, Input, MoneyInput, Select, Textarea, cx, fmtDate, useToast } from "../components/ui";
 
-const INFO = {
-  hourly: "The client pays for the hours worked, at an hourly rate.",
-  fixed: "The client pays an agreed price for the whole job, however long it takes.",
-  prepaid: "The client pays for a block of hours before the work. The invoice goes out on the billing date.",
-  postpaid: "The client pays after the work. eszy invoices the approved hours at the end of each billing period.",
-  one_time: "One invoice for the agreed hours (prepaid) or when the project ends (postpaid).",
-  recurring: "A new invoice every week or month, for as long as the project is active.",
-  billingCap: "Most hours the team can log in each week or month. Past it, new hours are blocked.",
-  projectCap: "The project cap is the total hours of all billing lines. Past it, new hours are blocked until the Billing Manager adds hours.",
-  dueDays: "Days the client has to pay. Due date = invoice date + due days.",
-  dueSoon: "How many days before the due date the invoice shows as Due soon. Leave blank to use the company setting.",
-  initial: "Money the client already paid. The first invoice starts as Partially paid or Paid.",
-};
+/**
+ * New project, as in the Lead to Payment guide:
+ *  01 Project: client or internal work, and the basics.
+ *  02 Billing terms: Hourly, Fixed price (milestones) or Retainer; currency, billing channel and invoicing.
+ *  03 Employee hour authorization: how much employees can log. It does not change client billing.
+ * The team is assigned on the project page once it exists.
+ */
+type Billing = "hourly" | "fixed" | "retainer";
+type Milestone = { label: string; minutes: number; amountMinor: number };
+const MARKETPLACES = ["Upwork", "Fiverr", "Freelancer.com", "Toptal", "Contra"];
+const DUE = [[0, "Due on receipt"], [7, "Net 7 days"], [15, "Net 15 days"], [30, "Net 30 days"], [45, "Net 45 days"], [60, "Net 60 days"]] as const;
+const PER: Record<string, string> = { week: "week", month: "month", quarter: "quarter", year: "year" };
+const h = (m: number | null | undefined) => (m == null ? "" : String(Math.round((m / 60) * 100) / 100));
+const toMin = (v: string) => (v.trim() === "" ? null : Math.round(Number(v) * 60));
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+const firstOfNextMonth = (d: string) => (d.endsWith("-01") ? d : iso(new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)), 1))));
+const nextMonday = () => { const d = new Date(); d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7 || 7)); return iso(d); };
 
-type Line = { label: string; minutes: number | null; amountMinor: number | null; dueDate: string };
-
-function Choice({ value, current, onPick, title, info }: { value: string; current: string; onPick: (v: string) => void; title: string; info: string }) {
-  const on = value === current;
+function HoursField({ value, onChange, placeholder }: { value: number | null; onChange: (m: number | null) => void; placeholder?: string }) {
+  return <Input type="number" min={0} step={0.25} value={h(value)} placeholder={placeholder} onChange={(e) => onChange(toMin(e.target.value))} />;
+}
+function Switch({ on, onChange, showState }: { on: boolean; onChange: (v: boolean) => void; showState?: boolean }) {
   return (
-    <button type="button" onClick={() => onPick(value)} aria-pressed={on}
-      className={cx("rounded-xl border-2 p-4 text-left transition", on ? "border-[var(--brand)] bg-[var(--brand)]/5 dark:border-[var(--accent)]" : "border-[var(--line)] hover:border-[var(--muted)]")}>
-      <div className="font-bold">{title}</div><div className="mt-1 text-[13.5px] text-[var(--muted)]">{info}</div>
+    <span className="flex shrink-0 items-center gap-2.5">
+      {showState && <span className={cx("text-[13px] font-semibold", on ? "text-[#1c7a4f]" : "text-[var(--muted)]")}>{on ? "Enabled" : "Disabled"}</span>}
+      <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className={cx("relative h-6 w-11 rounded-full transition", on ? "bg-[var(--brand)]" : "bg-black/15 dark:bg-white/20")}>
+        <span className={cx("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", on ? "left-[22px]" : "left-0.5")} />
+      </button>
+    </span>
+  );
+}
+function SwitchLine({ title, text, on, onChange, showState }: { title: string; text: string; on: boolean; onChange: (v: boolean) => void; showState?: boolean }) {
+  return <div className="flex items-start justify-between gap-5"><div><b className="text-[14.5px]">{title}</b><p className="mt-1 text-[13px] leading-relaxed text-[var(--muted)]">{text}</p></div><Switch on={on} onChange={onChange} showState={showState} /></div>;
+}
+function Choice({ on, onPick, title, text, radio }: { on: boolean; onPick: () => void; title: string; text: string; radio?: boolean }) {
+  return (
+    <button type="button" onClick={onPick} aria-pressed={on} className={cx("flex gap-3 rounded-xl border p-4 text-left transition", on ? "border-[var(--brand)] bg-[var(--brand-soft)]/50 ring-2 ring-[var(--brand)]/15" : "border-[var(--line)] hover:border-[var(--brand-2)]/50")}>
+      {radio && <span className={cx("mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border-2", on ? "border-[var(--brand)]" : "border-[var(--muted)]/50")}>{on && <span className="size-2 rounded-full bg-[var(--brand)]" />}</span>}
+      <span><b className={cx("block text-[14.5px]", on && !radio && "text-[var(--brand)] dark:text-white")}>{title}</b><span className="mt-1 block text-[13px] text-[var(--muted)]">{text}</span></span>
     </button>
+  );
+}
+function Remark({ tone, children }: { tone: "green" | "blue" | "warn"; children: ReactNode }) {
+  return <div className={cx("rounded-xl border px-4 py-3 text-[13.5px] leading-relaxed", tone === "green" ? "border-[#cdebdc] bg-[#f0faf5] text-[#25704f] dark:bg-[#17623f]/20 dark:text-[#8fd8b2]" : tone === "warn" ? "border-[#fde3b8] bg-[#fff8eb] text-[#8f5d16] dark:bg-[#7a4b00]/20 dark:text-[#f5d08a]" : "border-[#e3e4fb] bg-[#f4f5ff] text-[#4b4f8f] dark:bg-[var(--brand-soft)] dark:text-white")}>{children}</div>;
+}
+function Section({ n, title, sub, children }: { n: string; title: string; sub: string; children: ReactNode }) {
+  return (
+    <section className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-6 shadow-[0_1px_2px_rgba(16,24,40,.05)]">
+      <h3 className="text-[18px] font-semibold">{n} · {title}</h3><p className="mb-5 mt-1 text-[13.5px] text-[var(--muted)]">{sub}</p>{children}
+    </section>
   );
 }
 
@@ -40,197 +65,289 @@ export function NewProject() {
   const [params] = useSearchParams();
   const nav = useNavigate();
   const toast = useToast();
-  const { me, has, can, money } = useSession();
-  const cur = me!.settings.locale.currency;
-  const billing = has("projects_billing") && can("projects.billing", "projects.manage");
+  const { me, has, can } = useSession();
+  const home = me!.settings.locale.currency;
+  const billingOn = has("projects_billing");
   const clients = useQuery({ queryKey: ["clients"], queryFn: () => get<any[]>("/clients") });
-  const users = useQuery({ queryKey: ["users"], queryFn: () => get<any[]>("/users") });
+  const leadId = params.get("leadId");
+  const prefill = useQuery({ queryKey: ["lead-prefill", leadId], queryFn: () => get<any>(`/leads/${leadId}/prefill`), enabled: !!leadId && can("projects.manage", "projects.billing"), retry: false });
+  const today = iso(new Date());
 
+  const [kind, setKind] = useState<"client" | "internal">(billingOn ? "client" : "internal");
   const [f, setF] = useState({
-    clientId: params.get("clientId") ?? "", name: "", code: "", type: "hourly", billingType: "prepaid", invoicing: "recurring", fixedOption: "one_time",
-    priceMinor: null as number | null, hourlyRateMinor: null as number | null, estimatedMinutes: null as number | null,
-    installmentCount: 3, installmentInterval: "month", advancePercent: 50, advanceMinor: null as number | null, deliveryDate: "",
-    billingCapMinutes: null as number | null, billingPeriod: "week", billingDate: "", dueDays: 7 as number | null, dueSoonDays: null as number | null, dueSoonClientEmail: null as boolean | null,
-    pmIds: [] as string[], startDate: "", memberIds: [] as string[], initialPaymentMinor: null as number | null,
-    sourceId: "", accountId: "", communicationTypeIds: [] as string[], allowOfflineHours: true, description: "",
-    tlIds: [] as string[], salesUserId: params.get("salesUserId") ?? (null as string | null), estimatorUserId: null as string | null, callerUserId: null as string | null,
-    tags: "", isInternal: false,
+    clientId: params.get("clientId") ?? "", name: "", description: "", sourceId: null as string | null, startDate: nextMonday(),
+    ndaStatus: "not_needed", ndaSignedOn: "", msaStatus: "not_needed", msaSignedOn: "", internalTag: "In-House", budgetMinutes: null as number | null,
+    billing: "hourly" as Billing, currency: home, channel: "direct", marketplace: "Upwork", contractRef: "", invoiceMode: "auto", dueDays: 7,
+    hourlyRateMinor: 40_00 as number | null, cycle: "week", capOn: true, clientCapMinutes: 160 * 60 as number | null,
+    retainerKind: "hours", feeMinor: 2000_00 as number | null, retainerPeriod: "month", firstInvoiceOn: "", retainerMinutes: 40 * 60 as number | null,
+    timeTracking: true, authEnabled: true, authPeriod: "week", authScope: "shared", authMinutes: 35 * 60 as number | null,
+    salesUserId: params.get("salesUserId"), callerUserId: null as string | null, serviceIds: [] as string[],
   });
-  const [lines, setLines] = useState<Line[]>([]);
+  const [ms, setMs] = useState<Milestone[]>([]);
+  const [msOpen, setMsOpen] = useState(false);
+  const [draft, setDraft] = useState<{ label: string; minutes: number | null; amountMinor: number | null }>({ label: "", minutes: 20 * 60, amountMinor: 0 });
+  const [contractsOpen, setContractsOpen] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
-  // The invoice day: weekly cycles ask for a weekday, monthly ones for a date of the month.
-  const [schedule, setSchedule] = useState<ScheduleValue>(() => ({ ...emptySchedule(), frequency: "week" }));
-  const [inst, setInst] = useState<ScheduleValue>(() => ({ ...emptySchedule(), frequency: "month" }));
-  const hourly = f.type === "hourly";
-  const needsLines = (hourly && f.billingType === "prepaid") || (!hourly && f.fixedOption === "milestones");
-  const linesTotal = lines.reduce((a, l) => ({ m: a.m + (l.minutes ?? 0), a: a.a + (l.amountMinor ?? 0) }), { m: 0, a: 0 });
+  const client = (clients.data ?? []).find((c) => c.id === f.clientId);
+  const cur = f.currency;
+  const m = (minor: number | null | undefined) => formatMoney(minor ?? 0, cur);
+
+  // A client's currency and payment terms become the project's defaults.
+  useEffect(() => {
+    if (!client) return;
+    set({ currency: countryCurrency(client.country) ?? home, dueDays: client.due_days ?? 7 });
+  }, [client?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // From a won lead: name, source, notes and the people who sold it.
+  useEffect(() => {
+    const l = prefill.data;
+    if (!l) return;
+    setF((x) => ({ ...x, name: x.name || l.name, sourceId: x.sourceId ?? l.source_id ?? null, description: x.description || l.notes || "", salesUserId: x.salesUserId || l.bringer_id,
+      callerUserId: x.callerUserId || l.caller_id || l.converter_id || null, serviceIds: x.serviceIds.length ? x.serviceIds : l.service_ids ?? [] }));
+  }, [prefill.data]);
+  useEffect(() => { if (!clients.data?.length || f.clientId) return; set({ clientId: clients.data[0].id }); }, [clients.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const firstInvoice = f.firstInvoiceOn || (f.retainerPeriod === "week" ? f.startDate : firstOfNextMonth(f.startDate));
+  const per = f.authPeriod === "month" ? "month" : "week";
+  const isC = kind === "client";
+  const msHours = ms.reduce((a, x) => a + x.minutes, 0), msTotal = ms.reduce((a, x) => a + x.amountMinor, 0);
+  const authOn = f.timeTracking && f.authEnabled;
+  const name = f.name;
 
   const submit = async () => {
     setBusy(true); setErr(null);
-    const body: Partial<ProjectInput> & Record<string, unknown> = {
-      clientId: f.clientId, name: f.name, code: f.code, type: f.type as any,
-      billingType: hourly ? (f.billingType as any) : null, invoicing: f.invoicing as any, fixedOption: hourly ? null : (f.fixedOption as any),
-      priceMinor: hourly ? null : f.priceMinor, hourlyRateMinor: hourly ? (billing ? f.hourlyRateMinor : 0) : null, estimatedMinutes: hourly ? null : f.estimatedMinutes,
-      installmentCount: f.fixedOption === "installments" ? f.installmentCount : null, installmentInterval: f.fixedOption === "installments" ? (inst.frequency || "month") as any : null,
-      ...(f.fixedOption === "installments" && inst.frequency ? { installmentWeekday: ["week", "two_weeks"].includes(inst.frequency) ? inst.weekday : null, installmentMonthDay: ["week", "two_weeks"].includes(inst.frequency) ? null : inst.monthDay, installmentStartsOn: inst.startsOn || null } : {}),
-      advancePercent: f.fixedOption === "advance_balance" && f.advanceMinor == null ? f.advancePercent : null,
-      advanceMinor: f.fixedOption === "advance_balance" ? f.advanceMinor ?? (f.priceMinor ? Math.round((f.priceMinor * f.advancePercent) / 100) : null) : null, deliveryDate: f.deliveryDate || null,
-      billingCapMinutes: f.billingCapMinutes, billingPeriod: f.billingCapMinutes || f.invoicing === "recurring" ? (f.billingPeriod as any) : null,
-      billingDate: hourly && f.billingType === "prepaid" ? f.billingDate || null : null, dueDays: f.dueDays, dueSoonDays: f.dueSoonDays, dueSoonClientEmail: f.dueSoonClientEmail,
-      pmUserId: f.pmIds[0] ?? null, pmIds: f.pmIds, startDate: f.startDate || null, memberIds: f.memberIds,
-      leadId: params.get("leadId") || null, salesUserId: f.salesUserId || null, estimatorUserId: f.estimatorUserId, callerUserId: f.callerUserId,
-      tlIds: f.tlIds, isInternal: f.isInternal, tags: f.tags.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean),
-      billingLines: lines.filter((l) => l.label && l.minutes != null).map((l) => ({ label: l.label, minutes: l.minutes!, amountMinor: l.amountMinor ?? 0, dueDate: l.dueDate || null })),
-      initialPaymentMinor: f.initialPaymentMinor ?? 0,
-      ...(hourly && f.invoicing === "recurring" && schedule.frequency ? { ...scheduleBody({ ...schedule, startsOn: schedule.startsOn || f.startDate || "" }) } : {}),
-      sourceId: f.sourceId || null, accountId: f.accountId || null, communicationTypeIds: f.communicationTypeIds, allowOfflineHours: f.allowOfflineHours, description: f.description,
-    };
     try {
-      const r = await post("/projects", body);
-      toast(r.invoices?.length ? `Project created with ${r.invoices.length} invoice(s)` : "Project created");
+      const r = await post("/projects/setup", {
+        kind, clientId: isC ? f.clientId || null : null, name: f.name, description: f.description, sourceId: isC ? f.sourceId : null, startDate: f.startDate,
+        leadId, salesUserId: f.salesUserId || null, callerUserId: f.callerUserId, serviceIds: f.serviceIds,
+        ndaStatus: f.ndaStatus, ndaSignedOn: f.ndaStatus === "signed" ? f.ndaSignedOn || today : null, msaStatus: f.msaStatus, msaSignedOn: f.msaStatus === "signed" ? f.msaSignedOn || today : null,
+        internalTag: f.internalTag, budgetMinutes: f.budgetMinutes,
+        billing: f.billing, currency: f.currency, channel: f.channel, marketplace: f.channel === "marketplace" ? f.marketplace : "", contractRef: f.contractRef,
+        invoiceMode: f.invoiceMode, dueDays: f.dueDays, hourlyRateMinor: f.hourlyRateMinor, cycle: f.cycle, clientCapMinutes: f.capOn ? f.clientCapMinutes : null,
+        milestones: ms, retainerKind: f.retainerKind, feeMinor: f.feeMinor, retainerPeriod: f.retainerPeriod, firstInvoiceOn: firstInvoice, retainerMinutes: f.retainerKind === "hours" ? f.retainerMinutes : null,
+        timeTracking: f.timeTracking, authEnabled: f.authEnabled, authPeriod: f.authPeriod, authScope: f.authScope, authMinutes: authOn ? f.authMinutes : null,
+      });
+      toast(r.invoices?.length ? `${r.project.name} created · ${r.invoices.length} invoice${r.invoices.length > 1 ? "s" : ""}` : `${r.project.name} created`);
       nav(`/projects/${r.project.id}`);
-    } catch (e) { setErr(e); window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" }); } finally { setBusy(false); }
+    } catch (e) { setErr(e); } finally { setBusy(false); }
   };
+
+  // ---------- 01 Project ----------
+  const project = (
+    <Section n="01" title="Project" sub="Client or internal work, and the basics.">
+      <div className="mb-5 grid gap-3 sm:grid-cols-2">
+        {billingOn && <Choice radio on={isC} onPick={() => setKind("client")} title="Client project" text="Work for a client. Billed; invoices and caps apply." />}
+        <Choice radio on={!isC} onPick={() => setKind("internal")} title="Internal work" text="Your own work, not billed: company work (In-House) or your products (Product-Lab)." />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {isC && <Field label="Client"><Select value={f.clientId} onChange={(e) => set({ clientId: e.target.value })}>{(clients.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>}
+        <Field label="Project name" className={isC ? "" : "sm:col-span-2"}><Input value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder={isC ? "e.g. Website redesign" : "e.g. TAS website, lookOn v2"} /></Field>
+        <Field label="Description" className="sm:col-span-2"><Textarea plain rows={3} value={f.description} onChange={(e) => set({ description: e.target.value })} placeholder="Scope, goals and what is delivered." /></Field>
+        {isC
+          ? <Field label="Source" hint={prefill.data ? "Copied from the lead." : "Where this project came from."}><SourcePicker value={f.sourceId} onChange={(x) => set({ sourceId: x })} placeholder="Choose…" /></Field>
+          : <Field label="Activity tag" hint="Every hour on this project gets this tag."><Combobox value={f.internalTag} clearable={false} onChange={(x) => set({ internalTag: x ?? "In-House" })} onCreate={async (n) => n} options={[...new Set(["In-House", "Product-Lab", f.internalTag])].map((t) => ({ value: t, label: t }))} /></Field>}
+        <Field label="Start date"><Input type="date" value={f.startDate} onChange={(e) => set({ startDate: e.target.value })} /></Field>
+      </div>
+      {isC && (
+        <div className="mt-5 rounded-xl border border-[var(--line)]">
+          <button type="button" onClick={() => setContractsOpen(!contractsOpen)} className="flex w-full items-center gap-2 px-4 py-3 text-left text-[14px] font-semibold">
+            <span className={cx("text-[11px] text-[var(--muted)] transition", contractsOpen && "rotate-90")}>▸</span>Contracts (NDA, MSA) <span className="font-normal text-[var(--muted)]">· optional</span>
+          </button>
+          {contractsOpen && (
+            <div className="grid gap-4 border-t border-[var(--line)] p-4 sm:grid-cols-2">
+              {([["nda", "NDA", "Non-disclosure agreement"], ["msa", "MSA", "Master services agreement"]] as const).map(([k, l, full]) => (
+                <Field key={k} label={`${l} · ${full}`}>
+                  <div className="flex gap-2">
+                    <Select value={(f as any)[`${k}Status`]} onChange={(e) => set({ [`${k}Status`]: e.target.value } as any)}>{Object.entries(CONTRACT_STATUS_LABEL).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select>
+                    {(f as any)[`${k}Status`] === "signed" && <Input type="date" className="w-40" value={(f as any)[`${k}SignedOn`] || today} onChange={(e) => set({ [`${k}SignedOn`]: e.target.value } as any)} />}
+                  </div>
+                </Field>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </Section>
+  );
+
+  // ---------- 02 Billing terms ----------
+  const curSel = <Field label="Currency"><Select value={f.currency} onChange={(e) => set({ currency: e.target.value })}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select></Field>;
+  const chSel = <Field label="Billing channel"><Select value={f.channel} onChange={(e) => set({ channel: e.target.value })}><option value="direct">Direct Client</option><option value="marketplace">Marketplace</option></Select></Field>;
+  const mkt = f.channel === "marketplace" && (
+    <div className="mt-4 grid gap-4 sm:grid-cols-2">
+      <Field label="Marketplace"><Combobox value={f.marketplace} clearable={false} onChange={(x) => set({ marketplace: x ?? "Upwork" })} onCreate={async (n) => n} options={[...new Set([...MARKETPLACES, f.marketplace])].map((x) => ({ value: x, label: x }))} /></Field>
+      <Field label="Contract ID · optional"><Input value={f.contractRef} onChange={(e) => set({ contractRef: e.target.value })} placeholder="e.g. UPW-AG-2401" /></Field>
+    </div>
+  );
+  const dueSel = <Field label="Payment due"><Select value={String(f.dueDays)} onChange={(e) => set({ dueDays: Number(e.target.value) })}>{DUE.map(([d, t]) => <option key={d} value={d}>{t}</option>)}</Select></Field>;
+  const remarks: [("green" | "blue" | "warn"), ReactNode][] = [];
+  if (f.channel === "marketplace") remarks.push(["blue", `Invoices are still created here and tagged ${f.marketplace}${f.contractRef ? ` · ${f.contractRef}` : ""}, so you can match them to the marketplace's billing. Record each payout as the payment.`]);
+  let terms: ReactNode = null;
+  if (f.billing === "hourly") {
+    const cap = f.capOn && f.clientCapMinutes ? f.clientCapMinutes : null;
+    remarks.push(["green", `Each invoice = approved billable hours × ${m(f.hourlyRateMinor)}/h. ${cap ? `The client pays for up to ${h(cap)} h in total (max ${m(Math.round(((f.hourlyRateMinor ?? 0) * cap) / 60))}).` : "No client hour cap: every approved hour is billable."}`]);
+    remarks.push(["blue", f.invoiceMode === "manual" ? "Manual: the billing manager creates each invoice from the project, for the approved hours not yet invoiced." : `Automatic creates the invoice at cycle close (every ${f.cycle}), for the hours approved in that ${f.cycle}.`]);
+    terms = <>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {curSel}{chSel}
+        <Field label={`Client hourly rate (${cur})`}><MoneyInput currency={cur} value={f.hourlyRateMinor} onChange={(x) => set({ hourlyRateMinor: x })} /></Field>
+        <Field label="Billing cycle"><Select value={f.cycle} onChange={(e) => set({ cycle: e.target.value })}><option value="week">Weekly</option><option value="month">Monthly</option></Select></Field>
+        <Field label="Invoice creation"><Select value={f.invoiceMode} onChange={(e) => set({ invoiceMode: e.target.value })}><option value="auto">Automatic — cycle close</option><option value="manual">Manual — billing manager</option></Select></Field>
+        {dueSel}
+      </div>
+      {mkt}
+      <div className="my-5 h-px bg-[var(--line)]" />
+      <SwitchLine title="Overall cap" text="Billable hours the client pays for across the whole project. Extra hours are logged but not billed." on={f.capOn} onChange={(v) => set({ capOn: v })} showState />
+      {f.capOn && <div className="mt-3 grid gap-4 sm:grid-cols-2"><Field label="Billable hours overall"><HoursField value={f.clientCapMinutes} onChange={(x) => set({ clientCapMinutes: x })} /></Field></div>}
+    </>;
+  } else if (f.billing === "fixed") {
+    remarks.push(["green", `Total milestone value ${m(msTotal)} for ${h(msHours) || 0} approved hours${msHours ? ` (${m(Math.round((msTotal * 60) / msHours))} per approved hour)` : ""}. ${f.invoiceMode === "manual" ? "The billing manager creates each milestone's invoice from the project page when it's ready." : `Saving creates an invoice for each milestone immediately; a ${m(0)} milestone gets no charge.`} The billing manager records full or partial payments on each invoice.`]);
+    remarks.push(["blue", "Fixed-price billing is based on the milestone amounts, not logged hours. Employees can't log more than the milestones' approved hours."]);
+    terms = <>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {curSel}{chSel}
+        <Field label="Invoice creation"><Select value={f.invoiceMode} onChange={(e) => set({ invoiceMode: e.target.value })}><option value="auto">Automatic — when project is saved</option><option value="manual">Manual — billing manager</option></Select></Field>
+        {dueSel}
+      </div>
+      {mkt}
+      <div className="mt-5"><b className="text-[14.5px]">Fixed-price milestones / tasks</b><p className="text-[13px] text-[var(--muted)]">Each milestone has its own approved hours and client price.</p></div>
+      <table className="mt-3 w-full text-[14px]">
+        <thead><tr className="border-b border-[var(--line)] text-left text-[12.5px] text-[var(--muted)]"><th className="py-2 font-medium">Task / milestone</th><th className="py-2 text-right font-medium">Hours</th><th className="py-2 text-right font-medium">Price</th><th className="py-2 text-right font-medium">Used</th><th className="py-2 pl-4 font-medium">Invoice</th><th /></tr></thead>
+        <tbody>
+          {ms.length ? ms.map((x, i) => (
+            <tr key={i} className="border-b border-[var(--line)]">
+              <td className="py-2.5"><b>{x.label}</b><div className="text-[12.5px] text-[var(--muted)]">{h(x.minutes)} h remaining</div></td>
+              <td className="py-2.5 text-right tabnum">{h(x.minutes)} h</td><td className="py-2.5 text-right tabnum">{m(x.amountMinor)}</td><td className="py-2.5 text-right tabnum">0 h</td>
+              <td className="py-2.5 pl-4"><span className="rounded-full bg-[var(--bg)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--muted)]">{x.amountMinor ? (f.invoiceMode === "manual" ? "Manual" : "On save") : "No charge"}</span></td>
+              <td className="py-2.5 text-right"><button type="button" className="text-[13px] font-semibold text-[var(--brand)] hover:underline" onClick={() => setMs(ms.filter((_, j) => j !== i))}>Remove</button></td>
+            </tr>
+          )) : <tr><td colSpan={6} className="py-4 text-[var(--muted)]">No milestones yet</td></tr>}
+          {ms.length > 0 && <tr className="font-semibold"><td className="py-2.5">Total</td><td className="py-2.5 text-right tabnum">{h(msHours)} h</td><td className="py-2.5 text-right tabnum">{m(msTotal)}</td><td colSpan={3} /></tr>}
+        </tbody>
+      </table>
+      <div className="my-5 h-px bg-[var(--line)]" />
+      <Button variant={msOpen ? "secondary" : "primary"} onClick={() => setMsOpen(!msOpen)}>{msOpen ? "Cancel new milestone" : <><Plus />Add task / milestone</>}</Button>
+      {msOpen && (
+        <div className="mt-4 rounded-xl border border-[#e9eaf9] bg-[#f9faff] p-4 dark:bg-[var(--brand-soft)]/40">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Task / milestone name"><Input autoFocus value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} placeholder="e.g. Design & setup" /></Field>
+            <Field label="Approved work hours"><HoursField value={draft.minutes} onChange={(x) => setDraft({ ...draft, minutes: x })} /></Field>
+            <Field label={`Client price (${cur})`}><MoneyInput currency={cur} value={draft.amountMinor} onChange={(x) => setDraft({ ...draft, amountMinor: x })} /></Field>
+          </div>
+          <p className="my-3 text-[13px] text-[var(--muted)]">{f.invoiceMode === "manual" ? "The billing manager invoices it from the project when it's done." : "Its invoice is created when you save the project. A price of 0 makes it a no-charge milestone."}</p>
+          <Button disabled={!draft.label.trim() || !draft.minutes} onClick={() => { setMs([...ms, { label: draft.label.trim(), minutes: draft.minutes!, amountMinor: draft.amountMinor ?? 0 }]); setDraft({ label: "", minutes: 20 * 60, amountMinor: 0 }); setMsOpen(false); }}>Add milestone</Button>
+        </div>
+      )}
+    </>;
+  } else {
+    remarks.push(["green", `${m(f.feeMinor)} is billed upfront at the start of every ${PER[f.retainerPeriod]}, starting ${fmtDate(firstInvoice, { day: "numeric", month: "short" })}.`]);
+    remarks.push(["blue", f.invoiceMode === "manual" ? "Manual: no invoice is created automatically. The billing manager creates each period's invoice from the project page; the project starts right away." : "Automatic: the first invoice is created on save and a new one at the start of each period."]);
+    remarks.push(["blue", f.retainerKind === "hours" ? `Hourly retainer: the fee covers ${h(f.retainerMinutes) || 0} h each ${PER[f.retainerPeriod]}. Hours above that are logged but not billed; unused hours expire.` : "Fixed retainer: a flat fee. Hours are tracked to measure profit, never billed."]);
+    terms = <>
+      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+        <Choice on={f.retainerKind === "hours"} onPick={() => set({ retainerKind: "hours" })} title="Hourly retainer" text="A set number of hours each period" />
+        <Choice on={f.retainerKind === "flat"} onPick={() => set({ retainerKind: "flat" })} title="Fixed retainer" text="A flat fee, no hour count" />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {curSel}{chSel}
+        <Field label={`Fee (${cur})`}><MoneyInput currency={cur} value={f.feeMinor} onChange={(x) => set({ feeMinor: x })} /></Field>
+        <Field label="Billed every"><Select value={f.retainerPeriod} onChange={(e) => set({ retainerPeriod: e.target.value, firstInvoiceOn: "" })}><option value="week">Week</option><option value="month">Month</option><option value="quarter">Quarter</option><option value="year">Year</option></Select></Field>
+        <Field label="First invoice"><Input type="date" value={firstInvoice} onChange={(e) => set({ firstInvoiceOn: e.target.value })} /></Field>
+        <Field label="Invoice creation"><Select value={f.invoiceMode} onChange={(e) => set({ invoiceMode: e.target.value })}><option value="auto">Automatic — start of each period</option><option value="manual">Manual — billing manager</option></Select></Field>
+        {dueSel}
+        {f.retainerKind === "hours" && <Field label={`Hours per ${PER[f.retainerPeriod]}`}><HoursField value={f.retainerMinutes} onChange={(x) => set({ retainerMinutes: x })} /></Field>}
+      </div>
+      {mkt}
+    </>;
+  }
+  const billing = (
+    <Section n="02" title="Billing terms" sub="Contract, billing channel and invoicing.">
+      <div className="mb-5 grid gap-3 sm:grid-cols-3">
+        {([["hourly", "Hourly", "Pay per hour worked"], ["fixed", "Fixed price", "One price, paid by milestone"], ["retainer", "Retainer", "A fixed fee every period"]] as const).map(([k, t, d]) => (
+          <Choice key={k} on={f.billing === k} onPick={() => set({ billing: k, invoiceMode: "auto" })} title={t} text={d} />
+        ))}
+      </div>
+      {terms}
+      <div className="mt-5 grid gap-3">{remarks.map(([t, x], i) => <Remark key={i} tone={t}>{x}</Remark>)}</div>
+    </Section>
+  );
+  const hours = (
+    <Section n="02" title="Hours" sub="Hours budget for this work.">
+      <div className="grid gap-4 sm:grid-cols-2"><Field label="Hours budget" hint="Shared out between the project's tasks. Leave empty for no budget."><HoursField value={f.budgetMinutes} onChange={(x) => set({ budgetMinutes: x })} placeholder="No budget" /></Field></div>
+    </Section>
+  );
+
+  // ---------- 03 Employee hour authorization ----------
+  const authNote = (() => {
+    if (!f.timeTracking) return { tone: "warn" as const, text: "Time tracking is off: this project is hidden from employee time entry." };
+    if (!f.authEnabled) return { tone: "warn" as const, text: "No authorization set: employees can log unlimited hours." };
+    const who = f.authScope === "per_employee" ? `Each assigned employee can log up to ${h(f.authMinutes) || 0} h a ${per}.` : `Hours are shared across all employees assigned to this project.`;
+    const tail = f.billing === "fixed" ? " Each milestone's approved hours also apply." : f.billing === "retainer" ? (f.retainerKind === "flat" ? " Hours are tracked to measure profit, never billed." : ` The retainer covers ${h(f.retainerMinutes) || 0} h each ${PER[f.retainerPeriod]}; hours above that are logged but not billed.`) : " Client caps do not block time entry; over-cap hours are non-billable.";
+    return { tone: "blue" as const, text: `${who} Entries beyond authorization are blocked.${tail}` };
+  })();
+  const auth = (
+    <Section n="03" title="Employee hour authorization" sub="How much employees can log. It does not change client billing.">
+      <SwitchLine title="Enable time tracking" text="Enabled by default. Turning it off hides this project from employee time entry choices." on={f.timeTracking} onChange={(v) => set({ timeTracking: v })} />
+      {f.timeTracking && <>
+        <div className="my-5 h-px bg-[var(--line)]" />
+        <SwitchLine title={`${per === "month" ? "Monthly" : "Weekly"} authorization`} text={`Hours employees can log each ${per}.`} on={f.authEnabled} onChange={(v) => set({ authEnabled: v })} showState />
+        {f.authEnabled && (
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <Field label="Authorization period"><Select value={f.authPeriod} onChange={(e) => set({ authPeriod: e.target.value })}><option value="week">Weekly</option><option value="month">Monthly</option></Select></Field>
+            <Field label="Authorization applies to"><Select value={f.authScope} onChange={(e) => set({ authScope: e.target.value })}><option value="shared">Shared project team</option><option value="per_employee">Each assigned employee</option></Select></Field>
+            <Field label={f.authScope === "per_employee" ? `Maximum hours per employee per ${per}` : `Team authorized hours per ${per}`} hint={f.authScope === "per_employee" ? "Employees are assigned after the project is created." : undefined}><HoursField value={f.authMinutes} onChange={(x) => set({ authMinutes: x })} /></Field>
+          </div>
+        )}
+      </>}
+      <div className="mt-5"><Remark tone={authNote.tone}>{authNote.text}</Remark></div>
+    </Section>
+  );
+
+  // ---------- Summary ----------
+  const rows: [string, ReactNode][] = [];
+  const r = (k: string, v: ReactNode) => v && rows.push([k, v]);
+  r("Project", <>{name && <b>{name}</b>}{isC ? ` · ${client?.name ?? ""}` : ` · ${f.internalTag}`}</>);
+  r("Team", me!.user.name);
+  r("Start", fmtDate(f.startDate, { day: "numeric", month: "short", year: "numeric" }));
+  if (isC) {
+    r("Contracts", `NDA: ${CONTRACT_STATUS_LABEL[f.ndaStatus]} · MSA: ${CONTRACT_STATUS_LABEL[f.msaStatus]}`);
+    r("Pricing", f.billing === "hourly" ? "Hourly (time & materials) · Billed in arrears" : f.billing === "fixed" ? "Fixed price · Milestones" : `Retainer · ${f.retainerKind === "hours" ? `${h(f.retainerMinutes) || 0} h block` : "Flat fee"} · per ${PER[f.retainerPeriod]}`);
+    r("Billing channel", f.channel === "marketplace" ? `${f.marketplace}${f.contractRef ? ` · ${f.contractRef}` : ""}` : "Direct client");
+    r(f.billing === "hourly" ? "Rate" : f.billing === "fixed" ? "Price" : "Fee", f.billing === "hourly" ? `${m(f.hourlyRateMinor)}/h` : f.billing === "fixed" ? m(msTotal) : `${m(f.feeMinor)} per ${PER[f.retainerPeriod]}`);
+    const dueTxt = f.dueDays ? `due ${f.dueDays} days after` : "due on receipt";
+    r("Invoices", (f.channel === "marketplace" ? `${f.marketplace} · ` : "") + (f.billing === "hourly" ? `${f.cycle === "month" ? "Monthly" : "Weekly"} · ${f.invoiceMode === "manual" ? "manual, by the billing manager" : "automatic at cycle close"}`
+      : f.billing === "fixed" ? (f.invoiceMode === "manual" ? "One invoice per milestone, created by the billing manager" : "One invoice per milestone, created now")
+      : `every ${PER[f.retainerPeriod]} · ${f.invoiceMode === "manual" ? "manual, by the billing manager" : "automatic at the start of each period"} · ${dueTxt}`));
+    if (f.billing === "hourly") r("Client hour cap", f.capOn && f.clientCapMinutes ? `${h(f.clientCapMinutes)} h overall` : "None");
+    if (f.billing === "fixed") { r("Total hours", `${h(msHours) || 0} h (sum of milestones)`); r("Milestone invoices", f.invoiceMode === "manual" ? "Manual — billing manager creates each one" : "Automatic — created when the project is saved"); if (ms.length) r("Milestones", ms.map((x) => `${x.label} ${h(x.minutes)} h · ${x.amountMinor ? m(x.amountMinor) : "no charge"}`).join(" · ")); }
+    r("Authorization", !f.timeTracking ? "Time tracking off" : f.authEnabled ? `${h(f.authMinutes) || 0} h ${f.authScope === "per_employee" ? "per employee" : "shared"} per ${per}` : "No limit");
+  } else r("Hours budget", f.budgetMinutes ? `${h(f.budgetMinutes)} h` : "None");
+  const firstPay = isC && f.billing === "retainer" && f.invoiceMode === "auto"
+    ? <Remark tone="warn">First {PER[f.retainerPeriod]}'s fee of <b>{m(f.feeMinor)}</b> is {f.channel === "marketplace" ? `requested through ${f.marketplace}` : "invoiced now"}. The project waits in <b>Awaiting payment</b> until it is paid.</Remark>
+    : <Remark tone="green">{isC ? "No payment needed before work starts. The project is active right away." : "Internal work is never billed. The project is active right away."}</Remark>;
+  const summary = (
+    <section className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-6 shadow-[0_1px_2px_rgba(16,24,40,.05)] xl:sticky xl:top-4">
+      <h3 className="mb-4 text-[18px] font-semibold">Summary</h3>
+      <dl className="grid grid-cols-[130px_1fr] gap-x-4 gap-y-2.5 text-[14px]">{rows.map(([k, v]) => <Fragment key={k}><dt className="text-[var(--muted)]">{k}</dt><dd>{v}</dd></Fragment>)}</dl>
+      <div className="mt-5">{firstPay}</div>
+    </section>
+  );
 
   return (
     <>
-      <PageHeader back={{ to: "/projects", label: "Projects" }} title="New project" sub={params.get("leadId") ? "Onboarding a converted lead." : "Set up the work and how the client pays for it."} />
-      <div className="grid max-w-4xl gap-5">
-        <Card title="Basics">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Client" required hint="Source, account and channels are copied from the client; change them if this project differs."><Combobox value={f.clientId || null} onChange={(x) => {
-              const c = (clients.data ?? []).find((y) => y.id === x);
-              set({ clientId: x ?? "", ...(c ? { sourceId: f.sourceId || c.source_id || "", accountId: f.accountId || c.account_id || "", communicationTypeIds: f.communicationTypeIds.length ? f.communicationTypeIds : c.communication_type_ids ?? [] } : {}) });
-            }} options={(clients.data ?? []).map((c) => ({ value: c.id, label: c.name, sub: c.company }))} placeholder="Search clients" /></Field>
-            <Field label="Project name"><Input value={f.name} onChange={(e) => set({ name: e.target.value })} /></Field>
-            <Field label="Code (optional)"><Input value={f.code} onChange={(e) => set({ code: e.target.value })} /></Field>
-            <Field label="Start date"><Input type="date" value={f.startDate} onChange={(e) => set({ startDate: e.target.value })} /></Field>
-{can("projects.assign") ? (<>
-            <Field label="Project Managers" info="The first one is the main PM."><MultiSelect value={f.pmIds} onChange={(x) => set({ pmIds: x, tlIds: f.tlIds.filter((t) => !x.includes(t)), memberIds: f.memberIds.filter((t) => !x.includes(t)) })} options={userOpts(users.data)} placeholder="Add a Project Manager" /></Field>
-            <Field label="Team Leads" info="They assign members and approve sheets for this project."><MultiSelect value={f.tlIds} onChange={(x) => set({ tlIds: x, memberIds: f.memberIds.filter((t) => !x.includes(t)) })} options={userOpts(users.data).filter((o) => !f.pmIds.includes(o.value))} placeholder="Add a Team Lead" /></Field>
-            </>) : <p className="text-[13px] text-[var(--muted)] sm:col-span-2">Admin, Billing Manager or Sales assign the Project Managers and Team Leads after the project is created.</p>}
-            <Field label="Sales person"><Combobox value={f.salesUserId} onChange={(x) => set({ salesUserId: x })} options={userOpts(users.data)} /></Field>
-            <Field label="Estimated by"><Combobox value={f.estimatorUserId} onChange={(x) => set({ estimatorUserId: x })} options={userOpts(users.data)} /></Field>
-            <Field label="Call person"><Combobox value={f.callerUserId} onChange={(x) => set({ callerUserId: x })} options={userOpts(users.data)} /></Field>
-            <Field label="Tags" hint="Separate with commas, e.g. shopify, mobile"><Input value={f.tags} onChange={(e) => set({ tags: e.target.value })} /></Field>
-            <Field label="Source"><SourcePicker value={f.sourceId || null} onChange={(x) => set({ sourceId: x ?? "", accountId: "" })} /></Field>
-            <Field label="Account" hint="e.g. the Upwork profile"><AccountPicker value={f.accountId || null} sourceId={f.sourceId || null} onChange={(x) => set({ accountId: x ?? "" })} /></Field>
-            <Field label="Description" className="sm:col-span-2"><Textarea value={f.description} onChange={(e) => set({ description: e.target.value })} /></Field>
-            <div className="sm:col-span-2"><Checkbox label="Internal project" hint="The company's own work (training, hiring, meetings). Hours count as in-house and are never invoiced." checked={f.isInternal} onChange={(v) => set({ isInternal: v, ...(v ? { type: "hourly", billingType: "postpaid", hourlyRateMinor: 0 } : {}) })} /></div>
-          </div>
-          <div className="mt-4">
-            <Field label="Communication channels" hint="Pick as many as apply, or type a new one and press Enter."><ChannelPicker value={f.communicationTypeIds} onChange={(x) => set({ communicationTypeIds: x })} /></Field>
-            <div className="mt-3"><Checkbox label="Allow offline hours" hint="Hours worked but not tracked in the client's tracker, with a reason" checked={f.allowOfflineHours} onChange={(v) => set({ allowOfflineHours: v })} /></div>
-          </div>
-          <div className="mt-4">
-            <Field label="Team members" hint="You can also leave this to the Team Leads; they assign members from Project assignments."><MultiSelect value={f.memberIds} onChange={(x) => set({ memberIds: x })} options={userOpts(users.data).filter((o) => !f.pmIds.includes(o.value) && !f.tlIds.includes(o.value))} placeholder="Search and add people" /></Field>
-          </div>
-        </Card>
-
-        {billing && (
-          <>
-            <Card title="How the client pays">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Choice value="hourly" current={f.type} onPick={(v) => set({ type: v })} title="Hourly" info={INFO.hourly} />
-                <Choice value="fixed" current={f.type} onPick={(v) => set({ type: v })} title="Fixed price" info={INFO.fixed} />
-              </div>
-              {hourly ? (
-                <>
-                  <div className="mt-5 mb-2 text-sm font-semibold">Billing type</div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Choice value="prepaid" current={f.billingType} onPick={(v) => set({ billingType: v })} title="Prepaid" info={INFO.prepaid} />
-                    <Choice value="postpaid" current={f.billingType} onPick={(v) => set({ billingType: v })} title="Postpaid" info={INFO.postpaid} />
-                  </div>
-                  <div className="mt-5 mb-2 text-sm font-semibold">Invoicing</div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Choice value="one_time" current={f.invoicing} onPick={(v) => set({ invoicing: v })} title="One-time" info={INFO.one_time} />
-                    <Choice value="recurring" current={f.invoicing} onPick={(v) => set({ invoicing: v })} title="Recurring" info={INFO.recurring} />
-                  </div>
-                  <div className="mt-5 grid gap-4 sm:grid-cols-3">
-                    <Field label="Hourly rate"><MoneyInput currency={cur} value={f.hourlyRateMinor} onChange={(m) => set({ hourlyRateMinor: m })} /></Field>
-                    <Field label="Billing cap" info={INFO.billingCap}><HoursInput value={f.billingCapMinutes} onChange={(m) => set({ billingCapMinutes: m })} placeholder="e.g. 40" /></Field>
-                    <Field label="Billing cycle" info="The billing cap and recurring invoices follow this."><Select value={f.billingPeriod} onChange={(e) => { set({ billingPeriod: e.target.value }); setSchedule((x) => ({ ...x, frequency: e.target.value as any })); }}><option value="week">Weekly</option><option value="month">Monthly</option></Select></Field>
-                    {f.billingType === "prepaid" && f.invoicing !== "recurring" && <Field label="Billing date" hint="When the first invoice goes out. Blank = start date."><Input type="date" value={f.billingDate} onChange={(e) => set({ billingDate: e.target.value })} /></Field>}
-                  </div>
-                  {f.invoicing === "recurring" ? (
-                    <div className="mt-5 rounded-2xl border border-[var(--line)] p-4">
-                      <div className="mb-3"><h3 className="text-[14.5px] font-bold">When invoices are created</h3><p className="text-[12.5px] text-[var(--muted)]">{f.billingPeriod === "week" ? "Pick the day of the week" : "Pick the date of the month"} the invoice is created each {f.billingPeriod === "week" ? "week" : "month"}. You can also invoice every 2 weeks, 3 months and so on.</p></div>
-                      <InvoiceScheduleFields value={schedule} onChange={setSchedule} capPeriod={f.billingPeriod as any} prepaid={f.billingType === "prepaid"} allowOff={false} />
-                    </div>
-                  ) : <p className="mt-4 rounded-xl bg-[var(--bg)] p-3 text-[13px] text-[var(--muted)]">{f.billingType === "prepaid" ? "One invoice on the billing date for the hours bought." : "One invoice for all approved hours when the project ends."} Pick Recurring to invoice every week or month on a set day.</p>}
-                </>
-              ) : (
-                <>
-                  <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                    <Field label="Fixed price"><MoneyInput currency={cur} value={f.priceMinor} onChange={(m) => set({ priceMinor: m })} /></Field>
-                    <Field label="Estimated hours" info={INFO.projectCap}><HoursInput value={f.estimatedMinutes} onChange={(m) => set({ estimatedMinutes: m })} /></Field>
-                  </div>
-                  <div className="mt-5 mb-2 text-sm font-semibold">Payment plan</div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {Object.entries(FIXED_OPTION_INFO).map(([k, v]) => <Choice key={k} value={k} current={f.fixedOption} onPick={(x) => set({ fixedOption: x })} title={v.label} info={v.info} />)}
-                  </div>
-                  {f.fixedOption === "installments" && (
-                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                      <Field label="Number of installments"><Input type="number" min={2} max={120} value={f.installmentCount} onChange={(e) => set({ installmentCount: Number(e.target.value) })} /></Field>
-                      <div className="sm:col-span-2">
-                        <InvoiceScheduleFields value={inst} onChange={setInst} allowOff={false} label="Invoice an installment" startLabel="First installment from"
-                          note={f.priceMinor ? `${f.installmentCount} invoices of about ${money(Math.floor(f.priceMinor / f.installmentCount))}, on the dates above and after.` : "Each installment is invoiced on these dates."} />
-                      </div>
-                    </div>
-                  )}
-                  {f.fixedOption === "advance_balance" && (
-                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                      <Field label="Advance amount" hint={f.priceMinor ? (() => { const adv = f.advanceMinor ?? Math.round((f.priceMinor * f.advancePercent) / 100); return `${Math.round((adv / f.priceMinor) * 1000) / 10}% of the price · balance ${money(f.priceMinor - adv)}`; })() : "Enter the fixed price first"}>
-                        <MoneyInput currency={cur} value={f.advanceMinor ?? (f.priceMinor ? Math.round((f.priceMinor * f.advancePercent) / 100) : null)} onChange={(m) => set({ advanceMinor: m })} />
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          {[25, 30, 40, 50, 60].map((pc) => {
-                            const on = f.priceMinor ? (f.advanceMinor ?? Math.round((f.priceMinor * f.advancePercent) / 100)) === Math.round((f.priceMinor * pc) / 100) : f.advancePercent === pc;
-                            return <button key={pc} type="button" onClick={() => set({ advancePercent: pc, advanceMinor: f.priceMinor ? Math.round((f.priceMinor * pc) / 100) : null })}
-                              className={cx("rounded-lg px-2.5 py-1 text-[12.5px] font-semibold ring-1 transition", on ? "bg-[var(--brand-soft)] text-[var(--brand)] ring-[var(--brand-2)]/50 dark:text-white" : "text-[var(--muted)] ring-[var(--line)] hover:text-[var(--text)]")}>{pc}%</button>;
-                          })}
-                        </div>
-                      </Field>
-                      <Field label="Delivery date" hint="The balance is invoiced on this date"><Input type="date" value={f.deliveryDate} onChange={(e) => set({ deliveryDate: e.target.value })} /></Field>
-                    </div>
-                  )}
-                </>
-              )}
-            </Card>
-
-            {(needsLines || (hourly && f.billingType === "postpaid")) && (
-              <Card title={!hourly ? "Milestones" : f.billingType === "prepaid" ? "Billing lines (prepaid blocks)" : "Hour budget (optional)"}
-                actions={<Button variant="outline" size="sm" onClick={() => setLines([...lines, { label: "", minutes: null, amountMinor: null, dueDate: "" }])}><Plus className="size-4" /> Add line</Button>}>
-                <p className="mb-3 text-sm text-[var(--muted)]">{INFO.projectCap}{hourly && f.billingType === "prepaid" && !lines.length ? " With no lines, eszy uses the billing cap × rate as the first block." : ""}</p>
-                <div className="grid gap-2">
-                  {lines.map((l, i) => (
-                    <div key={i} className="grid gap-2 sm:grid-cols-[1.4fr_110px_160px_160px_auto]">
-                      <Input placeholder="e.g. First 100 hours" value={l.label} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
-                      <HoursInput placeholder="Hours" value={l.minutes} onChange={(m) => setLines(lines.map((x, j) => (j === i ? { ...x, minutes: m } : x)))} />
-                      <MoneyInput currency={cur} placeholder="Amount" value={l.amountMinor} onChange={(m) => setLines(lines.map((x, j) => (j === i ? { ...x, amountMinor: m } : x)))} />
-                      <Input type="date" aria-label="Date" value={l.dueDate} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, dueDate: e.target.value } : x)))} />
-                      <Button variant="ghost" size="sm" aria-label="Remove" onClick={() => setLines(lines.filter((_, j) => j !== i))}><Trash2 className="size-4" /></Button>
-                    </div>
-                  ))}
-                </div>
-                {lines.length > 0 && <p className="mt-3 text-sm font-semibold tabnum">Project cap: {formatMinutes(linesTotal.m)} · {money(linesTotal.a)}</p>}
-              </Card>
-            )}
-
-            <Card title="Due dates and money received">
-              <div className="grid gap-4 sm:grid-cols-3">
-                <Field label="Due days" info={INFO.dueDays}><Input type="number" min={0} value={f.dueDays ?? ""} onChange={(e) => set({ dueDays: e.target.value === "" ? null : Number(e.target.value) })} /></Field>
-                <Field label="Due soon (days before)" info={INFO.dueSoon}><Input type="number" min={0} placeholder={`Company: ${me!.settings.invoices.dueSoonDays}`} value={f.dueSoonDays ?? ""} onChange={(e) => set({ dueSoonDays: e.target.value === "" ? null : Number(e.target.value) })} /></Field>
-                <Field label="Already received" info={INFO.initial}><MoneyInput currency={cur} value={f.initialPaymentMinor} onChange={(m) => set({ initialPaymentMinor: m })} /></Field>
-              </div>
-              <div className="mt-4"><Checkbox label="Email the client a reminder when an invoice is due soon" hint="Leave unticked to use the company setting" checked={!!f.dueSoonClientEmail} onChange={(v) => set({ dueSoonClientEmail: v ? true : null })} /></div>
-            </Card>
-          </>
-        )}
-        <ErrorNote error={err} />
-        <div><Button busy={busy} onClick={submit} disabled={!f.clientId || !f.name}>Create project</Button></div>
+      <button onClick={() => nav("/projects")} className="mb-4 inline-flex items-center gap-1.5 text-[14px] font-semibold text-[var(--muted)] hover:text-[var(--text)]"><ArrowLeft className="size-4" />Back to projects</button>
+      <h1 className="mb-1 text-[24px] font-bold tracking-[-0.02em]">New project</h1>
+      <p className="mb-6 text-[14px] text-[var(--muted)]">{prefill.data ? `Onboarding the won lead “${prefill.data.title}”. Name, source and notes are filled in from it.` : "Set up the work, how the client pays, and how much the team can log."}</p>
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        <div className="grid gap-5">{project}{isC ? billing : hours}</div>
+        <div className="grid gap-5">{isC && auth}{summary}</div>
       </div>
+      <div className="sticky bottom-0 z-10 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--line)] bg-[var(--card)] px-5 py-3.5 shadow-[0_-4px_16px_rgba(15,23,42,.06)]">
+        <span className="text-[14px] text-[var(--muted)]">Review the summary, then create the project.</span>
+        <span className="flex gap-2"><Button variant="secondary" onClick={() => nav("/projects")}>Cancel</Button><Button busy={busy} disabled={isC && !f.clientId} onClick={submit}>Create project</Button></span>
+      </div>
+      {err ? <div className="mt-4"><ErrorNote error={err} /></div> : null}
     </>
   );
 }

@@ -4,7 +4,7 @@ import { formatMinutes } from "@eszy/shared";
 import { badRequest, conflict, forbidden, notFound } from "../lib/errors";
 import { dayOfWeek, periodBounds } from "../lib/dates";
 
-export interface EntryInput { projectId: string; taskId?: string | null; minutes: number; description: string; source: string; activityTypeId?: string | null; category?: "billable" | "inhouse" | "no_work" | null; trackerId?: string | null; offline?: boolean; offlineReason?: string }
+export interface EntryInput { projectId: string; taskId?: string | null; minutes: number; description: string; source: string; activityTypeId?: string | null; category?: "billable" | "inhouse" | "no_work" | null; trackerId?: string | null; offline?: boolean; offlineReason?: string; nonprojectActivityId?: string | null; relatedProjectId?: string | null }
 
 /** Project cap = total minutes of all its billing lines. Null when a postpaid project has no lines yet. */
 export async function projectCap(db: Db, projectId: string): Promise<number | null> {
@@ -13,26 +13,30 @@ export async function projectCap(db: Db, projectId: string): Promise<number | nu
 }
 
 /** Minutes already logged on a project (all sheets except rejected ones being edited), optionally within dates. */
-export async function loggedMinutes(db: Db, projectId: string, opts: { excludeSheetId?: string; from?: string; to?: string } = {}) {
+export async function loggedMinutes(db: Db, projectId: string, opts: { excludeSheetId?: string; from?: string; to?: string; userId?: string } = {}) {
   const r = (
     await db.query(
       `SELECT coalesce(sum(e.minutes),0)::int AS m FROM time_entries e
-       WHERE e.project_id = $1 AND ($2::uuid IS NULL OR e.sheet_id <> $2) AND ($3::date IS NULL OR e.date >= $3) AND ($4::date IS NULL OR e.date <= $4)`,
-      [projectId, opts.excludeSheetId ?? null, opts.from ?? null, opts.to ?? null],
+       WHERE e.project_id = $1 AND ($2::uuid IS NULL OR e.sheet_id <> $2) AND ($3::date IS NULL OR e.date >= $3) AND ($4::date IS NULL OR e.date <= $4)
+         AND ($5::uuid IS NULL OR e.user_id = $5)`,
+      [projectId, opts.excludeSheetId ?? null, opts.from ?? null, opts.to ?? null, opts.userId ?? null],
     )
   ).rows[0];
   return r.m as number;
 }
 
-/** What's left on a project: overall and in the billing period that contains `date`. */
-export async function projectRemaining(db: Db, project: any, date: string, weekStartsOn: number, excludeSheetId?: string) {
+/**
+ * What's left on a project: overall and in the period that contains `date`. The period limit is the employee hour
+ * authorization; when it applies to each employee (not the team), pass the person to get their own hours.
+ */
+export async function projectRemaining(db: Db, project: any, date: string, weekStartsOn: number, excludeSheetId?: string, userId?: string) {
   const cap = await projectCap(db, project.id);
   const used = await loggedMinutes(db, project.id, { excludeSheetId });
   let periodCap: number | null = null, periodUsed = 0, period: { start: string; end: string } | null = null;
   if (project.billing_cap_minutes && project.billing_period) {
     period = periodBounds(date, project.billing_period, weekStartsOn);
     periodCap = project.billing_cap_minutes;
-    periodUsed = await loggedMinutes(db, project.id, { excludeSheetId, from: period.start, to: period.end });
+    periodUsed = await loggedMinutes(db, project.id, { excludeSheetId, from: period.start, to: period.end, userId: project.auth_scope === "per_employee" ? userId : undefined });
   }
   return {
     projectCap: cap, projectUsed: used, projectLeft: cap === null ? null : cap - used,
@@ -61,6 +65,27 @@ async function getOrCreateSheet(db: Db, tenantId: string, userId: string, date: 
  * Saves a person's daily sheet. Hours past the project cap or the billing cap are blocked,
  * so nobody works unpaid hours by accident. Approved or submitted sheets can't be changed.
  */
+/** The company's hidden internal client: internal work and non-project time hang on it. */
+export async function systemClientId(db: Db, tenantId: string): Promise<string> {
+  const c = (await db.query("SELECT id FROM clients WHERE is_system LIMIT 1")).rows[0];
+  if (c) return c.id;
+  return (await db.query("INSERT INTO clients (tenant_id, name, company, country, is_system, status) VALUES ($1,'Internal','', 'IN', true, 'inactive') RETURNING id", [tenantId])).rows[0].id;
+}
+
+/**
+ * The company's hidden "Non-project time" project (and the hidden internal client it hangs on), created on first use.
+ * Everyone can log on it without being a member; it has no caps and is never billed.
+ */
+export async function nonProjectId(db: Db, tenantId: string): Promise<string> {
+  const p = (await db.query("SELECT id FROM projects WHERE system_kind = 'nonproject'")).rows[0];
+  if (p) return p.id;
+  const c = { id: await systemClientId(db, tenantId) };
+  return (await db.query(
+    `INSERT INTO projects (tenant_id, client_id, name, type, billing_type, hourly_rate_minor, is_internal, status, system_kind, allow_offline_hours, description)
+     VALUES ($1,$2,'Non-project time','hourly','postpaid',0,true,'active','nonproject',false,'Time not spent on a project: no work, meetings, research and training. Never billed.')
+     ON CONFLICT DO NOTHING RETURNING id`, [tenantId, c.id])).rows[0]?.id ?? (await db.query("SELECT id FROM projects WHERE system_kind = 'nonproject'")).rows[0].id;
+}
+
 export async function saveSheet(db: Db, tenantId: string, userId: string, date: string, entries: EntryInput[], settings: CompanySettings, today: string) {
   if (date > today) throw badRequest("You can't fill a sheet for a future date");
   const sheet = await getOrCreateSheet(db, tenantId, userId, date);
@@ -69,8 +94,26 @@ export async function saveSheet(db: Db, tenantId: string, userId: string, date: 
   const total = entries.reduce((a, e) => a + e.minutes, 0);
   if (total > 24 * 60) throw badRequest("A day can't have more than 24 hours");
 
+  // Non-project time needs an activity; it takes its kind of work (no work or in-house) from it and has no task.
+  const np = entries.some((e) => e.nonprojectActivityId) ? await nonProjectId(db, tenantId) : (await db.query("SELECT id FROM projects WHERE system_kind = 'nonproject'")).rows[0]?.id ?? null;
+  const npCat = new Map<string, string>();
+  for (const e of entries) {
+    if (e.nonprojectActivityId && e.projectId !== np) e.projectId = np!;
+    if (np && e.projectId === np) {
+      if (!e.nonprojectActivityId) throw badRequest("Pick what the non-project time was, e.g. Team meeting or Waiting for client");
+      const a = (await db.query("SELECT id, category FROM nonproject_activities WHERE id = $1", [e.nonprojectActivityId])).rows[0];
+      if (!a) throw badRequest("That non-project activity isn't in the list");
+      npCat.set(e.nonprojectActivityId, a.category);
+      e.taskId = null;
+      if (e.relatedProjectId) {
+        const rp = (await db.query("SELECT id FROM projects WHERE id = $1 AND system_kind IS NULL", [e.relatedProjectId])).rows[0];
+        if (!rp) throw badRequest("The related project doesn't exist");
+      }
+    } else { e.nonprojectActivityId = null; e.relatedProjectId = null; }
+  }
+
   const byProject = new Map<string, number>();
-  for (const e of entries) byProject.set(e.projectId, (byProject.get(e.projectId) ?? 0) + e.minutes);
+  for (const e of entries) if (e.projectId !== np) byProject.set(e.projectId, (byProject.get(e.projectId) ?? 0) + e.minutes);
   const problems: string[] = [];
   for (const [pid, minutes] of byProject) {
     const p = (
@@ -82,18 +125,22 @@ export async function saveSheet(db: Db, tenantId: string, userId: string, date: 
     ).rows[0];
     if (!p) throw notFound("Project not found");
     if (!p.is_member) throw forbidden(`You're not a member of ${p.name}`);
-    if (p.status !== "active") { problems.push(`${p.name} is ${p.status}, so it can't take new hours.`); continue; }
-    const left = await projectRemaining(db, p, date, settings.locale.weekStartsOn, sheet.id);
+    if (p.time_tracking === false) { problems.push(`Time tracking is off on ${p.name}, so hours can't be logged on it.`); continue; }
+    if (p.status !== "active") { problems.push(p.status === "awaiting_payment" ? `${p.name} is waiting for the client's first payment, so it can't take hours yet.` : `${p.name} is ${p.status}, so it can't take new hours.`); continue; }
+    const left = await projectRemaining(db, p, date, settings.locale.weekStartsOn, sheet.id, userId);
     if (left.projectLeft !== null && minutes > left.projectLeft) {
       problems.push(`${p.name} has ${formatMinutes(Math.max(0, left.projectLeft))} left of its ${formatMinutes(left.projectCap)} project cap. Ask the Billing Manager to add hours.`);
     }
     if (left.periodLeft !== null && minutes > left.periodLeft) {
-      problems.push(`${p.name} has ${formatMinutes(Math.max(0, left.periodLeft))} left of its ${formatMinutes(left.periodCap)} ${p.billing_period}ly billing cap.`);
+      problems.push(p.auth_scope === "per_employee"
+        ? `You have ${formatMinutes(Math.max(0, left.periodLeft))} left on ${p.name} this ${p.billing_period}: each employee can log ${formatMinutes(left.periodCap)}.`
+        : `${p.name} has ${formatMinutes(Math.max(0, left.periodLeft))} left of its ${formatMinutes(left.periodCap)} ${p.billing_period}ly billing cap.`);
     }
   }
   for (const e of entries) {
     const pr = (await db.query("SELECT name, type, is_internal, allow_offline_hours FROM projects WHERE id = $1", [e.projectId])).rows[0];
     if (!pr) throw badRequest("A project on the sheet doesn't exist");
+    if (e.projectId === np) { e.category = npCat.get(e.nonprojectActivityId!) as any; e.activityTypeId = null; e.offline = false; e.offlineReason = ""; e.trackerId = null; continue; }
     if (settings.policies.workTypeMode === "simple") {
       // Billable on client projects (in-house allowed too); in-house or no work on internal ones.
       e.category = e.category ?? (pr.is_internal ? "inhouse" : "billable");
@@ -104,7 +151,7 @@ export async function saveSheet(db: Db, tenantId: string, userId: string, date: 
       if (settings.policies.requireActivityType && !e.activityTypeId) throw badRequest("Pick a work type for every entry");
     }
     // Fixed-price projects aren't tracked; hourly ones are, unless offline hours are allowed and a reason is given.
-    if (pr.type === "fixed" || pr.is_internal) { e.offline = false; e.offlineReason = ""; e.trackerId = null; }
+    if (pr.type !== "hourly" || pr.is_internal) { e.offline = false; e.offlineReason = ""; e.trackerId = null; }
     if (e.trackerId) {
       const tr = (await db.query("SELECT project_id FROM project_trackers WHERE id = $1", [e.trackerId])).rows[0];
       if (!tr || tr.project_id !== e.projectId) throw badRequest("A tracking ID doesn't belong to its project");
@@ -135,9 +182,11 @@ export async function saveSheet(db: Db, tenantId: string, userId: string, date: 
   await db.query("DELETE FROM time_entries WHERE sheet_id = $1", [sheet.id]);
   for (const e of entries) {
     await db.query(
-      `INSERT INTO time_entries (tenant_id, sheet_id, user_id, project_id, task_id, date, minutes, description, source, activity_type_id, tracker_id, offline, offline_reason, category)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-      [tenantId, sheet.id, userId, e.projectId, e.taskId ?? null, date, e.minutes, e.description, e.source || "eszy", e.activityTypeId ?? null, e.trackerId ?? null, !!e.offline, e.offline ? (e.offlineReason ?? "") : "", e.category ?? null],
+      `INSERT INTO time_entries (tenant_id, sheet_id, user_id, project_id, task_id, date, minutes, description, source, activity_type_id, tracker_id, offline, offline_reason, category,
+         nonproject_activity_id, related_project_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+      [tenantId, sheet.id, userId, e.projectId, e.taskId ?? null, date, e.minutes, e.description, e.source || "eszy", e.activityTypeId ?? null, e.trackerId ?? null, !!e.offline, e.offline ? (e.offlineReason ?? "") : "", e.category ?? null,
+        e.nonprojectActivityId ?? null, e.relatedProjectId ?? null],
     );
   }
   if (sheet.status === "rejected") await db.query("UPDATE sheets SET status = 'draft', decided_by = NULL, decided_at = NULL WHERE id = $1", [sheet.id]);

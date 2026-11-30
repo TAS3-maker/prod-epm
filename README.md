@@ -13,6 +13,47 @@ Multi-company (SaaS) version of EPM. Each company gets its own panel at `<compan
 The eszy owner runs everything from the platform console at `admin.eszy.com`.
 
 
+## What's new in this version (round 15)
+
+### Client and project set-up (as in the Lead to Payment guide)
+- **New client** is a short form: client name, country (sets currency, tax ID type and invoice template), main contact, contact email, legal name, tax ID (GSTIN for India, with "Not registered for tax"), and default due days. "Save & set up project →" goes straight to the new project. For India, the state for GST is read from the GSTIN.
+- **New project** is one page in three parts with a live Summary:
+  - **01 Project**: client project or internal work (In-House / Product-Lab), client, name, description, source, start date, and optional NDA / MSA.
+  - **02 Billing terms**: currency, billing channel (direct client or a marketplace such as Upwork) and payment due, then one of:
+    - **Hourly**: rate, weekly or monthly billing cycle, automatic invoice at cycle close or manual, and an optional overall client hour cap (over-cap hours are logged, not billed).
+    - **Fixed price**: milestones with approved hours and a price each, invoiced when the project is saved or manually per milestone.
+    - **Retainer**: hourly retainer (hours per period) or flat fee, billed upfront every week, month, quarter or year. With automatic invoicing the first invoice is created on save and the project waits in **Awaiting payment** until it is paid.
+  - **03 Employee hour authorization**: time tracking on or off (off hides the project from timesheets), and weekly or monthly hours that are shared by the team or apply to each employee. This blocks over-logging and does not change client billing.
+- **Manual invoicing** on the project page: "Create invoice" per milestone, "Create invoice" for a retainer period, and "Invoice approved hours" for hourly.
+- **Currency per project.** Each project and its invoices use their own currency. Totals for clients, pending payments and client pages are shown per currency (e.g. "USD 6,400 · INR 1,20,000") and never added together.
+- Migration **018_project_billing.sql** adds the new project and client columns. Existing projects keep their billing in the company currency.
+
+**Leads**
+- **Approve leads.** Every new lead (from the form or a CSV import) starts in **Pending approval**. The Sales TL (new permission "Approve or reject new leads", on Admin and Sales TL) approves it, which moves it to **New** and tells the caller. Or they reject it with a required comment the bringer sees. Rejected leads can't be reopened. While a lead waits, nobody can log calls or change its stage. Approvers see a count on Leads in the menu, a banner, and a Pending approval tab.
+- **Three required fields:** a name (contact or company), an email or phone, and the source. The title is optional and defaults to "Company · Service".
+- **Duplicate check.** Before a new lead is saved, eszy looks for the same email, phone, company name or company email domain (Gmail and other free domains are ignored) among leads and clients. You can add the enquiry to the existing lead (as a dated note) or client (as a comment), or save it anyway.
+- **Global lead fields:** source from the shared Source list, source detail, inbound/outbound, ID or profile link, country (picked by name), website, industry, services, budget in any currency, priority, consent to contact (with date), next follow-up.
+- **Stages.** Calls still move a lead to Contacted, Follow-up and Converted. **Qualified, Proposal sent and Negotiation** are set by hand. A call on a lead in those stages keeps the stage. **Mark won** (when the proposal is signed) is logged as a converted call. **Mark as lost** needs a reason from the list. There's a Pipeline board view and a stage bar on each lead.
+- **Converting.** A won lead suggests the client with the same company name or email domain. A salesperson who can't create projects gets **Ask for the project to be set up**: Project Managers and admins are told, with a link to the project form filled in from the lead.
+
+**Clients**
+- Country is picked by name. The tax ID field follows the country (GSTIN, EIN, VAT, TRN, ABN…) with an example, and warns about a wrong format without blocking. There's a "Not registered for tax" option.
+
+**Projects**
+- **From a lead:** name, source, services, notes, salesperson and caller are filled in. The budget becomes the price when it's in the company currency.
+- **Services** (the same list as leads), **contracts per project** (NDA and MSA: not needed / to be sent / sent / signed with date) and an **onboarding checklist**:
+  - Must-dos: contracts signed, first payment, team assigned. Contracts and team tick themselves.
+  - Also on the list: kickoff, intake form, access shared.
+  - The PM, the salesperson or the Sales TL ticks items off on the project's Overview.
+
+**Timesheet**
+- **Log time: Client / Internal / Non-project.** Client and Internal show only those projects. **Non-project** picks an activity (No tasks assigned, Waiting for client, Waiting for approval, Blocked by dependency, Team meeting, Research, Training), an optional related project, the time and a note. Never billed: idle activities count as no work, meetings, research and training as in-house. Quick 0.5 / 1 / 2 / 4 / 8 h buttons on every entry. People with no projects can still log non-project time.
+- Non-project time is stored on a hidden "Non-project time" project per company, so approvals and reports count it. It doesn't show in project or client lists, or count toward plan limits.
+
+**Masters:** new lists for Industries, Services, Lost reasons and Non-project activities (Settings → Lists or Masters). Salespeople can add sources, industries and services from the lead form.
+
+Migrations `016_lead_flow.sql` and `017_nonproject_time.sql`. Existing leads keep their status; their free-text source is matched to the Source list. Run `up --build` (keeps your data).
+
 ## What's new in this version (round 14)
 
 - **Handover** (Team → Handover, or "Hand over" on an employee's page). Pick who hands over and who takes over, then tick what moves: projects where they're PM or Team Lead, teams they lead or manage, direct reports, open tasks and leads they call. Optionally keep the old person on the projects as a member. Admin, HR and anyone who can assign PMs/TLs can do it.

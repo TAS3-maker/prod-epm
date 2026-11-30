@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { billingLineInputSchema, extraHoursSchema, projectCreateSchema, projectInputSchema } from "@eszy/shared";
+import { ONBOARDING_KEYS, projectSetupSchema, billingLineInputSchema, extraHoursSchema, projectCreateSchema, projectInputSchema, projectOnboardingSchema } from "@eszy/shared";
 import { can, h, userId } from "../lib/context";
 import { requirePerm } from "../lib/auth";
 import { requireFeature } from "../lib/tenant";
@@ -12,7 +12,8 @@ import { createProject } from "../services/projects";
 import { syncRoleHistory } from "../services/handover";
 import { projectCap, projectRemaining, taskBudget } from "../services/time";
 import { PROJECT_RATES_SQL } from "../services/rates";
-import { recordPayment, runProjectBilling } from "../services/invoices";
+import { invoiceBillingLine, invoiceRetainerPeriod, recordPayment, runProjectBilling } from "../services/invoices";
+import { setupProject } from "../services/setup";
 import { formatMinutes, FREQUENCY_LABEL, INVOICE_FREQUENCIES, capPeriodsPerInvoice, isWeekly, upcomingRuns } from "@eszy/shared";
 
 export const projectsRouter = Router();
@@ -49,7 +50,7 @@ projectsRouter.get("/projects", h(async (req, db) => {
      FROM projects p JOIN clients c ON c.id = p.client_id LEFT JOIN users pm ON pm.id = p.pm_user_id
        LEFT JOIN project_sources src ON src.id = p.source_id LEFT JOIN project_accounts acc ON acc.id = p.account_id
        LEFT JOIN project_stages st ON st.id = p.stage_id LEFT JOIN (${PROJECT_RATES_SQL}) rt ON rt.project_id = p.id
-     WHERE ${scopeSql(req)} AND ($2::text IS NULL OR p.status = $2) AND ($3::uuid IS NULL OR p.client_id = $3)
+     WHERE ${scopeSql(req)} AND p.system_kind IS NULL AND ($2::text IS NULL OR p.status = $2) AND ($3::uuid IS NULL OR p.client_id = $3)
        AND ($4::text IS NULL OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1))
      ORDER BY p.status, p.stage_position, p.created_at DESC`,
     [userId(req), q.status ?? null, q.clientId ?? null, q.mine ?? null],
@@ -111,8 +112,10 @@ projectsRouter.get("/projects/:id", h(async (req, db) => {
   const expenses = money ? (await db.query("SELECT * FROM expenses WHERE project_id = $1 ORDER BY date DESC", [p.id])).rows : [];
   const trackers = (await db.query("SELECT t.*, a.name AS account_name FROM project_trackers t LEFT JOIN project_accounts a ON a.id = t.account_id WHERE t.project_id = $1 ORDER BY t.label", [p.id])).rows;
   const meta = (await db.query(
-    `SELECT s.name AS source_name, a.name AS account_name, coalesce((SELECT array_agg(c.name ORDER BY c.name) FROM communication_types c WHERE c.id = ANY($1::uuid[])), '{}') AS communication_types
-     FROM (SELECT 1) x LEFT JOIN project_sources s ON s.id = $2::uuid LEFT JOIN project_accounts a ON a.id = $3::uuid`, [p.communication_type_ids, p.source_id, p.account_id],
+    `SELECT s.name AS source_name, a.name AS account_name, coalesce((SELECT array_agg(c.name ORDER BY c.name) FROM communication_types c WHERE c.id = ANY($1::uuid[])), '{}') AS communication_types,
+       coalesce((SELECT array_agg(sv.name ORDER BY sv.name) FROM services sv WHERE sv.id = ANY($4::uuid[])), '{}') AS service_names,
+       (SELECT json_build_object('id', l.id, 'title', l.title) FROM leads l WHERE l.id = $5::uuid) AS lead
+     FROM (SELECT 1) x LEFT JOIN project_sources s ON s.id = $2::uuid LEFT JOIN project_accounts a ON a.id = $3::uuid`, [p.communication_type_ids, p.source_id, p.account_id, p.service_ids, p.lead_id],
   )).rows[0];
   const rate = (await db.query(`SELECT revenue_minor, minutes, rate_minor FROM (${PROJECT_RATES_SQL}) r WHERE r.project_id = $1`, [p.id])).rows[0] ?? null;
   const stage = p.stage_id ? (await db.query("SELECT id, name, is_done FROM project_stages WHERE id = $1", [p.stage_id])).rows[0] ?? null : null;
@@ -147,13 +150,24 @@ projectsRouter.post("/projects", requirePerm("projects.manage", "projects.billin
   return { project: strip(req, out.project), invoices: can(req, "invoices.view") ? out.invoices : [] };
 }));
 
+/** The New project form: client or internal work, billing terms and employee hour authorization. */
+projectsRouter.post("/projects/setup", requirePerm("projects.manage", "projects.billing"), h(async (req, db) => {
+  const b = projectSetupSchema.parse(req.body);
+  if (b.kind === "client" && !req.tenant!.features.has("projects_billing")) throw forbidden("Billing isn't part of your plan. Create internal work, or ask the owner to upgrade.");
+  if (b.kind === "client" && !can(req, "projects.billing") && !can(req, "projects.manage")) throw forbidden();
+  const s = await getSettings(db);
+  const out = await setupProject(db, req.tenant!.id, s, b, userId(req), todayIn(s.locale.timezone), req.tenant!.maxProjects);
+  await audit(db, req, "project.create", "project", out.project.id, { name: out.project.name, type: out.project.type });
+  return { project: strip(req, out.project), invoices: can(req, "invoices.view") ? out.invoices : [] };
+}));
+
 const generalSchema = z.object({
   name: z.string().min(1).optional(), code: z.string().optional(), pmUserId: uuid.nullable().optional(),
   startDate: z.string().nullable().optional(), deliveryDate: z.string().nullable().optional(),
   sourceId: uuid.nullable().optional(), accountId: uuid.nullable().optional(), communicationTypeIds: z.array(uuid).optional(),
   allowOfflineHours: z.boolean().optional(), description: z.string().optional(),
   isInternal: z.boolean().optional(), estimatorUserId: uuid.nullable().optional(), callerUserId: uuid.nullable().optional(), salesUserId: uuid.nullable().optional(),
-  tags: z.array(z.string().max(40)).max(20).optional(),
+  tags: z.array(z.string().max(40)).max(20).optional(), serviceIds: z.array(uuid).optional(),
 });
 const billingSchema = z.object({
   hourlyRateMinor: z.number().int().min(0).optional(), billingCapMinutes: z.number().int().min(0).nullable().optional(),
@@ -191,6 +205,7 @@ projectsRouter.put("/projects/:id", h(async (req, db) => {
   if (g.callerUserId !== undefined) put("caller_user_id", g.callerUserId);
   if (g.salesUserId !== undefined) put("sales_user_id", g.salesUserId);
   if (g.tags !== undefined) put("tags", g.tags);
+  if (g.serviceIds !== undefined) put("service_ids", g.serviceIds);
   if (b.hourlyRateMinor !== undefined) put("hourly_rate_minor", b.hourlyRateMinor);
   if (b.billingCapMinutes !== undefined) put("billing_cap_minutes", b.billingCapMinutes);
   if (b.billingPeriod !== undefined) put("billing_period", b.billingPeriod);
@@ -225,9 +240,38 @@ projectsRouter.put("/projects/:id", h(async (req, db) => {
   return { ok: true };
 }));
 
+/**
+ * Contracts (NDA, MSA) and the onboarding checklist. The PM, anyone who manages projects, the salesperson on the
+ * project and people who manage clients (sales onboarding the client) can tick items off.
+ */
+projectsRouter.put("/projects/:id/onboarding", h(async (req, db) => {
+  const p = await loadProject(req, db, uuid.parse(req.params.id));
+  if (!(await isPmOf(req, db, p)) && p.sales_user_id !== userId(req) && !can(req, "clients.manage")) throw forbidden("Only the PM, the salesperson or the Sales TL can update onboarding");
+  const b = projectOnboardingSchema.parse(req.body);
+  const s = await getSettings(db);
+  const today = todayIn(s.locale.timezone);
+  const before = await snapshot(db, "projects", p.id);
+  const sets: string[] = [], vals: unknown[] = [p.id];
+  const put = (col: string, v: unknown) => { vals.push(v); sets.push(`${col} = $${vals.length}`); };
+  for (const k of ["nda", "msa"] as const) {
+    const st = b[`${k}Status`], on = b[`${k}SignedOn`];
+    if (st !== undefined) { put(`${k}_status`, st); put(`${k}_signed_on`, st === "signed" ? on ?? p[`${k}_signed_on`] ?? today : null); }
+    else if (on !== undefined && p[`${k}_status`] === "signed") put(`${k}_signed_on`, on ?? today);
+  }
+  if (b.onboarding) {
+    const bad = Object.keys(b.onboarding).filter((k) => !ONBOARDING_KEYS.includes(k));
+    if (bad.length) throw badRequest(`Unknown checklist item: ${bad.join(", ")}`);
+    const next = { ...(p.onboarding ?? {}), ...b.onboarding };
+    put("onboarding", JSON.stringify(Object.fromEntries(Object.entries(next).filter(([, v]) => v))));
+  }
+  if (sets.length) await db.query(`UPDATE projects SET ${sets.join(", ")} WHERE id = $1`, vals);
+  await auditChange(db, req, "project.onboarding", "projects", p.id, before);
+  return { ok: true };
+}));
+
 projectsRouter.post("/projects/:id/status", requirePerm("projects.manage"), h(async (req, db) => {
   const p = await loadProject(req, db, uuid.parse(req.params.id));
-  const { status } = z.object({ status: z.enum(["active", "paused", "ended"]) }).parse(req.body);
+  const { status } = z.object({ status: z.enum(["active", "awaiting_payment", "paused", "ended"]) }).parse(req.body);
   const before = await snapshot(db, "projects", p.id);
   await db.query("UPDATE projects SET status = $2 WHERE id = $1", [p.id, status]);
   if (status === "ended" && p.billing_type === "postpaid") {
@@ -389,7 +433,27 @@ projectsRouter.delete("/billing-lines/:id", billingFeature, requirePerm("project
 projectsRouter.post("/projects/:id/run-billing", billingFeature, requirePerm("invoices.manage"), h(async (req, db) => {
   const p = await loadProject(req, db, uuid.parse(req.params.id));
   const s = await getSettings(db);
-  return { invoices: await runProjectBilling(db, s, p.id, todayIn(s.locale.timezone), userId(req)) };
+  return { invoices: await runProjectBilling(db, s, p.id, todayIn(s.locale.timezone), userId(req), { manual: true }) };
+}));
+
+/** Manual invoices: one fixed-price milestone, or the next retainer period, invoiced by the billing manager. */
+projectsRouter.post("/billing-lines/:id/invoice", billingFeature, requirePerm("invoices.manage"), h(async (req, db) => {
+  const l = (await db.query("SELECT project_id FROM billing_lines WHERE id = $1", [uuid.parse(req.params.id)])).rows[0];
+  if (!l) throw notFound("Milestone not found");
+  await loadProject(req, db, l.project_id);
+  const s = await getSettings(db);
+  const inv = await invoiceBillingLine(db, s, uuid.parse(req.params.id), todayIn(s.locale.timezone), userId(req));
+  await audit(db, req, "invoice.create", "project", l.project_id, { number: inv.number });
+  return inv;
+}));
+projectsRouter.post("/projects/:id/retainer-invoice", billingFeature, requirePerm("invoices.manage"), h(async (req, db) => {
+  const p = await loadProject(req, db, uuid.parse(req.params.id));
+  if (p.type !== "retainer" || !p.price_minor || !p.invoice_frequency) throw badRequest("This project isn't a retainer");
+  const s = await getSettings(db);
+  const row = (await db.query("SELECT * FROM projects WHERE id = $1 FOR UPDATE", [p.id])).rows[0];
+  const inv = await invoiceRetainerPeriod(db, s, row, todayIn(s.locale.timezone), userId(req));
+  await audit(db, req, "invoice.create", "project", p.id, { number: inv.number });
+  return inv;
 }));
 
 // ---------- tasks ----------

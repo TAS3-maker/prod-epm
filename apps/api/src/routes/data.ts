@@ -169,7 +169,12 @@ dataRouter.post("/import/:entity", requirePerm("import_export"), upload.single("
       } else if (entity === "leads") {
         if (!can(req, "leads.create")) throw new Error("You can't add leads");
         const l = leadInputSchema.parse({ title: r.title, contactName: r.contact_name, email: r.email, phone: r.phone, company: r.company, country: r.country, source: r.source, notes: r.notes });
-        if (!dryRun) await db.query("INSERT INTO leads (tenant_id, title, contact_name, email, phone, company, country, source, notes, bringer_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", [tid, l.title, l.contactName, l.email, l.phone, l.company, l.country, l.source, l.notes, userId(req)]);
+        if (!l.title && !l.company && !l.contactName) throw new Error("title, company or contact_name is required");
+        // Imported leads wait for approval like any other new lead. A source that matches the list is linked to it.
+        if (!dryRun) await db.query(
+          `INSERT INTO leads (tenant_id, title, contact_name, email, phone, company, country, source, notes, bringer_id, status, source_id)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'pending_approval',(SELECT id FROM project_sources WHERE lower(name) = lower($8) LIMIT 1))`,
+          [tid, l.title || l.company || l.contactName, l.contactName, l.email, l.phone, l.company, l.country, l.source, l.notes, userId(req)]);
       } else if (entity === "holidays") {
         if (!can(req, "leave.manage")) throw new Error("You can't add holidays");
         if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date ?? "") || !r.name) throw new Error("date (YYYY-MM-DD) and name are required");

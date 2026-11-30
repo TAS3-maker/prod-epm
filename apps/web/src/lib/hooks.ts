@@ -11,7 +11,7 @@ export const useDepartments = (enabled = true) => useQuery({ queryKey: ["departm
 export const useRoles = (enabled = true) => useQuery({ queryKey: ["roles"], queryFn: () => get<any[]>("/roles"), enabled, staleTime: 60_000 });
 export const useClients = (enabled = true) => useQuery({ queryKey: ["clients"], queryFn: () => get<any[]>("/clients"), enabled, staleTime: 30_000 });
 export const useProjects = (status = "", enabled = true) => useQuery({ queryKey: ["projects", status], queryFn: () => get<any[]>(`/projects${qs({ status })}`), enabled, staleTime: 30_000 });
-export type ListName = "project-sources" | "project-accounts" | "communication-types" | "activity-types" | "project-stages";
+export type ListName = "project-sources" | "project-accounts" | "communication-types" | "activity-types" | "project-stages" | "industries" | "services" | "lost-reasons" | "nonproject-activities";
 export const useList = (list: ListName, enabled = true) =>
   useQuery({ queryKey: ["list", list], queryFn: () => get<any[]>(`/lists/${list}`), enabled, staleTime: 60_000 });
 
