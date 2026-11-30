@@ -6,7 +6,7 @@ import { AnimatePresence, Ring, motion } from "../components/magic";
 import { formatMinutes } from "@eszy/shared";
 import { get, post, put, qs } from "../lib/api";
 import { useSession } from "../lib/session";
-import { Stat, Button, Card, CapBar, ErrorNote, HoursInput, Input, PageHeader, Pill, Select, Spinner, Table, Tabs, Textarea, cx, fmtDate, hrs, plainText, useRange, DateRange, useToast, RichText } from "../components/ui";
+import { Choose, Combobox, Stat, Button, Card, CapBar, ErrorNote, HoursInput, Input, PageHeader, Pill, Spinner, Table, Tabs, Textarea, cx, fmtDate, hrs, plainText, useRange, DateRange, useToast, RichText } from "../components/ui";
 import { EntriesTable } from "./EmployeeDetail";
 import { CATS } from "../components/Charts";
 
@@ -35,16 +35,13 @@ function KindPicker({ r, projects, np, set }: { r: Row; projects: any[]; np: { p
     set({ ...blank, kind: k, projectId: k === "nonproject" ? np.projectId : first?.id ?? "", minutes: r.minutes, description: r.description });
   };
   return (
-    <div className="mb-4">
-      <div role="radiogroup" aria-label="Kind of time" className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg)] p-1 ring-1 ring-[var(--line)]">
-        {KINDS.map((k) => (
-          <button key={k.id} type="button" role="radio" aria-checked={r.kind === k.id} onClick={() => pick(k.id)}
-            className={cx("flex items-center justify-center gap-2 rounded-lg py-2 text-[14px] font-semibold transition [&_svg]:size-4", r.kind === k.id ? "bg-[var(--card)] text-[var(--brand)] shadow-sm ring-1 ring-[var(--brand-2)]/40 dark:text-white" : "text-[var(--muted)] hover:text-[var(--text)]")}>
-            {k.icon}{k.label}
-          </button>
-        ))}
-      </div>
-      <p className="mt-2 text-[13px] text-[var(--muted)]">{KINDS.find((k) => k.id === r.kind)!.hint}</p>
+    <div role="radiogroup" aria-label="Kind of time" className="inline-flex rounded-xl bg-[var(--card)] p-1 ring-1 ring-[var(--line)]">
+      {KINDS.map((k) => (
+        <button key={k.id} type="button" role="radio" aria-checked={r.kind === k.id} title={k.hint} onClick={() => pick(k.id)}
+          className={cx("flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[13.5px] font-semibold transition [&_svg]:size-4", r.kind === k.id ? "bg-brand-gradient text-white shadow-sm" : "text-[var(--muted)] hover:text-[var(--text)]")}>
+          {k.icon}{k.label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -52,10 +49,10 @@ function KindPicker({ r, projects, np, set }: { r: Row; projects: any[]; np: { p
 /** Time spent, with one-tap amounts. */
 function TimeField({ r, locked, set }: { r: Row; locked: boolean; set: (patch: Partial<Row>) => void }) {
   return (
-    <label className="block"><Label icon={<Clock3 />} required>Time spent</Label>
+    <label className="block"><Label icon={<Clock3 />} required>Time</Label>
       <HoursInput aria-label="Time spent" value={r.minutes} disabled={locked} onChange={(m) => set({ minutes: m })} />
       {!locked && <span className="mt-1.5 flex flex-wrap gap-1">{QUICK.map((m) => (
-        <button key={m} type="button" onClick={() => set({ minutes: m })} className={cx("rounded-md px-2 py-0.5 text-[12px] font-semibold transition", r.minutes === m ? "bg-[var(--brand-soft)] text-[var(--brand)] dark:text-white" : "text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--text)]")}>{m / 60} h</button>
+        <button key={m} type="button" onClick={() => set({ minutes: m })} className={cx("rounded-full px-2 py-0.5 text-[12px] font-semibold ring-1 transition", r.minutes === m ? "bg-[var(--brand-soft)] text-[var(--brand)] ring-[var(--brand-2)]/50 dark:text-white" : "text-[var(--muted)] ring-[var(--line)] hover:text-[var(--text)]")}>{m < 60 ? `${m}m` : `${m / 60}h`}</button>
       ))}</span>}
     </label>
   );
@@ -217,164 +214,172 @@ function DaySheet() {
   const saved = rows.filter((r) => locked || !r.open);
   const editing = locked ? [] : rows.filter((r) => r.open);
 
+  const capped = projects.filter((p) => p.remaining?.projectCap != null || p.remaining?.periodCap != null);
+  const dayName = new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "long", timeZone: "UTC" });
+  const dayDate = new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "long", year: date.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric", timeZone: "UTC" });
+  const left = Math.max(0, expected - total);
+
   return (
     <>
-      {/* Day header: date, week strip and the day's progress ring. */}
-      <section className="relative mb-5 overflow-hidden rounded-3xl border border-[var(--line)] bg-[var(--card)] p-5 shadow-[0_8px_30px_-20px_rgba(40,20,80,.35)] animate-fade-up">
-        <div aria-hidden className="pointer-events-none absolute -right-20 -top-24 size-72 rounded-full bg-[var(--brand-2)]/15 blur-3xl" />
-        <div className="relative grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_auto]">
+      {/* Day header: which day, the week at a glance, and how much is logged. */}
+      <section className="mb-5 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5 shadow-[0_1px_2px_rgba(16,24,40,.05)] animate-fade-up">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <Button variant="secondary" size="sm" onClick={() => go(-1)} aria-label="Previous day"><ChevronLeft className="size-4" /></Button>
-              <Button variant="secondary" size="sm" onClick={() => go(1)} disabled={date >= today} aria-label="Next day"><ChevronRight className="size-4" /></Button>
-              <Input type="date" value={date} max={today} onChange={(e) => e.target.value && setParams({ date: e.target.value })} className="h-8 w-40" aria-label="Pick a day" />
+            <div className="flex items-center gap-1.5">
+              <button onClick={() => go(-1)} aria-label="Previous day" className="grid size-8 place-items-center rounded-lg text-[var(--muted)] ring-1 ring-[var(--line)] hover:text-[var(--text)]"><ChevronLeft className="size-4" /></button>
+              <button onClick={() => go(1)} disabled={date >= today} aria-label="Next day" className="grid size-8 place-items-center rounded-lg text-[var(--muted)] ring-1 ring-[var(--line)] hover:text-[var(--text)] disabled:opacity-40"><ChevronRight className="size-4" /></button>
+              <Input type="date" value={date} max={today} onChange={(e) => e.target.value && setParams({ date: e.target.value })} className="h-8 w-[150px] text-[13.5px]" aria-label="Pick a day" />
               {date !== today && <Button variant="ghost" size="sm" onClick={() => setParams({ date: today })}>Today</Button>}
             </div>
-            <h2 className="mt-3 font-display text-[28px] font-bold leading-tight tracking-[-0.03em]">
-              {new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "long", timeZone: "UTC" })}<span className="text-[var(--muted)]">, {new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "long", timeZone: "UTC" })}</span>
-            </h2>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
+            <h2 className="mt-3 font-display text-[22px] font-bold leading-tight tracking-[-0.02em]">{dayName}<span className="font-semibold text-[var(--muted)]">, {dayDate}</span></h2>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px]">
               <Pill status={status}>{status === "none" ? "Not started" : undefined}</Pill>
-              <span className="rounded-full bg-[var(--brand-soft)] px-2.5 py-0.5 text-[12.5px] font-semibold text-[var(--brand)] dark:text-white">{d.expected.reason}{d.expected.reason.startsWith("WFH") ? "" : d.expected.minutes ? " · work from office" : ""}</span>
-            </div>
-            <div className="mt-5 grid grid-cols-7 gap-1.5">
-              {(week.data ?? []).map((w) => {
-                const on = w.date === date, isToday = w.date === today;
-                const fill = w.expected ? Math.min(1, w.minutes / w.expected) : w.minutes ? 1 : 0;
-                return (
-                  <button key={w.date} onClick={() => setParams({ date: w.date })} disabled={w.date > today}
-                    className={cx("relative rounded-xl border px-2 py-2 text-left transition disabled:opacity-40", on ? "border-transparent bg-brand-gradient text-white neon-ring" : "border-[var(--line)] bg-[var(--bg)]/60 hover:border-[var(--brand-2)]/60")}>
-                    <div className={cx("text-[11.5px] font-semibold", on ? "text-white/80" : "text-[var(--muted)]")}>{new Date(`${w.date}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" })} {new Date(`${w.date}T00:00:00Z`).getUTCDate()}{isToday && !on && <span className="ml-1 inline-block size-1.5 rounded-full bg-[var(--neon)] align-middle" />}</div>
-                    <div className="mt-0.5 text-[13.5px] font-bold tabnum">{w.minutes ? formatMinutes(w.minutes) : "—"}</div>
-                    <div className={cx("mt-1.5 h-1 overflow-hidden rounded-full", on ? "bg-white/25" : "bg-black/10 dark:bg-white/10")}>
-                      <div className={cx("h-full rounded-full", on ? "bg-white" : w.status === "approved" ? "bg-[#1c7a4f]" : w.status === "submitted" ? "bg-[var(--brand-2)]" : w.status === "rejected" ? "bg-[#b4441f]" : "bg-[var(--muted)]/50")} style={{ width: `${fill * 100}%` }} />
-                    </div>
-                  </button>
-                );
-              })}
+              <span className="text-[var(--muted)]">{d.expected.reason}{d.expected.reason.startsWith("WFH") ? "" : d.expected.minutes ? " · from office" : ""}</span>
             </div>
           </div>
-          <div className="flex items-center gap-5 justify-self-center lg:justify-self-end">
-            <Ring value={total} max={expected} size={148} stroke={13} tone={tone}>
-              <div><div className="font-display text-[26px] font-bold leading-none tabnum">{formatMinutes(total)}</div><div className="mt-1 text-[12px] text-[var(--muted)]">{expected ? `of ${formatMinutes(expected)}` : "no hours needed"}</div></div>
+          <div className="flex items-center gap-4">
+            <Ring value={total} max={expected} size={96} stroke={9} tone={tone}>
+              <div className="text-center"><div className="font-display text-[17px] font-bold leading-none tabnum">{formatMinutes(total)}</div><div className="mt-0.5 text-[11px] text-[var(--muted)]">{expected ? `of ${formatMinutes(expected)}` : "day off"}</div></div>
             </Ring>
-            <ul className="grid gap-2 text-[13px]">
-              {byCat.map((c) => <li key={c.key} className="flex items-center gap-2"><span className="size-2.5 rounded-full" style={{ background: c.color }} /><span className="w-24 text-[var(--muted)]">{c.label}</span><b className="tabnum">{formatMinutes(c.minutes)}</b></li>)}
-              <li className="flex items-center gap-2"><span className="size-2.5 rounded-full bg-[var(--series-4)]" /><span className="w-24 text-[var(--muted)]">Leave</span><b className="tabnum">{formatMinutes(d.away?.leaveMinutes ?? 0)}</b></li>
-              {(d.away?.holidayMinutes ?? 0) > 0 && <li className="flex items-center gap-2"><span className="size-2.5 rounded-full bg-[var(--series-6)]" /><span className="w-24 truncate text-[var(--muted)]" title={d.away.holiday}>Holiday</span><b className="tabnum">{formatMinutes(d.away.holidayMinutes)}</b></li>}
-              <li className="flex items-center gap-2" title={(d.away?.events ?? []).map((e: any) => `${e.title}${e.minutes ? ` (${formatMinutes(e.minutes)})` : " (all day)"}`).join("\n") || undefined}><span className="size-2.5 rounded-full bg-[var(--series-5)]" /><span className="w-24 text-[var(--muted)]">Events{(d.away?.events?.length ?? 0) > 0 ? ` (${d.away.events.length})` : ""}</span><b className="tabnum">{formatMinutes(d.away?.eventMinutes ?? 0)}</b></li>
-              <li className="mt-1 border-t border-[var(--line)] pt-2 text-[12.5px]">{expected > total ? <span className="text-[#9c3a19]">{formatMinutes(expected - total)} still to log</span> : expected ? <span className="text-[#1c7a4f]">Day complete{total > expected ? ` (+${formatMinutes(total - expected)})` : ""}</span> : <span className="text-[var(--muted)]">Day off</span>}</li>
-            </ul>
+            <div className="text-[13px]">
+              <div className={cx("font-semibold", left ? "text-[#9c3a19]" : expected ? "text-[#1c7a4f]" : "text-[var(--muted)]")}>{left ? `${formatMinutes(left)} to log` : expected ? `Day complete${total > expected ? ` · +${formatMinutes(total - expected)}` : ""}` : "No hours needed"}</div>
+              <ul className="mt-1.5 grid gap-1">
+                {[...byCat.map((c) => ({ key: c.key, label: c.label, color: c.color, minutes: c.minutes })),
+                  { key: "leave", label: "Leave", color: "var(--series-4)", minutes: d.away?.leaveMinutes ?? 0 },
+                  { key: "holiday", label: d.away?.holiday ?? "Holiday", color: "var(--series-6)", minutes: d.away?.holidayMinutes ?? 0 },
+                  { key: "events", label: `Events${d.away?.events?.length ? ` (${d.away.events.length})` : ""}`, color: "var(--series-5)", minutes: d.away?.eventMinutes ?? 0 }]
+                  .filter((c) => c.minutes > 0)
+                  .map((c) => <li key={c.key} className="flex items-center gap-2"><i className="size-2 rounded-full" style={{ background: c.color }} /><span className="text-[var(--muted)]">{c.label}</span><b className="ml-auto pl-3 tabnum">{formatMinutes(c.minutes)}</b></li>)}
+                {!total && !(d.away?.leaveMinutes || d.away?.eventMinutes || d.away?.holidayMinutes) && <li className="text-[var(--muted)]">Nothing logged yet</li>}
+              </ul>
+            </div>
           </div>
+        </div>
+        <div className="mt-4 grid grid-cols-7 gap-1.5">
+          {(week.data ?? []).map((w) => {
+            const on = w.date === date, isToday = w.date === today;
+            const fill = w.expected ? Math.min(1, w.minutes / w.expected) : w.minutes ? 1 : 0;
+            const dot = w.status === "approved" ? "bg-[#1c7a4f]" : w.status === "submitted" ? "bg-[var(--brand-2)]" : w.status === "rejected" ? "bg-[#b4441f]" : w.status === "draft" ? "bg-[#d29922]" : "";
+            return (
+              <button key={w.date} onClick={() => setParams({ date: w.date })} disabled={w.date > today} title={w.status ? `Sheet: ${w.status}` : undefined}
+                className={cx("rounded-xl px-2.5 py-2 text-left transition disabled:opacity-35", on ? "bg-[var(--brand-soft)] ring-2 ring-[var(--brand-2)]/60" : "ring-1 ring-[var(--line)] hover:ring-[var(--brand-2)]/50")}>
+                <div className="flex items-center justify-between text-[11.5px] font-semibold text-[var(--muted)]">
+                  <span className={cx(on && "text-[var(--brand)] dark:text-white")}>{new Date(`${w.date}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" })} {new Date(`${w.date}T00:00:00Z`).getUTCDate()}</span>
+                  {dot ? <i className={cx("size-1.5 rounded-full", dot)} /> : isToday ? <span className="text-[10px] font-bold uppercase text-[var(--brand)] dark:text-[var(--accent)]">Today</span> : null}
+                </div>
+                <div className={cx("mt-0.5 text-[14px] font-bold tabnum", !w.minutes && "font-normal text-[var(--muted)]")}>{w.minutes ? formatMinutes(w.minutes) : "—"}</div>
+                <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-black/[.07] dark:bg-white/10"><div className={cx("h-full rounded-full", fill >= 1 ? "bg-[#1c7a4f]" : "bg-[var(--brand-2)]")} style={{ width: `${fill * 100}%` }} /></div>
+              </button>
+            );
+          })}
         </div>
       </section>
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_330px]">
-        <div className="grid min-w-0 gap-5">
+      <div className={cx("grid items-start gap-5", (capped.length > 0) && "xl:grid-cols-[minmax(0,1fr)_300px]")}>
+        <div className="grid min-w-0 gap-4">
           {!d.editable && !(d.sheet && ["submitted", "approved"].includes(d.sheet.status)) && <BackdateRequest date={date} request={d.request} onDone={() => qc.invalidateQueries({ queryKey: ["sheet", date] })} />}
           {status === "rejected" && <Notice tone="late" icon={<Undo2 />}>Your TL sent this sheet back. Fix the entries and submit again.</Notice>}
-          {!d.hasApprover && <p className="flex items-start gap-2 rounded-xl border border-[#f3d39a] bg-[#fff7e6] p-3 text-sm text-[#6b4100]"><Users className="mt-0.5 size-4 shrink-0" />You're not in a team with a Team Lead yet, so nobody can approve your sheet. Ask HR to add you to a team or set your reporting manager.</p>}
+          {!d.hasApprover && <Notice tone="late" icon={<Users />}>You're not in a team with a Team Lead yet, so nobody can approve your sheet. Ask HR to add you to a team or set your reporting manager.</Notice>}
           {projects.length === 0 && !np ? (
             <Card>
               <div className="grid place-items-center px-6 py-10 text-center">
-                <span className="grid size-14 place-items-center rounded-2xl bg-brand-gradient text-white neon-ring"><Briefcase className="size-6" /></span>
+                <span className="grid size-14 place-items-center rounded-2xl bg-brand-gradient text-white"><Briefcase className="size-6" /></span>
                 <p className="mt-4 font-display text-[17px] font-bold">You're not on any active project yet</p>
-                <p className="mt-1 max-w-md text-[14px] text-[var(--muted)]">Your Project Manager or Team Lead adds you to the projects you work on. Once they do, they show up here and you can log hours against them and their tasks.</p>
+                <p className="mt-1 max-w-md text-[14px] text-[var(--muted)]">Your Project Manager or Team Lead adds you to the projects you work on. Once they do, you can log hours on them here.</p>
               </div>
             </Card>
           ) : (
-            <>
-              {/* New entries and the one being edited, kept apart from the saved list. */}
+            <section className="rounded-2xl border border-[var(--line)] bg-[var(--card)] shadow-[0_1px_2px_rgba(16,24,40,.05)]">
+              <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-4">
+                <div>
+                  <h3 className="text-[16px] font-semibold">Time entries {saved.length > 0 && <span className="ml-1 text-[var(--muted)] tabnum">· {saved.length}</span>}</h3>
+                  <p className="text-[13px] text-[var(--muted)]">{locked ? (status === "approved" ? "Approved. Ask your TL if something needs changing." : status === "submitted" ? "Submitted and waiting for your TL." : "This day can't be changed.") : "Add what you worked on, then submit the day."}</p>
+                </div>
+                <SheetSteps status={status} />
+              </header>
+
+              {/* The entry being written or edited. */}
               {!locked && d.editable && (
-                <Card title={editing.some((r) => r.existing) ? "Edit entry" : "Log time"} sub={projects.length ? "Client work, internal work, or time not on a project." : "You're not on any project yet, so you can log non-project time: meetings, training, waiting for work."}>
-                  <div className="grid gap-3">
-                    <AnimatePresence initial={false}>
-                      {editing.map((r) => {
-                        const p = allProjects.find((x) => x.id === r.projectId);
-                        const c = CATS.find((x) => x.key === catOf(r))!;
-                        const mine = (p?.tasks ?? []).filter((t: any) => t.assignee_id === me!.user.id);
-                        const others = (p?.tasks ?? []).filter((t: any) => t.assignee_id !== me!.user.id);
-                        const ready = !!(r.projectId && r.minutes && r.description.trim() && (r.kind !== "nonproject" || r.nonprojectActivityId));
-                        return (
-                          <motion.div key={r.key} layout initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 30, transition: { duration: 0.18 } }}
-                            className="relative overflow-hidden rounded-xl border border-[var(--brand-2)]/40 bg-[var(--card)] p-4 pl-5">
-                            <span aria-hidden className="absolute inset-y-3 left-0 w-1 rounded-r-full" style={{ background: c.color }} />
+                <div className="border-b border-[var(--line)] bg-[var(--bg)]/50 px-5 py-4">
+                  <AnimatePresence initial={false} mode="popLayout">
+                    {editing.map((r) => {
+                      const p = allProjects.find((x) => x.id === r.projectId);
+                      const mine = (p?.tasks ?? []).filter((t: any) => t.assignee_id === me!.user.id);
+                      const others = (p?.tasks ?? []).filter((t: any) => t.assignee_id !== me!.user.id);
+                      const ready = !!(r.projectId && r.minutes && r.description.trim() && (r.kind !== "nonproject" || r.nonprojectActivityId));
+                      const add = () => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, open: false, existing: true } : x)));
+                      return (
+                        <motion.div key={r.key} layout initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} className="grid gap-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <KindPicker r={r} projects={projects} np={np} set={(patch) => set(r.key, patch)} />
-                            <EntryFields r={r} p={p} mine={mine} others={others} locked={false} set={(patch) => set(r.key, patch)} projects={r.kind === "nonproject" ? projects : projects.filter((x) => (r.kind === "internal") === !!x.isInternal)} np={np}
-                              simple={simple} cats={catsFor(r.projectId)} cat={catOf(r)} activityTypes={d.activityTypes} requireType={d.requireActivityType}
-                              reasons={d.offlineReasons ?? []} otherReason={d.offlineReasonOther !== false} />
-                            <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--line)] pt-3">
-                              <Button size="sm" variant="ghost" onClick={() => setRows((rs) => (r.existing ? rs.map((x) => (x.key === r.key ? { ...x, open: false } : x)) : rs.filter((x) => x.key !== r.key)))}>{r.existing ? "Close" : "Clear"}</Button>
-                              <Button size="sm" disabled={!ready} title={ready ? undefined : r.kind === "nonproject" ? "Pick an activity and fill in the time and note" : "Fill in the project, time and narration"} onClick={() => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, open: false, existing: true } : x)))}><Check className="size-4" />{r.existing ? "Update entry" : "Add to sheet"}</Button>
-                            </div>
-                          </motion.div>
-                        );
-                      })}
-                    </AnimatePresence>
-                    {!editing.length && (
-                      <button onClick={addRow} className="flex h-12 items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--brand-2)]/50 bg-[var(--brand-soft)]/40 text-[14px] font-semibold text-[var(--brand)] transition hover:bg-[var(--brand-soft)] dark:text-white"><Plus className="size-4" />Add an entry</button>
-                    )}
-                  </div>
-                  <p className="mt-3 text-[12.5px] text-[var(--muted)]">"Add to sheet" moves the entry into the sheet below. Save draft or Submit saves everything, including an entry still open here.</p>
-                </Card>
+                            {r.existing && <span className="text-[12.5px] font-semibold text-[var(--muted)]">Editing an entry</span>}
+                          </div>
+                          <EntryFields r={r} p={p} mine={mine} others={others} locked={false} set={(patch) => set(r.key, patch)} projects={r.kind === "nonproject" ? projects : projects.filter((x) => (r.kind === "internal") === !!x.isInternal)} np={np}
+                            simple={simple} cats={catsFor(r.projectId)} cat={catOf(r)} activityTypes={d.activityTypes} requireType={d.requireActivityType}
+                            reasons={d.offlineReasons ?? []} otherReason={d.offlineReasonOther !== false} onSubmit={ready ? add : undefined} />
+                          <div className="flex flex-wrap items-center justify-end gap-2">
+                            <Button size="sm" variant="ghost" onClick={() => setRows((rs) => (r.existing ? rs.map((x) => (x.key === r.key ? { ...x, open: false } : x)) : rs.map((x) => (x.key === r.key ? newRow(projects, np) : x))))}>{r.existing ? "Cancel" : "Clear"}</Button>
+                            <Button size="sm" disabled={!ready} title={ready ? undefined : r.kind === "nonproject" ? "Pick an activity and fill in the time and note" : "Fill in the project, time and narration"} onClick={add}><Plus className="size-4" />{r.existing ? "Update entry" : "Add entry"}</Button>
+                          </div>
+                        </motion.div>
+                      );
+                    })}
+                  </AnimatePresence>
+                  {!editing.length && (
+                    <button onClick={addRow} className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--brand-2)]/50 text-[14px] font-semibold text-[var(--brand)] transition hover:bg-[var(--brand-soft)]/60 dark:text-white"><Plus className="size-4" />Add another entry</button>
+                  )}
+                </div>
               )}
 
-              {/* The day's sheet: what's already in it, and where it stands. */}
-              <Card title={<span className="flex items-center gap-2">{status === "none" ? "This day's sheet" : status === "draft" ? "Draft sheet" : status === "submitted" ? "Submitted sheet" : status === "approved" ? "Approved sheet" : "Sheet sent back"}{saved.length > 0 && <span className="rounded-full bg-[var(--bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--muted)] ring-1 ring-[var(--line)] tabnum">{saved.length}</span>}</span>}
-                sub={locked ? (status === "approved" ? "Approved. Ask your TL if something needs changing." : status === "submitted" ? "Submitted and waiting for your TL." : undefined) : status === "draft" ? "Only you can see a draft. Submit it when the day is done." : "Entries you add show up here."}
-                actions={<SheetSteps status={status} />}>
-                {d.selfApprove && <Notice tone="brand" icon={<Users />}>Nobody is above you, so you approve your own sheet in Sheet approvals after submitting it.</Notice>}
+              {/* What's on the day's sheet. */}
+              <div className="px-5 py-3">
                 {saved.length ? (
-                  <ul className="grid gap-2">
+                  <ul className="divide-y divide-[var(--line)]">
                     {saved.map((r) => {
                       const p = allProjects.find((x) => x.id === r.projectId);
                       const c = CATS.find((x) => x.key === catOf(r))!;
                       return (
-                        <li key={r.key} className="group relative rounded-xl border border-[var(--line)] bg-[var(--card)] p-3 pr-10 transition hover:border-[var(--brand-2)]/40 hover:bg-[var(--bg)]/40">
+                        <li key={r.key} className="group flex items-center gap-2 py-2.5">
                           <EntrySummary r={r} p={p} cat={c} task={r.kind === "nonproject" ? projects.find((x) => x.id === r.relatedProjectId)?.name : (p?.tasks ?? []).find((t: any) => t.id === r.taskId)?.title} activity={r.kind === "nonproject" ? npAct(r)?.name : d.activityTypes.find((a: any) => a.id === r.activityTypeId)?.name}
-                            onEdit={locked ? undefined : () => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, open: true } : x)))} />
-                          {!locked && <button aria-label="Remove entry" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))} className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-[var(--muted)] opacity-60 hover:bg-[#fbe4da] hover:text-[#9c3a19] hover:opacity-100"><Trash2 className="size-4" /></button>}
+                            onEdit={locked ? undefined : () => setRows((rs) => rs.filter((x) => !(x.open && !x.existing)).map((x) => (x.key === r.key ? { ...x, open: true } : { ...x, open: false })))} />
+                          {!locked && <button aria-label="Remove entry" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))} className="grid size-8 shrink-0 place-items-center rounded-lg text-[var(--muted)] opacity-0 transition hover:bg-[#fbe4da] hover:text-[#9c3a19] group-hover:opacity-100 focus:opacity-100"><Trash2 className="size-4" /></button>}
                         </li>
                       );
                     })}
                   </ul>
                 ) : (
-                  <div className="grid place-items-center rounded-xl border border-dashed border-[var(--line)] bg-[var(--bg)]/40 px-6 py-7 text-center">
-                    <Clock3 className="size-6 text-[var(--muted)]" />
-                    <p className="mt-2 text-[14px] font-semibold">Nothing in this sheet yet</p>
-                    <p className="mt-0.5 text-[13px] text-[var(--muted)]">{locked ? "No entries on this sheet." : "Fill in a new entry above and press Add to sheet."}</p>
-                  </div>
+                  <p className="py-6 text-center text-[13.5px] text-[var(--muted)]">{locked ? "No entries on this sheet." : "No entries yet. Fill in the form above and press Add entry."}</p>
                 )}
-                <div className="-mx-5 -mb-5 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border-t border-[var(--line)] bg-[var(--bg)]/40 px-5 py-4">
-                  <div className="min-w-[14rem] flex-1">
-                    <div className="tabnum"><span className="font-display text-[22px] font-bold">{formatMinutes(total)}</span> <span className="text-[13.5px] text-[var(--muted)]">logged{expected ? ` of ${formatMinutes(expected)}` : ""}{expected > total ? ` · ${formatMinutes(expected - total)} to go` : ""}</span></div>
-                    {expected > 0 && <div className="mt-1.5 h-1.5 max-w-sm overflow-hidden rounded-full bg-black/[.07] dark:bg-white/10"><div className={cx("h-full rounded-full transition-all", total >= expected ? "bg-[#1c7a4f]" : "bg-brand-gradient")} style={{ width: `${Math.min(100, (total / expected) * 100)}%` }} /></div>}
-                  </div>
-                  {!locked && <div className="flex gap-2"><Button variant="secondary" busy={busy === "save"} onClick={() => save(false)}>Save draft</Button><Button busy={busy === "submit"} onClick={() => save(true)} disabled={!d.hasApprover}><Send className="size-4" />Submit for approval</Button></div>}
-                </div>
-                {err ? <div className="mt-6"><ErrorNote error={err} /></div> : null}
-              </Card>
-            </>
-          )}
-        </div>
+              </div>
 
-        <div className="grid gap-5">
-          <Card title="Hours left" sub="Caps on the projects you're on">
-            {!projects.length ? <p className="text-[13.5px] text-[var(--muted)]">No projects yet.</p> : (
-              <ul className="grid gap-4">
-                {projects.map((p) => (
-                  <li key={p.id}>
-                    <div className="mb-1 flex items-center justify-between gap-2"><span className="truncate font-semibold">{p.name}</span>{p.isInternal && <span className="text-[11.5px] text-[var(--muted)]">In-house</span>}</div>
-                    {p.remaining.projectCap !== null ? <CapBar used={p.remaining.projectUsed} cap={p.remaining.projectCap} label={`${formatMinutes(Math.max(0, p.remaining.projectLeft))} left on the project`} /> : <span className="text-sm text-[var(--muted)]">No project cap</span>}
-                    {p.remaining.periodCap !== null && <div className="mt-2"><CapBar used={p.remaining.periodUsed} cap={p.remaining.periodCap} label={`${formatMinutes(Math.max(0, p.remaining.periodLeft))} left this period`} /></div>}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="mt-4 text-[13px] text-[var(--muted)]">Hours past a cap can't be saved. If you need more time, ask the Billing Manager to add hours.</p>
-          </Card>
+              <footer className="flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border-t border-[var(--line)] bg-[var(--bg)]/50 px-5 py-3.5">
+                <div className="min-w-[13rem] flex-1">
+                  <div className="tabnum"><span className="font-display text-[19px] font-bold">{formatMinutes(total)}</span> <span className="text-[13px] text-[var(--muted)]">of {formatMinutes(expected)}{left ? ` · ${formatMinutes(left)} to go` : ""}</span></div>
+                  {expected > 0 && <div className="mt-1.5 h-1.5 max-w-xs overflow-hidden rounded-full bg-black/[.07] dark:bg-white/10"><div className={cx("h-full rounded-full transition-all", total >= expected ? "bg-[#1c7a4f]" : "bg-brand-gradient")} style={{ width: `${Math.min(100, (total / expected) * 100)}%` }} /></div>}
+                  {d.selfApprove && !locked && <p className="mt-1.5 text-[12px] text-[var(--muted)]">You approve your own sheet in Sheet approvals after submitting.</p>}
+                </div>
+                {!locked && <div className="flex gap-2"><Button variant="secondary" busy={busy === "save"} onClick={() => save(false)}>Save draft</Button><Button busy={busy === "submit"} onClick={() => save(true)} disabled={!d.hasApprover}><Send className="size-4" />Submit day</Button></div>}
+              </footer>
+              {err ? <div className="px-5 pb-4"><ErrorNote error={err} /></div> : null}
+            </section>
+          )}
           <SheetNotes />
         </div>
+
+        {capped.length > 0 && (
+          <Card title="Hours left" sub="On your capped projects">
+            <ul className="grid gap-4">
+              {capped.map((p) => (
+                <li key={p.id}>
+                  <div className="mb-1 truncate text-[14px] font-semibold">{p.name}</div>
+                  {p.remaining.projectCap !== null && <CapBar used={p.remaining.projectUsed} cap={p.remaining.projectCap} label={`${formatMinutes(Math.max(0, p.remaining.projectLeft))} left on the project`} />}
+                  {p.remaining.periodCap !== null && <div className="mt-2"><CapBar used={p.remaining.periodUsed} cap={p.remaining.periodCap} label={`${formatMinutes(Math.max(0, p.remaining.periodLeft))} left this period`} /></div>}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-4 text-[12.5px] text-[var(--muted)]">Hours past a cap can't be saved. Ask the Billing Manager if you need more.</p>
+          </Card>
+        )}
       </div>
     </>
   );
@@ -417,11 +422,11 @@ function Label({ icon, children, required }: { icon: React.ReactNode; children: 
  * Tracking depends on the project: fixed-price projects aren't tracked; hourly ones are, and if the project allows offline hours
  * the person can switch tracking off and pick why.
  */
-function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, cats, cat, activityTypes, requireType, reasons, otherReason }: {
+function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, cats, cat, activityTypes, requireType, reasons, otherReason, onSubmit }: {
   r: Row; p: any; mine: any[]; others: any[]; locked: boolean; set: (patch: Partial<Row>) => void; projects: any[]; np: { projectId: string; activities: any[] }; simple: boolean; cats: string[]; cat: string;
-  activityTypes: any[]; requireType: boolean; reasons: string[]; otherReason: boolean;
+  activityTypes: any[]; requireType: boolean; reasons: string[]; otherReason: boolean; onSubmit?: () => void;
 }) {
-  if (r.kind === "nonproject") return <NonProjectFields r={r} locked={locked} set={set} np={np} projects={projects} />;
+  if (r.kind === "nonproject") return <NonProjectFields r={r} locked={locked} set={set} np={np} projects={projects} onSubmit={onSubmit} />;
   // Only client work on hourly projects is tracked; internal projects and fixed-price ones aren't.
   const hourly = p?.type === "hourly" && !p?.isInternal;
   const tracked = !r.offline;
@@ -429,25 +434,23 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
   const usingOther = r.offline && r.offlineReason && !reasons.includes(r.offlineReason);
   return (
     <div className="grid gap-3">
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_200px]">
-        <label className="block min-w-0"><Label icon={<Briefcase />} required>Project</Label>
-          <Select aria-label="Project" value={r.projectId} disabled={locked || !projects.length} onChange={(e) => set({ projectId: e.target.value, taskId: null, category: null, activityTypeId: null, offline: false, offlineReason: "", trackerId: null })} className="font-semibold">
-            <option value="">{projects.length ? "Pick a project…" : r.kind === "internal" ? "You're not on any internal project" : "You're not on any client project"}</option>
-            {projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-          </Select>
-        </label>
+      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_220px]">
+        <div className="min-w-0"><Label icon={<Briefcase />} required>Project</Label>
+          <Combobox aria-label="Project" value={r.projectId || null} clearable={false} disabled={locked || !projects.length} searchPlaceholder="Search projects"
+            placeholder={projects.length ? "Pick a project" : r.kind === "internal" ? "You're not on any internal project" : "You're not on any client project"}
+            onChange={(v) => v && set({ projectId: v, taskId: null, category: null, activityTypeId: null, offline: false, offlineReason: "", trackerId: null })}
+            options={projects.map((x) => ({ value: x.id, label: x.name, sub: x.clientName ?? x.client_name ?? undefined }))} />
+        </div>
         <TimeField r={r} locked={locked} set={set} />
       </div>
       <div className="grid gap-3 md:grid-cols-2">
-        <label className="block min-w-0"><Label icon={<ListChecks />}>Task</Label>
-          <Select value={r.taskId ?? ""} disabled={locked || !p?.tasks?.length} onChange={(e) => set({ taskId: e.target.value || null })}>
-            <option value="">{p?.tasks?.length ? "No particular task" : "This project has no open tasks"}</option>
-            {mine.length > 0 && <optgroup label="Assigned to you">{mine.map((t: any) => <option key={t.id} value={t.id} disabled={taskLeft(t) === 0 && t.id !== r.taskId}>{taskLabel(t)}</option>)}</optgroup>}
-            {others.length > 0 && <optgroup label={mine.length ? "Other tasks on this project" : "Tasks on this project"}>{others.map((t: any) => <option key={t.id} value={t.id} disabled={taskLeft(t) === 0 && t.id !== r.taskId}>{taskLabel(t)}</option>)}</optgroup>}
-          </Select>
+        <div className="min-w-0"><Label icon={<ListChecks />}>Task</Label>
+          <Combobox aria-label="Task" value={r.taskId} disabled={locked || !p?.tasks?.length} searchPlaceholder="Search tasks"
+            placeholder={p?.tasks?.length ? "No particular task" : "This project has no open tasks"} onChange={(v) => set({ taskId: v })}
+            options={[...mine.map((t: any) => ({ value: t.id, label: taskLabel(t), sub: "Assigned to you" })), ...others.filter((t: any) => taskLeft(t) !== 0 || t.id === r.taskId).map((t: any) => ({ value: t.id, label: taskLabel(t) }))]} />
           {(() => { const t = p?.tasks?.find((x: any) => x.id === r.taskId); if (!t || t.estimated_minutes == null) return null; const left = taskLeft(t)!; const over = (r.minutes ?? 0) > left;
             return <span className={cx("mt-1 block text-[12.5px]", over ? "font-semibold text-[#b4441f]" : "text-[var(--muted)]")}>{over ? `This task has only ${formatMinutes(left)} left of its ${formatMinutes(t.estimated_minutes)}. Ask your PM for more hours.` : `${formatMinutes(left)} left on this task (of ${formatMinutes(t.estimated_minutes)})`}</span>; })()}
-        </label>
+        </div>
         <div className="min-w-0"><Label icon={<Tag />} required={simple || requireType}>Work type</Label>
           {simple ? (
             <div role="radiogroup" aria-label="Work type" className="grid h-10 grid-cols-2 gap-1 rounded-xl border border-[var(--line)] bg-[var(--card)] p-1">
@@ -463,10 +466,8 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
               })}
             </div>
           ) : (
-            <Select aria-label="Work type" value={r.activityTypeId ?? ""} disabled={locked} onChange={(e) => set({ activityTypeId: e.target.value || null })}>
-              <option value="">{requireType ? "Pick a work type…" : "No particular work type"}</option>
-              {types.map((a: any) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </Select>
+            <Combobox aria-label="Work type" value={r.activityTypeId} disabled={locked} clearable={!requireType} placeholder={requireType ? "Pick a work type" : "No particular work type"}
+              onChange={(v) => set({ activityTypeId: v })} options={types.map((a: any) => ({ value: a.id, label: a.name }))} />
           )}
         </div>
       </div>
@@ -485,11 +486,9 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
           </div>
           {tracked ? (
             <label className="block"><span className="sr-only">Tracked in</span>
-              <Select aria-label="Tracked in" value={r.trackerId ? `t:${r.trackerId}` : r.source} disabled={locked}
-                onChange={(e) => { const v = e.target.value; if (v.startsWith("t:")) set({ trackerId: v.slice(2), source: "Upwork" }); else set({ trackerId: null, source: v }); }}>
-                {SOURCES.map((s2) => <option key={s2} value={s2}>{s2 === "eszy" ? "Tracked here in eszy" : `Tracked in ${s2}`}</option>)}
-                {p.trackers?.map((t: any) => <option key={t.id} value={`t:${t.id}`}>Tracking ID: {t.label}</option>)}
-              </Select>
+              <Choose aria-label="Tracked in" value={r.trackerId ? `t:${r.trackerId}` : r.source} disabled={locked}
+                onChange={(v) => { if (v.startsWith("t:")) set({ trackerId: v.slice(2), source: "Upwork" }); else set({ trackerId: null, source: v }); }}
+                options={[...SOURCES.map((s2) => [s2, s2 === "eszy" ? "Tracked here in eszy" : `Tracked in ${s2}`] as const), ...(p.trackers ?? []).map((t: any) => [`t:${t.id}`, `Tracking ID: ${t.label}`] as const)]} />
             </label>
           ) : (
             <fieldset>
@@ -512,7 +511,7 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
         </div>
       )}
 
-      <label className="block"><Label icon={<FileText />} required>Narration</Label>
+      <label className="block"><Label icon={<FileText />} required>What you did</Label>
         <Textarea rows={2} placeholder="What you did, e.g. built the checkout validation and fixed two layout bugs" value={r.description} disabled={locked} onChange={(e) => set({ description: e.target.value })} className="min-h-[64px]" />
       </label>
     </div>
@@ -523,31 +522,32 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
  * Time not on a project: what it was (activity chips from the company's list), the project it was about if any (e.g. the
  * one you were waiting on), the time and a note. Its kind of work comes from the activity: no work or in-house.
  */
-function NonProjectFields({ r, locked, set, np, projects }: { r: Row; locked: boolean; set: (patch: Partial<Row>) => void; np: { activities: any[] }; projects: any[] }) {
+function NonProjectFields({ r, locked, set, np, projects, onSubmit }: { r: Row; locked: boolean; set: (patch: Partial<Row>) => void; np: { activities: any[] }; projects: any[]; onSubmit?: () => void }) {
   const act = np.activities.find((a) => a.id === r.nonprojectActivityId);
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-3.5">
       <div><Label icon={<Tag />} required>Activity</Label>
         <div role="radiogroup" aria-label="Activity" className="flex flex-wrap gap-1.5">
           {np.activities.map((a) => {
             const on = a.id === r.nonprojectActivityId;
             return <button key={a.id} type="button" role="radio" aria-checked={on} disabled={locked} title={a.category === "no_work" ? "Counts as no work" : "Counts as in-house work"} onClick={() => set({ nonprojectActivityId: a.id })}
-              className={cx("rounded-full px-3.5 py-1.5 text-[13.5px] ring-1 transition", on ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand)] ring-[var(--brand-2)]/60 dark:text-white" : "text-[var(--text)] ring-[var(--line)] hover:ring-[var(--brand-2)]/50")}>{a.name}</button>;
+              className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] ring-1 transition", on ? "bg-brand-gradient font-semibold text-white ring-transparent" : "bg-[var(--card)] text-[var(--text)] ring-[var(--line)] hover:ring-[var(--brand-2)]/50")}>
+              {on && <Check className="size-3.5" />}{a.name}</button>;
           })}
           {!np.activities.length && <span className="text-[13px] text-[var(--muted)]">No activities yet. An admin adds them under Masters → Non-project activities.</span>}
         </div>
       </div>
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_200px]">
-        <label className="block min-w-0"><Label icon={<Link2 />}>Related project <span className="font-normal">· optional</span></Label>
-          <Select value={r.relatedProjectId ?? ""} disabled={locked || !projects.length} onChange={(e) => set({ relatedProjectId: e.target.value || null })}>
-            <option value="">{projects.length ? (act?.category === "no_work" ? "Which project were you waiting on?" : "Which project was it for?") : "Not on any project"}</option>
-            {projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-          </Select>
-        </label>
+      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_220px]">
+        <div className="min-w-0"><Label icon={<Link2 />}>Related project <span className="font-normal">· optional</span></Label>
+          <Combobox aria-label="Related project" value={r.relatedProjectId} disabled={locked || !projects.length} searchPlaceholder="Search projects"
+            placeholder={projects.length ? (act?.category === "no_work" ? "Which project were you waiting on?" : "Which project was it for?") : "You're not on any project"}
+            onChange={(v) => set({ relatedProjectId: v })} options={projects.map((x) => ({ value: x.id, label: x.name }))} />
+        </div>
         <TimeField r={r} locked={locked} set={set} />
       </div>
       <label className="block"><Label icon={<FileText />} required>Note</Label>
-        <Input placeholder="e.g. weekly sync, researching payment APIs" value={r.description} disabled={locked} onChange={(e) => set({ description: e.target.value })} />
+        <Input placeholder="e.g. weekly sync, researching payment APIs" value={r.description} disabled={locked} onChange={(e) => set({ description: e.target.value })}
+          onKeyDown={(e) => { if (e.key === "Enter" && onSubmit) { e.preventDefault(); onSubmit(); } }} />
       </label>
     </div>
   );
@@ -556,20 +556,22 @@ function NonProjectFields({ r, locked, set, np, projects }: { r: Row; locked: bo
 /** A saved entry folded to one line: project, task, kind of work, time and the start of the narration. Click to edit. */
 function EntrySummary({ r, p, cat, task, activity, onEdit }: { r: Row; p: any; cat: { label: string; color: string }; task?: string; activity?: string; onEdit?: () => void }) {
   const Tag = onEdit ? "button" : "div";
+  const title = r.kind === "nonproject" ? activity ?? "Non-project time" : p?.name ?? "Pick a project";
+  const sub = r.kind === "nonproject" ? task : task;
   return (
-    <Tag type={onEdit ? "button" : undefined} onClick={onEdit} className={cx("flex w-full min-w-0 items-center gap-3.5 text-left", onEdit && "cursor-pointer")}>
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl text-[13px] font-bold text-white" style={{ background: cat.color }}>{(p?.name ?? "?").split(/\s+/).map((w: string) => w[0]).join("").slice(0, 2).toUpperCase()}</span>
+    <Tag type={onEdit ? "button" : undefined} onClick={onEdit} title={onEdit ? "Edit this entry" : undefined}
+      className={cx("flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 text-left", onEdit && "cursor-pointer hover:bg-[var(--bg)]/70")}>
+      <i className="h-9 w-1 shrink-0 rounded-full" style={{ background: cat.color }} />
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="truncate font-semibold">{p?.name ?? "Pick a project"}</span>
-          {task && <span className="truncate text-[13px] text-[var(--muted)]">· {task}</span>}
-          <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--card)] px-2 py-0.5 text-[12px] font-semibold ring-1 ring-[var(--line)]"><i className="size-2 rounded-full" style={{ background: cat.color }} />{activity ?? cat.label}</span>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-[14px] font-semibold">{title}</span>
+          {sub && <span className="truncate text-[13px] text-[var(--muted)]">· {sub}</span>}
+          <span className="shrink-0 text-[12px] text-[var(--muted)]">{r.kind === "nonproject" ? cat.label : activity ?? cat.label}</span>
           {r.offline && <Pill status="amber">Offline</Pill>}
         </div>
-        <p className={cx("mt-1 truncate text-[13px]", r.description.trim() ? "text-[var(--muted)]" : "italic text-[#9c3a19]")}>{r.description.trim() ? plainText(r.description) : "No narration yet"}</p>
+        <p className={cx("truncate text-[13px]", r.description.trim() ? "text-[var(--muted)]" : "italic text-[#9c3a19]")}>{r.description.trim() ? plainText(r.description) : "Add what you did"}</p>
       </div>
-      <span className="shrink-0 font-display text-[17px] font-bold tabnum">{r.minutes ? formatMinutes(r.minutes) : "—"}</span>
-      {onEdit && <span className="shrink-0 rounded-lg px-2 py-1 text-[12.5px] font-semibold text-[var(--brand)] dark:text-[var(--accent)]">Edit</span>}
+      <span className="shrink-0 font-display text-[15px] font-bold tabnum">{r.minutes ? formatMinutes(r.minutes) : "—"}</span>
     </Tag>
   );
 }
