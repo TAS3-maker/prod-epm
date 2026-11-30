@@ -1,14 +1,14 @@
-import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Plus } from "lucide-react";
 import { CONTRACT_STATUS_LABEL, countryCurrency, formatMoney, frequencyPeriod, frequencyShort, frequencySpan, validateMilestone, validateProjectSetup } from "@eszy/shared";
-import { get, post } from "../lib/api";
+import { get, post, put } from "../lib/api";
 import { AccountPicker, ChannelPicker, ClientPicker, CurrencyPicker, DueDaysPicker, SourcePicker } from "../components/Masters";
 import { useList } from "../lib/hooks";
 import { CyclePicker } from "../components/CyclePicker";
 import { useSession } from "../lib/session";
-import { Button, Choose, Combobox, ErrorNote, Field, Input, MoneyInput, Textarea, asFieldErrors, cx, fmtDate, focusFirstError, useToast } from "../components/ui";
+import { Button, Choose, Combobox, ErrorNote, Field, Input, MoneyInput, Textarea, asFieldErrors, cx, fmtDate, focusFirstError, Spinner, useToast } from "../components/ui";
 
 /**
  * New project, as in the Lead to Payment guide:
@@ -18,7 +18,7 @@ import { Button, Choose, Combobox, ErrorNote, Field, Input, MoneyInput, Textarea
  * The team is assigned on the project page once it exists.
  */
 type Billing = "hourly" | "fixed" | "retainer";
-type Milestone = { label: string; minutes: number; amountMinor: number };
+type Milestone = { id?: string | null; label: string; minutes: number; amountMinor: number; invoiced?: boolean };
 const MARKETPLACES = ["Upwork", "Fiverr", "Freelancer.com", "Toptal", "Contra"];
 const h = (m: number | null | undefined) => (m == null ? "" : String(Math.round((m / 60) * 100) / 100));
 const toMin = (v: string) => (v.trim() === "" ? null : Math.round(Number(v) * 60));
@@ -61,10 +61,22 @@ function Section({ n, title, sub, children }: { n: string; title: string; sub: s
   );
 }
 
+/** New project, or Edit project when there's an :id in the address: the same form, filled in from the project. */
+/** Imported descriptions are HTML; show them as plain text with paragraph breaks. */
+function plainText(html: string | null | undefined): string {
+  if (!html) return "";
+  if (!/<[a-z][^>]*>/i.test(html)) return html;
+  const doc = new DOMParser().parseFromString(html.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h[1-6])>/gi, "$&\n"), "text/html");
+  return (doc.body.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 export function NewProject() {
+  const { id: editId } = useParams();
+  const editing = useQuery({ queryKey: ["project", editId], queryFn: () => get<any>(`/projects/${editId}`), enabled: !!editId });
   const [params] = useSearchParams();
   const nav = useNavigate();
   const toast = useToast();
+  const qc = useQueryClient();
   const { me, has, can } = useSession();
   const home = me!.settings.locale.currency;
   const billingOn = has("projects_billing");
@@ -84,6 +96,31 @@ export function NewProject() {
     salesUserId: params.get("salesUserId"), callerUserId: null as string | null, serviceIds: [] as string[],
   });
   const [ms, setMs] = useState<Milestone[]>([]);
+  // Edit: fill the form from the project once it has loaded.
+  const loaded = useRef<string | null>(null);
+  const hasInvoices = !!editId && (editing.data?.invoices ?? []).some((i: any) => i.status !== "cancelled");
+  useEffect(() => {
+    const p = editing.data;
+    if (!p || loaded.current === p.id) return;
+    loaded.current = p.id;
+    setKind(p.is_internal ? "internal" : "client");
+    const billing: Billing = p.type === "fixed" ? "fixed" : p.type === "retainer" ? "retainer" : "hourly";
+    setF((x) => ({ ...x,
+      clientId: p.client_id ?? "", name: p.name ?? "", description: plainText(p.description), sourceId: p.source_id ?? null, accountId: p.account_id ?? null,
+      communicationTypeIds: p.communication_type_ids ?? [], startDate: String(p.start_date ?? x.startDate).slice(0, 10),
+      ndaStatus: p.nda_status ?? "not_needed", ndaSignedOn: String(p.nda_signed_on ?? "").slice(0, 10), msaStatus: p.msa_status ?? "not_needed", msaSignedOn: String(p.msa_signed_on ?? "").slice(0, 10),
+      internalTag: p.internal_tag || "In-House", budgetMinutes: p.task_budget_minutes ?? null,
+      billing, currency: p.currency ?? home, channel: p.billing_channel ?? "direct", marketplace: p.marketplace || "Upwork", contractRef: p.contract_ref ?? "",
+      invoiceMode: p.invoice_mode ?? (p.invoicing === "recurring" ? "auto" : "manual"), dueDays: p.due_days ?? 7,
+      hourlyRateMinor: p.hourly_rate_minor ?? null, cycle: p.invoice_frequency ?? "week", capOn: p.client_cap_minutes != null, clientCapMinutes: p.client_cap_minutes ?? 160 * 60,
+      retainerKind: p.retainer_kind ?? "hours", feeMinor: p.price_minor ?? null, retainerPeriod: p.type === "retainer" ? p.invoice_frequency ?? "month" : x.retainerPeriod,
+      firstInvoiceOn: p.type === "retainer" ? String(p.invoice_starts_on ?? "").slice(0, 10) : "", retainerMinutes: p.retainer_minutes ?? 40 * 60,
+      timeTracking: p.time_tracking !== false, authEnabled: p.billing_cap_minutes != null, authPeriod: p.billing_period ?? "week", authScope: p.auth_scope ?? "shared", authMinutes: p.billing_cap_minutes ?? 35 * 60,
+      salesUserId: p.sales_user_id ?? null, callerUserId: p.caller_user_id ?? null, serviceIds: p.service_ids ?? [],
+    }));
+    setMs((p.billingLines ?? []).filter((l: any) => l.kind === "plan").map((l: any) => ({ id: l.id, label: l.label, minutes: l.minutes, amountMinor: l.amount_minor ?? 0, invoiced: !!l.invoice_id })));
+    if (p.nda_status !== "not_needed" || p.msa_status !== "not_needed") setContractsOpen(true);
+  }, [editing.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const [msOpen, setMsOpen] = useState(false);
   const [draft, setDraft] = useState<{ label: string; minutes: number | null; amountMinor: number | null }>({ label: "", minutes: 20 * 60, amountMinor: 0 });
   const msErr = validateMilestone(draft, ms);
@@ -106,7 +143,7 @@ export function NewProject() {
 
   // A client's currency and payment terms become the project's defaults.
   useEffect(() => {
-    if (!client) return;
+    if (!client || (editId && editing.data?.client_id === client.id)) return;
     set({ currency: countryCurrency(client.country) ?? home, dueDays: client.due_days ?? 7 });
   }, [client?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // From a won lead: name, source, notes and the people who sold it.
@@ -133,7 +170,7 @@ export function NewProject() {
     if (Object.keys(checks).length) { focusFirstError(); return; }
     setBusy(true);
     try {
-      const r = await post("/projects/setup", {
+      const r = await (editId ? put : post)(editId ? `/projects/${editId}/setup` : "/projects/setup", {
         kind, clientId: isC ? f.clientId || null : null, name: f.name, description: f.description, sourceId: isC ? f.sourceId : null,
         accountId: isC && needsAccount ? f.accountId : null, communicationTypeIds: isC ? f.communicationTypeIds : [], startDate: f.startDate,
         leadId, salesUserId: f.salesUserId || null, callerUserId: f.callerUserId, serviceIds: f.serviceIds,
@@ -141,10 +178,12 @@ export function NewProject() {
         internalTag: f.internalTag, budgetMinutes: f.budgetMinutes,
         billing: f.billing, currency: f.currency, channel: f.channel, marketplace: f.channel === "marketplace" ? f.marketplace : "", contractRef: f.contractRef,
         invoiceMode: f.invoiceMode, dueDays: f.dueDays, hourlyRateMinor: f.hourlyRateMinor, cycle: f.cycle, clientCapMinutes: f.capOn ? f.clientCapMinutes : null,
-        milestones: ms, retainerKind: f.retainerKind, feeMinor: f.feeMinor, retainerPeriod: f.retainerPeriod, firstInvoiceOn: firstInvoice, retainerMinutes: f.retainerKind === "hours" ? f.retainerMinutes : null,
+        milestones: ms.map(({ invoiced, ...x }) => x), retainerKind: f.retainerKind, feeMinor: f.feeMinor, retainerPeriod: f.retainerPeriod, firstInvoiceOn: firstInvoice, retainerMinutes: f.retainerKind === "hours" ? f.retainerMinutes : null,
         timeTracking: f.timeTracking, authEnabled: f.authEnabled, authPeriod: f.authPeriod, authScope: f.authScope, authMinutes: authOn ? f.authMinutes : null,
       });
-      toast(r.invoices?.length ? `${r.project.name} created · ${r.invoices.length} invoice${r.invoices.length > 1 ? "s" : ""}` : `${r.project.name} created`);
+      const verb = editId ? "saved" : "created";
+      toast(r.invoices?.length ? `${r.project.name} ${verb} · ${r.invoices.length} invoice${r.invoices.length > 1 ? "s" : ""}` : `${r.project.name} ${verb}`);
+      if (editId) { qc.invalidateQueries({ queryKey: ["project", editId] }); qc.invalidateQueries({ queryKey: ["projects"] }); }
       nav(`/projects/${r.project.id}`);
     } catch (e) { setErr(e); } finally { setBusy(false); }
   };
@@ -153,8 +192,8 @@ export function NewProject() {
   const project = (
     <Section n="01" title="Project" sub="Client or internal work, and the basics.">
       <div className="mb-5 grid gap-3 sm:grid-cols-2">
-        {billingOn && <Choice radio on={isC} onPick={() => setKind("client")} title="Client project" text="Work for a client. Billed; invoices and caps apply." />}
-        <Choice radio on={!isC} onPick={() => setKind("internal")} title="Internal work" text="Your own work, not billed: company work (In-House) or your products (Product-Lab)." />
+        {billingOn && <Choice radio on={isC} onPick={() => !hasInvoices && setKind("client")} title="Client project" text="Work for a client. Billed; invoices and caps apply." />}
+        <Choice radio on={!isC} onPick={() => !hasInvoices && setKind("internal")} title="Internal work" text="Your own work, not billed: company work (In-House) or your products (Product-Lab)." />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         {isC && <Field label="Client" required error={E.clientId}><ClientPicker value={f.clientId || null} onChange={(x) => set({ clientId: x ?? "" })} /></Field>}
@@ -237,8 +276,8 @@ export function NewProject() {
             <tr key={i} className="border-b border-[var(--line)]">
               <td className="py-2.5"><b>{x.label}</b><div className="text-[12.5px] text-[var(--muted)]">{h(x.minutes)} h remaining</div></td>
               <td className="py-2.5 text-right tabnum">{h(x.minutes)} h</td><td className="py-2.5 text-right tabnum">{m(x.amountMinor)}</td><td className="py-2.5 text-right tabnum">0 h</td>
-              <td className="py-2.5 pl-4"><span className="rounded-full bg-[var(--bg)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--muted)]">{x.amountMinor ? (f.invoiceMode === "manual" ? "Manual" : "On save") : "No charge"}</span></td>
-              <td className="py-2.5 text-right"><button type="button" className="text-[13px] font-semibold text-[var(--brand)] hover:underline" onClick={() => setMs(ms.filter((_, j) => j !== i))}>Remove</button></td>
+              <td className="py-2.5 pl-4"><span className="rounded-full bg-[var(--bg)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--muted)]">{x.invoiced ? "Invoiced" : x.amountMinor ? (f.invoiceMode === "manual" ? "Manual" : "On save") : "No charge"}</span></td>
+              <td className="py-2.5 text-right">{x.invoiced ? <span className="text-[12.5px] text-[var(--muted)]">Locked</span> : <button type="button" className="text-[13px] font-semibold text-[var(--brand)] hover:underline" onClick={() => setMs(ms.filter((_, j) => j !== i))}>Remove</button>}</td>
             </tr>
           )) : <tr><td colSpan={6} className="py-4 text-[var(--muted)]">No milestones yet</td></tr>}
           {ms.length > 0 && <tr className="font-semibold"><td className="py-2.5">Total</td><td className="py-2.5 text-right tabnum">{h(msHours)} h</td><td className="py-2.5 text-right tabnum">{m(msTotal)}</td><td colSpan={3} /></tr>}
@@ -283,7 +322,7 @@ export function NewProject() {
     <Section n="02" title="Billing terms" sub="Contract, billing channel and invoicing.">
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         {([["hourly", "Hourly", "Pay per hour worked"], ["fixed", "Fixed price", "One price, paid by milestone"], ["retainer", "Retainer", "A fixed fee every period"]] as const).map(([k, t, d]) => (
-          <Choice key={k} on={f.billing === k} onPick={() => set({ billing: k, invoiceMode: "auto" })} title={t} text={d} />
+          <Choice key={k} on={f.billing === k} onPick={() => { if (!hasInvoices) set({ billing: k, invoiceMode: "auto" }); }} title={t} text={hasInvoices && f.billing !== k ? "Locked: this project has invoices" : d} />
         ))}
       </div>
       {terms}
@@ -354,18 +393,19 @@ export function NewProject() {
     </section>
   );
 
+  if (editId && (editing.isLoading || !editing.data)) return <Spinner />;
   return (
     <>
-      <button onClick={() => nav("/projects")} className="mb-4 inline-flex items-center gap-1.5 text-[14px] font-semibold text-[var(--muted)] hover:text-[var(--text)]"><ArrowLeft className="size-4" />Back to projects</button>
-      <h1 className="mb-1 text-[24px] font-bold tracking-[-0.02em]">New project</h1>
-      <p className="mb-6 text-[14px] text-[var(--muted)]">{prefill.data ? `Onboarding the won lead “${prefill.data.title}”. Name, source and notes are filled in from it.` : "Set up the work, how the client pays, and how much the team can log."}</p>
+      <button onClick={() => nav(editId ? `/projects/${editId}` : "/projects")} className="mb-4 inline-flex items-center gap-1.5 text-[14px] font-semibold text-[var(--muted)] hover:text-[var(--text)]"><ArrowLeft className="size-4" />{editId ? "Back to the project" : "Back to projects"}</button>
+      <h1 className="mb-1 text-[24px] font-bold tracking-[-0.02em]">{editId ? `Edit project${editing.data ? ` · ${editing.data.name}` : ""}` : "New project"}</h1>
+      <p className="mb-6 text-[14px] text-[var(--muted)]">{editId ? (hasInvoices ? "This project has invoices, so its pricing and currency stay as they are. Everything else can change." : "Change the work, how the client pays, and how much the team can log.") : prefill.data ? `Onboarding the won lead “${prefill.data.title}”. Name, source and notes are filled in from it.` : "Set up the work, how the client pays, and how much the team can log."}</p>
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <div className="grid gap-5">{project}{isC ? billing : hours}</div>
         <div className="grid gap-5">{isC && auth}{summary}</div>
       </div>
       <div className="sticky bottom-0 z-10 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--line)] bg-[var(--card)] px-5 py-3.5 shadow-[0_-4px_16px_rgba(15,23,42,.06)]">
-        <span className="text-[14px] text-[var(--muted)]">Review the summary, then create the project.</span>
-        <span className="flex gap-2"><Button variant="secondary" onClick={() => nav("/projects")}>Cancel</Button><Button busy={busy} onClick={submit}>Create project</Button></span>
+        <span className="text-[14px] text-[var(--muted)]">{editId ? "Review the summary, then save your changes." : "Review the summary, then create the project."}</span>
+        <span className="flex gap-2"><Button variant="secondary" onClick={() => nav(editId ? `/projects/${editId}` : "/projects")}>Cancel</Button><Button busy={busy} onClick={submit}>{editId ? "Save changes" : "Create project"}</Button></span>
       </div>
       {err ? <div className="mt-4"><ErrorNote error={err} /></div> : null}
     </>

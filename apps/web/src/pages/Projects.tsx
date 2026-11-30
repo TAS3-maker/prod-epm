@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { ProjectActivity, ProjectAbout, ProjectOnboarding } from "./ProjectExtras";
 import { ProjectActivityFeed, ProjectBoard, ProjectDescription, ProjectFiles, ProjectPeople, RichText, StageSelect } from "./ProjectParts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Briefcase, Building2, CalendarClock, LayoutGrid, List, Pencil, Plus, Settings2, Timer, Upload, Users } from "lucide-react";
+import { ArrowLeft, Eye, Briefcase, Building2, CalendarClock, LayoutGrid, List, Pencil, Plus, Settings2, Timer, Upload, Users } from "lucide-react";
 import { FIXED_OPTION_INFO, formatMinutes, formatMoney } from "@eszy/shared";
 import { del, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -67,6 +67,12 @@ export function Projects() {
     { key: "ar", header: "Average rate", cell: (p) => (p.avg_rate_minor != null ? `${pmoney(p, p.avg_rate_minor)}/h` : <span className="text-[var(--muted)]">—</span>), sort: (p) => Number(p.avg_rate_minor ?? -1), align: "right", hide: !moneyOn },
     { key: "stg", header: "Stage", cell: (p) => <span className="text-[13px]">{p.stage_name ?? "—"}</span>, sort: (p) => p.stage_name ?? "" },
     { key: "st", header: "Status", cell: (p) => <Pill status={p.status} />, sort: (p) => p.status },
+    { key: "act", header: "", align: "right", cell: (p) => (
+      <span className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+        <Link to={`/projects/${p.id}`} title="View project" aria-label={`View ${p.name}`} className="grid size-8 place-items-center rounded-lg text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--brand)]"><Eye className="size-4" /></Link>
+        {(can("projects.manage") || can("projects.billing")) && <Link to={`/projects/${p.id}/edit`} title="Edit project" aria-label={`Edit ${p.name}`} className="grid size-8 place-items-center rounded-lg text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--brand)]"><Pencil className="size-4" /></Link>}
+      </span>
+    ) },
   ];
   const n = (s: string) => all.filter((p) => s === "all" || p.status === s).length;
   return (
@@ -111,13 +117,17 @@ export function Projects() {
   );
 }
 
+/** The project's Hours and payments, Invoices, Tracking and Profit tabs are hidden for now. */
+const HIDDEN_TABS = true;
+
 export function ProjectDetail() {
   const { id } = useParams();
   const { can, money: homeMoney, me, has } = useSession();
   const qc = useQueryClient();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") ?? "overview";
+  const askedTab = params.get("tab") ?? "overview";
+  const tab = HIDDEN_TABS && ["billing", "invoices", "about", "costs"].includes(askedTab) ? "overview" : askedTab;
   const setTab = (t: string) => setParams({ tab: t });
   const [modal, setModal] = useState<null | "extra" | "line" | "team" | "settings" | "edit">(null);
   const [err, setErr] = useState<unknown>(null);
@@ -171,11 +181,9 @@ export function ProjectDetail() {
           </div>
           <div className="flex flex-col items-stretch gap-2 sm:items-end">
             <div className="flex flex-wrap items-center gap-2">
-              {can("projects.manage") && <Button size="sm" variant="secondary" onClick={() => setModal("edit")}><Pencil />Edit</Button>}
-              {billing && <Button size="sm" variant="secondary" onClick={() => setModal("settings")}><Settings2 />Billing settings</Button>}
+              {can("projects.manage", "projects.billing") && <LinkButton size="sm" variant="secondary" to={`/projects/${p.id}/edit`}><Pencil />Edit</LinkButton>}
               {billing && can("invoices.manage") && p.type === "retainer" && <Button size="sm" variant="secondary" onClick={() => run(async () => { const x = await post(`/projects/${p.id}/retainer-invoice`); toast(`Invoice ${x.number} created`); }, "Retainer invoice ready")}>Create invoice</Button>}
               {billing && can("invoices.manage") && p.type === "hourly" && p.invoice_mode === "manual" && <Button size="sm" variant="secondary" onClick={() => run(async () => { const x = await post(`/projects/${p.id}/run-billing`); toast(x.invoices.length ? `${x.invoices.length} invoice(s) created` : "No approved hours to invoice"); }, "Checked approved hours")}>Invoice approved hours</Button>}
-              {billing && p.type !== "retainer" && <Button size="sm" onClick={() => setModal("extra")}><Timer />Add hours</Button>}
             </div>
             {(amPm || can("projects.manage")) && (
               <div className="flex flex-wrap items-center gap-2">
@@ -211,8 +219,9 @@ export function ProjectDetail() {
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: "overview", label: "Overview" }, { id: "tasks", label: "Tasks", count: openTasks }, { id: "activity", label: "Activity" },
         { id: "team", label: "Team", count: p.members.length }, { id: "description", label: "Description" }, { id: "files", label: "Files", count: p.fileCount },
-        { id: "billing", label: "Hours and payments" }, { id: "invoices", label: "Invoices", count: p.invoices.length, hide: !(can("invoices.view") && has("projects_billing")) },
-        { id: "about", label: "Tracking" }, { id: "costs", label: "Profit", hide: !moneyOn },
+        // Hidden for now: Hours and payments, Invoices, Tracking and Profit (set HIDDEN_TABS to false to bring them back).
+        { id: "billing", label: "Hours and payments", hide: HIDDEN_TABS }, { id: "invoices", label: "Invoices", count: p.invoices.length, hide: HIDDEN_TABS || !(can("invoices.view") && has("projects_billing")) },
+        { id: "about", label: "Tracking", hide: HIDDEN_TABS }, { id: "costs", label: "Profit", hide: HIDDEN_TABS || !moneyOn },
       ]} />
 
       {tab === "overview" && (
@@ -447,7 +456,7 @@ function TaskBoard({ project, onChange }: { project: any; onChange: () => void }
               <h3 className="text-[14.5px] font-bold">Hours split into tasks</h3>
               <p className="text-[12.5px] text-[var(--muted)]">Each task gets part of the project's {hrs(b.cap)}. People can only log a task's hours up to what it was given.</p>
             </div>
-            {b.canAddHours && <Button size="sm" variant="secondary" onClick={() => setExtra(true)}><Timer />{b.source === "budget" ? "Add hours" : "Add extra hours"}</Button>}
+
           </div>
           <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-black/[.06] dark:bg-white/10">
             <span className="h-full bg-[var(--series-1)]" style={{ width: `${Math.min(100, (b.allocated / Math.max(1, b.cap)) * 100)}%` }} />

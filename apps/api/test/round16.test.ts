@@ -140,3 +140,29 @@ describe("source accounts and communication types on a new project", () => {
     expect(p.account_name).toBe("ID: 1046 (creative studio 99)");
   });
 });
+
+describe("editing a project with the set-up form", () => {
+  it("changes name, rate, cycle and authorization on an hourly project", async () => {
+    const base = { kind: "client", clientId, startDate: today, billing: "hourly", currency: "USD", hourlyRateMinor: 30_00, cycle: "week", invoiceMode: "auto", authEnabled: false };
+    const r = await api("post", "/projects/setup", owner).send({ ...base, name: "Before edit" });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const u = await api("put", `/projects/${r.body.project.id}/setup`, owner).send({ ...base, name: "After edit", hourlyRateMinor: 45_00, cycle: "2_week", authEnabled: true, authMinutes: 20 * 60, authScope: "per_employee" });
+    expect(u.status, JSON.stringify(u.body)).toBe(200);
+    expect(u.body.project).toMatchObject({ name: "After edit", hourly_rate_minor: 45_00, invoice_frequency: "2_week", billing_cap_minutes: 1200, billing_period: "week", auth_scope: "per_employee" });
+  });
+
+  it("keeps invoiced milestones and the pricing once a fixed project has invoices", async () => {
+    const base = { kind: "client", clientId, startDate: today, billing: "fixed", currency: "USD", invoiceMode: "auto", authEnabled: false };
+    const r = await api("post", "/projects/setup", owner).send({ ...base, name: "Fixed edit", milestones: [{ label: "Design", minutes: 600, amountMinor: 500_00 }] });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const p = (await api("get", `/projects/${r.body.project.id}`, owner)).body;
+    const design = p.billingLines.find((l: any) => l.label === "Design");
+    expect(design.invoice_id).toBeTruthy();
+    const add = await api("put", `/projects/${p.id}/setup`, owner).send({ ...base, name: "Fixed edit", milestones: [{ id: design.id, label: "Design", minutes: 600, amountMinor: 500_00 }, { label: "Build", minutes: 1200, amountMinor: 900_00 }] });
+    expect(add.status, JSON.stringify(add.body)).toBe(200);
+    expect(add.body.invoices).toHaveLength(1);
+    expect(add.body.project.price_minor).toBe(1400_00);
+    expect((await api("put", `/projects/${p.id}/setup`, owner).send({ ...base, name: "Fixed edit", milestones: [{ label: "Only new", minutes: 600, amountMinor: 100_00 }] })).status).toBe(400);
+    expect((await api("put", `/projects/${p.id}/setup`, owner).send({ ...base, billing: "hourly", hourlyRateMinor: 10_00, cycle: "week", name: "Fixed edit" })).status).toBe(400);
+  });
+});

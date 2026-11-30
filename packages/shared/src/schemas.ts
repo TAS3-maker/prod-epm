@@ -232,7 +232,7 @@ export const projectCreateSchema = projectInputSchema.superRefine((p, ctx) => {
  * The New project form, as in the Lead to Payment guide: the project, its billing terms (Hourly, Fixed price or
  * Retainer) and how many hours employees may log. Internal work has no billing; it has an activity tag and an hours budget.
  */
-const milestoneSchema = z.object({ label: required("Each milestone's name"), minutes: z.number().int().min(15, "Each milestone needs its hours"), amountMinor: money });
+const milestoneSchema = z.object({ id: id.nullable().optional(), label: required("Each milestone's name"), minutes: z.number().int().min(15, "Each milestone needs its hours"), amountMinor: money });
 export const projectSetupSchema = z.object({
   kind: z.enum(["client", "internal"]),
   clientId: id.nullable().optional(),
