@@ -295,10 +295,10 @@ function DaySheet() {
         </Card>
       ) : (
         /* Layout B: the entry form on the left stays in view; the day's entries, totals and Submit are on the right. */
-        <div className={cx("grid items-start gap-5", showForm && "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]")}>
+        <div className={cx("grid gap-5", showForm ? "items-stretch lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : "items-start")}>
           {showForm && (
-            <div className="grid gap-5 lg:sticky lg:top-4">
-              <section className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5 shadow-[0_1px_2px_rgba(16,24,40,.05)]">
+            <div className="flex flex-col gap-5">
+              <section className="flex flex-1 flex-col rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5 shadow-[0_1px_2px_rgba(16,24,40,.05)]">
                 {editing.map((r) => {
                   const p = allProjects.find((x) => x.id === r.projectId);
                   const mine = (p?.tasks ?? []).filter((t: any) => t.assignee_id === me!.user.id);
@@ -306,7 +306,7 @@ function DaySheet() {
                   const ready = !!(r.projectId && r.minutes && r.description.trim() && (r.kind !== "nonproject" || r.nonprojectActivityId));
                   const add = () => setRows((rs) => [...rs.map((x) => (x.key === r.key ? { ...x, open: false, existing: true } : x)), ...(r.existing ? [] : [{ ...newRow(projects, np), kind: r.kind, projectId: r.kind === "nonproject" ? np.projectId : r.projectId, key: Date.now() + 1 }])]);
                   return (
-                    <div key={r.key} className="grid gap-4">
+                    <div key={r.key} className="flex flex-1 flex-col gap-4">
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="text-[16px] font-semibold">{r.existing ? "Edit entry" : "Log time"}</h3>
                         {r.existing && <button type="button" className="text-[13px] font-semibold text-[var(--muted)] hover:text-[var(--text)]" onClick={() => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, open: false } : x)))}>Cancel</button>}
@@ -315,7 +315,7 @@ function DaySheet() {
                       <EntryFields r={r} p={p} mine={mine} others={others} locked={false} set={(patch) => set(r.key, patch)} projects={r.kind === "nonproject" ? projects : projects.filter((x) => (r.kind === "internal") === !!x.isInternal)} np={np}
                         simple={simple} cats={catsFor(r.projectId)} cat={catOf(r)} activityTypes={d.activityTypes} requireType={d.requireActivityType}
                         reasons={d.offlineReasons ?? []} otherReason={d.offlineReasonOther !== false} onSubmit={ready ? add : undefined} />
-                      <div className="flex items-center gap-2">
+                      <div className="mt-auto flex items-center gap-2 pt-1">
                         <Button className="flex-1" disabled={!ready} title={ready ? undefined : r.kind === "nonproject" ? "Pick an activity and fill in the time and note" : "Fill in the project, time and what you did"} onClick={add}>{r.existing ? <><Check className="size-4" />Update entry</> : <><Plus className="size-4" />Add entry</>}</Button>
                         {!r.existing && <Button variant="ghost" onClick={() => set(r.key, { ...blank, kind: r.kind, projectId: r.projectId })}>Clear</Button>}
                       </div>
@@ -340,8 +340,8 @@ function DaySheet() {
             </div>
           )}
 
-          <div className="grid min-w-0 gap-5">
-            <section className="rounded-2xl border border-[var(--line)] bg-[var(--card)] shadow-[0_1px_2px_rgba(16,24,40,.05)]">
+          <div className="flex min-w-0 flex-col gap-5">
+            <section className="flex flex-1 flex-col rounded-2xl border border-[var(--line)] bg-[var(--card)] shadow-[0_1px_2px_rgba(16,24,40,.05)]">
               <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-4">
                 <div>
                   <h3 className="text-[16px] font-semibold">{date === today ? "Today's entries" : "Entries"}{saved.length > 0 && <span className="ml-1.5 text-[var(--muted)] tabnum">· {saved.length}</span>}</h3>
@@ -349,7 +349,7 @@ function DaySheet() {
                 </div>
                 <SheetSteps status={status} />
               </header>
-              <div className="px-5 py-2">
+              <div className="flex-1 px-5 py-2">
                 {saved.length ? (
                   <ul className="divide-y divide-[var(--line)]">
                     {saved.map((r) => {
@@ -519,7 +519,7 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
       )}
 
       <label className="block"><Label icon={<FileText />} required>What you did</Label>
-        <Textarea rows={2} placeholder="What you did, e.g. built the checkout validation and fixed two layout bugs" value={r.description} disabled={locked} onChange={(e) => set({ description: e.target.value })} className="min-h-[64px]" />
+        <Textarea rows={6} placeholder="What you did, e.g. built the checkout validation and fixed two layout bugs" value={r.description} disabled={locked} onChange={(e) => set({ description: e.target.value })} className="min-h-[170px]" />
       </label>
     </div>
   );
@@ -532,7 +532,7 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
 function NonProjectFields({ r, locked, set, np, projects, onSubmit }: { r: Row; locked: boolean; set: (patch: Partial<Row>) => void; np: { activities: any[] }; projects: any[]; onSubmit?: () => void }) {
   const act = np.activities.find((a) => a.id === r.nonprojectActivityId);
   return (
-    <div className="grid gap-3.5">
+    <div className="flex flex-1 flex-col gap-3.5">
       <div><Label icon={<Tag />} required>Activity</Label>
         <div role="radiogroup" aria-label="Activity" className="flex flex-wrap gap-1.5">
           {np.activities.map((a) => {
@@ -552,9 +552,10 @@ function NonProjectFields({ r, locked, set, np, projects, onSubmit }: { r: Row; 
         </div>
         <TimeField r={r} locked={locked} set={set} />
       </div>
-      <label className="block"><Label icon={<FileText />} required>Note</Label>
-        <Input placeholder="e.g. weekly sync, researching payment APIs" value={r.description} disabled={locked} onChange={(e) => set({ description: e.target.value })}
-          onKeyDown={(e) => { if (e.key === "Enter" && onSubmit) { e.preventDefault(); onSubmit(); } }} />
+      <label className="flex flex-1 flex-col"><Label icon={<FileText />} required>Note</Label>
+        <Textarea plain rows={5} placeholder="e.g. weekly sync, researching payment APIs" value={r.description} disabled={locked} onChange={(e) => set({ description: e.target.value })} className="min-h-[140px] flex-1"
+          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && onSubmit) { e.preventDefault(); onSubmit(); } }} />
+        <span className="mt-1 block text-[12px] text-[var(--muted)]">Ctrl + Enter (⌘ + Enter on a Mac) adds the entry.</span>
       </label>
     </div>
   );
