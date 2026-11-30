@@ -340,17 +340,30 @@ Back up the platform database itself with RDS automated backups. Each company ca
 
 ## Moving TAS's data
 
+The old EPM (Laravel, MySQL) moves into a new eszy company with one script. It reads the old database, so load the phpMyAdmin dump into any MySQL or MariaDB first.
+
 ```bash
-MYSQL_URL=mysql://user:pass@host:3306/epm \
-MIGRATION_DATABASE_URL=postgres://eszy_owner:...@host/eszy \
-DATABASE_URL=postgres://eszy_app:...@host/eszy \
-pnpm migrate:tas --slug tas --owner manish@your-email --dry-run
+# 1. The old data, in a throwaway MySQL (Docker shown; any MySQL 8 or MariaDB works)
+docker run -d --name epm-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=epm -p 3307:3306 mysql:8
+docker exec -i epm-mysql mysql -uroot -proot epm < epm_live_feb_updated.sql
+
+# 2. A clean eszy database with every migration (this wipes the dev database)
+docker compose -f docker-compose.dev.yml down -v
+docker compose -f docker-compose.dev.yml up -d postgres redis
+pnpm db:migrate && pnpm db:seed
+
+# 3. Dry run first (counts only), then for real
+MYSQL_URL=mysql://root:root@127.0.0.1:3307/epm \
+MIGRATION_DATABASE_URL=postgres://eszy_owner:owner@localhost:5432/eszy \
+DATABASE_URL=postgres://eszy_app:app@localhost:5432/eszy \
+pnpm migrate:tas --slug techarchsoftwares --name "Tech Arch Softwares" --owner <owner email> --owner-password '<new password>' --dry-run
 ```
 
-1. Run it with `--dry-run` first to see the counts, then without.
-2. Passwords move as they are, so everyone signs in with their current password at `tas.eszy.com`.
-3. Old projects arrive as hourly postpaid with one "Imported budget" line. Review each project's billing set-up afterwards.
-4. Check the role mapping the script prints.
+- **Owner:** the owner is the old superadmin. `--owner-password` gives them a new password; everyone else signs in with their current password.
+- **People:** inactive people (`is_active = 0`) are switched off. Teams, roles, reporting managers and employee IDs come across.
+- **Projects:** tagged In-House, Product-Lab or No Work become internal projects; the rest are client projects (hourly postpaid with an "Imported budget" line, in USD). Review each client project's billing afterwards. Sources, accounts (tracking IDs), communication types, sales, estimation and call people, and assignees come across.
+- **Timesheets:** each person's day becomes one sheet with its entries, work type (Billable, In-House, No Work, Non-Billable) and offline reason. Entries on projects deleted in the old system are skipped.
+- **Leave:** leave and WFH requests, leave credits, holidays and backdated sheet requests come across.
 
 ## Rules the code follows
 
