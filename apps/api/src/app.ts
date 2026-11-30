@@ -1,5 +1,6 @@
 import express from "express";
 import cookieParser from "cookie-parser";
+import compression from "compression";
 import cors from "cors";
 import helmet from "helmet";
 import { authRouter } from "./routes/auth";
@@ -39,6 +40,8 @@ export function createApp() {
 
   // Webhooks need the raw body for signature checks, so they come before the JSON parser.
   app.use("/api/v1/webhooks", webhookRouter);
+  // Lists like projects and clients are a few MB of JSON; gzip cuts them about 10x.
+  app.use(compression());
   app.use(express.json({ limit: "2mb" }));
   app.use(cookieParser());
 

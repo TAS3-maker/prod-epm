@@ -32,29 +32,46 @@ const scopeSql = (req: any) =>
 
 projectsRouter.get("/projects", h(async (req, db) => {
   const q = z.object({ status: z.string().optional(), clientId: uuid.optional(), mine: z.string().optional() }).parse(req.query);
+  // One pass per table (grouped once for the whole list) instead of a dozen look-ups per project.
   const rows = (await db.query(
-    `SELECT p.*, c.name AS client_name, c.company AS client_company, pm.name AS pm_name, src.name AS source_name, CASE WHEN acc.account_ref <> '' THEN 'ID: ' || acc.account_ref || ' (' || acc.name || ')' ELSE acc.name END AS account_name,
-       coalesce((SELECT json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY u.name) FROM project_members m JOIN users u ON u.id = m.user_id WHERE m.project_id = p.id AND m.role = 'tl'), '[]') AS tls,
-       coalesce((SELECT json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY u.id = p.pm_user_id DESC, u.name) FROM project_members m JOIN users u ON u.id = m.user_id WHERE m.project_id = p.id AND m.role = 'pm'), '[]') AS pms,
-       coalesce((SELECT json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY u.name) FROM project_members m JOIN users u ON u.id = m.user_id WHERE m.project_id = p.id AND m.role = 'member'), '[]') AS member_list,
-       (SELECT count(*)::int FROM project_members m WHERE m.project_id = p.id AND m.role = 'member' AND m.user_id IS DISTINCT FROM p.pm_user_id) AS member_count,
-       st.name AS stage_name, (SELECT count(*)::int FROM tasks tk WHERE tk.project_id = p.id AND tk.status <> 'done') AS open_tasks,
+    `WITH base AS (
+       SELECT p.id FROM projects p
+       WHERE ${scopeSql(req)} AND p.system_kind IS NULL AND ($2::text IS NULL OR p.status = $2) AND ($3::uuid IS NULL OR p.client_id = $3)
+         AND ($4::text IS NULL OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1))
+     ), te AS (
+       SELECT e.project_id, sum(e.minutes)::int AS logged, max(e.date) AS last_on,
+         coalesce(sum(e.minutes) FILTER (WHERE e.date >= current_date - 6),0)::int AS week,
+         coalesce(sum(e.minutes) FILTER (WHERE s.status = 'approved'),0)::int AS approved
+       FROM time_entries e JOIN base b ON b.id = e.project_id LEFT JOIN sheets s ON s.id = e.sheet_id GROUP BY e.project_id
+     ), mem AS (
+       SELECT m.project_id,
+         json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY u.name) FILTER (WHERE m.role = 'tl') AS tls,
+         json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY u.id = pp.pm_user_id DESC, u.name) FILTER (WHERE m.role = 'pm') AS pms,
+         json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY u.name) FILTER (WHERE m.role = 'member') AS members,
+         count(*) FILTER (WHERE m.role = 'member' AND m.user_id IS DISTINCT FROM pp.pm_user_id)::int AS member_count,
+         bool_or(m.user_id = $1) AS is_member
+       FROM project_members m JOIN base b ON b.id = m.project_id JOIN projects pp ON pp.id = m.project_id JOIN users u ON u.id = m.user_id GROUP BY m.project_id
+     ), tk AS (
+       SELECT t.project_id, count(*) FILTER (WHERE t.status <> 'done')::int AS open FROM tasks t JOIN base b ON b.id = t.project_id GROUP BY t.project_id
+     ), bl AS (
+       SELECT l.project_id, sum(l.minutes)::int AS cap, count(*)::int AS n FROM billing_lines l JOIN base b ON b.id = l.project_id GROUP BY l.project_id
+     )
+     SELECT p.*, c.name AS client_name, c.company AS client_company, pm.name AS pm_name, src.name AS source_name,
+       CASE WHEN acc.account_ref <> '' THEN 'ID: ' || acc.account_ref || ' (' || acc.name || ')' ELSE acc.name END AS account_name,
+       coalesce(mem.tls, '[]') AS tls, coalesce(mem.pms, '[]') AS pms, coalesce(mem.members, '[]') AS member_list, coalesce(mem.member_count, 0) AS member_count,
+       st.name AS stage_name, coalesce(tk.open, 0) AS open_tasks,
        rt.rate_minor AS avg_rate_minor, rt.revenue_minor AS revenue_minor,
-       (SELECT coalesce(sum(e.minutes),0)::int FROM time_entries e WHERE e.project_id = p.id AND e.date >= current_date - 6) AS week_minutes,
-       (SELECT max(e.date) FROM time_entries e WHERE e.project_id = p.id) AS last_work_on,
-       (SELECT coalesce(sum(minutes),0)::int FROM billing_lines bl WHERE bl.project_id = p.id) AS cap_minutes,
-       (SELECT count(*)::int FROM billing_lines bl WHERE bl.project_id = p.id) AS line_count,
-       (SELECT coalesce(sum(minutes),0)::int FROM time_entries e WHERE e.project_id = p.id) AS logged_minutes,
-       (SELECT coalesce(sum(e.minutes),0)::int FROM time_entries e JOIN sheets s ON s.id = e.sheet_id AND s.status='approved' WHERE e.project_id = p.id) AS approved_minutes,
-       EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1) AS is_member
-     FROM projects p JOIN clients c ON c.id = p.client_id LEFT JOIN users pm ON pm.id = p.pm_user_id
+       coalesce(te.week, 0) AS week_minutes, te.last_on AS last_work_on, coalesce(bl.cap, 0) AS cap_minutes, coalesce(bl.n, 0) AS line_count,
+       coalesce(te.logged, 0) AS logged_minutes, coalesce(te.approved, 0) AS approved_minutes, coalesce(mem.is_member, false) AS is_member
+     FROM base JOIN projects p ON p.id = base.id JOIN clients c ON c.id = p.client_id LEFT JOIN users pm ON pm.id = p.pm_user_id
        LEFT JOIN project_sources src ON src.id = p.source_id LEFT JOIN project_accounts acc ON acc.id = p.account_id
        LEFT JOIN project_stages st ON st.id = p.stage_id LEFT JOIN (${PROJECT_RATES_SQL}) rt ON rt.project_id = p.id
-     WHERE ${scopeSql(req)} AND p.system_kind IS NULL AND ($2::text IS NULL OR p.status = $2) AND ($3::uuid IS NULL OR p.client_id = $3)
-       AND ($4::text IS NULL OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1))
-     ORDER BY p.status, p.stage_position, p.created_at DESC`,
+       LEFT JOIN te ON te.project_id = p.id LEFT JOIN mem ON mem.project_id = p.id LEFT JOIN tk ON tk.project_id = p.id LEFT JOIN bl ON bl.project_id = p.id
+     ORDER BY p.status, p.stage_position, p.created_at DESC, p.id`,
     [userId(req), q.status ?? null, q.clientId ?? null, q.mine ?? null],
   )).rows;
+  // The list never shows descriptions, and they are the bulk of the payload (imported ones are long HTML).
+  for (const r of rows) delete r.description;
   return rows.map((r) => strip(req, r));
 }));
 

@@ -11,7 +11,9 @@ export type Pool = pg.Pool;
 
 export function createPool(url = process.env.DATABASE_URL): pg.Pool {
   if (!url) throw new Error("DATABASE_URL is not set");
-  const pool = new pg.Pool({ connectionString: url, max: Number(process.env.DB_POOL_SIZE ?? 20) });
+  // JIT compiling adds ~300 ms to large report queries and never pays back for a web app. DB_JIT=on keeps it
+  // (also for poolers that refuse startup options).
+  const pool = new pg.Pool({ connectionString: url, max: Number(process.env.DB_POOL_SIZE ?? 20), ...(process.env.DB_JIT === "on" ? {} : { options: "-c jit=off" }) });
   // An idle connection can drop (database restart, failover). Without this handler Node exits; with it the pool reconnects.
   pool.on("error", (err) => console.error(JSON.stringify({ level: 50, msg: "idle database connection lost", err: err.message })));
   return pool;
