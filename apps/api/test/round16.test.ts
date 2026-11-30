@@ -53,7 +53,7 @@ describe("billing cycles at any interval", () => {
 
   it("sets up an hourly project invoiced every 10 days from the start date", async () => {
     const start = addDays(today, 2);
-    const r = await api("post", "/projects/setup", owner).send({ kind: "client", clientId, name: "Ten-day billing", startDate: start, billing: "hourly", currency: "USD", hourlyRateMinor: 50_00, cycle: "10_day", invoiceMode: "auto", authEnabled: false });
+    const r = await api("post", "/projects/setup", owner).send({ kind: "client", channel: "direct", clientId, name: "Ten-day billing", startDate: start, billing: "hourly", currency: "USD", hourlyRateMinor: 50_00, cycle: "10_day", invoiceMode: "auto", authEnabled: false });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     const p = r.body.project;
     expect(p).toMatchObject({ invoice_frequency: "10_day", invoice_weekday: null, invoice_month_day: null, invoicing: "recurring", billing_period: null });
@@ -61,19 +61,19 @@ describe("billing cycles at any interval", () => {
   });
 
   it("sets up a retainer billed every 2 weeks", async () => {
-    const r = await api("post", "/projects/setup", owner).send({ kind: "client", clientId, name: "Fortnight retainer", startDate: today, billing: "retainer", currency: "USD", feeMinor: 900_00, retainerKind: "flat", retainerPeriod: "two_weeks", invoiceMode: "manual", authEnabled: false });
+    const r = await api("post", "/projects/setup", owner).send({ kind: "client", channel: "direct", clientId, name: "Fortnight retainer", startDate: today, billing: "retainer", currency: "USD", feeMinor: 900_00, retainerKind: "flat", retainerPeriod: "two_weeks", invoiceMode: "manual", authEnabled: false });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(r.body.project).toMatchObject({ type: "retainer", invoice_frequency: "two_weeks" });
   });
 
   it("refuses an interval that can't be read", async () => {
-    const r = await api("post", "/projects/setup", owner).send({ kind: "client", clientId, name: "Bad cycle", startDate: today, billing: "hourly", hourlyRateMinor: 10_00, cycle: "400_day", authEnabled: false });
+    const r = await api("post", "/projects/setup", owner).send({ kind: "client", channel: "direct", clientId, name: "Bad cycle", startDate: today, billing: "hourly", hourlyRateMinor: 10_00, cycle: "400_day", authEnabled: false });
     expect(r.status).toBe(400);
     expect(r.body.error.fields.cycle).toBeTruthy();
   });
 
   it("changes an existing project's schedule to every 3 weeks", async () => {
-    const r = await api("post", "/projects/setup", owner).send({ kind: "client", clientId, name: "Schedule change", startDate: today, billing: "hourly", currency: "USD", hourlyRateMinor: 30_00, cycle: "week", invoiceMode: "auto", authEnabled: false });
+    const r = await api("post", "/projects/setup", owner).send({ kind: "client", channel: "direct", clientId, name: "Schedule change", startDate: today, billing: "hourly", currency: "USD", hourlyRateMinor: 30_00, cycle: "week", invoiceMode: "auto", authEnabled: false });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     const u = await api("put", `/projects/${r.body.project.id}`, owner).send({ invoiceFrequency: "3_week", invoiceWeekday: 1, invoiceStartsOn: today });
     expect(u.status, JSON.stringify(u.body)).toBe(200);
@@ -97,7 +97,7 @@ describe("field checks on leads, clients and projects", () => {
 
   it("checks a project's name, client, rate and authorization", () => {
     const e = validateProjectSetup({ kind: "client", name: "", startDate: today, billing: "hourly", currency: "USD", dueDays: 7, hourlyRateMinor: 0, cycle: "week", timeTracking: true, authEnabled: true, authScope: "per_employee", authPeriod: "week", authMinutes: 200 * 60 });
-    expect(Object.keys(e).sort()).toEqual(["authMinutes", "clientId", "hourlyRateMinor", "name"]);
+    expect(Object.keys(e).sort()).toEqual(["authMinutes", "channel", "clientId", "hourlyRateMinor", "name"]);
   });
 
   it("answers bad input with a message on each field", async () => {
@@ -110,7 +110,7 @@ describe("field checks on leads, clients and projects", () => {
     const edit = await api("put", `/clients/${clientId}`, owner).send({ email: "nope" });
     expect(edit.status).toBe(400);
     expect((await api("put", `/clients/${clientId}`, owner).send({ contactName: "Ann" })).status).toBe(200);
-    const project = await api("post", "/projects/setup", owner).send({ kind: "client", clientId, name: "", startDate: today, billing: "hourly", hourlyRateMinor: 10_00, authEnabled: false });
+    const project = await api("post", "/projects/setup", owner).send({ kind: "client", channel: "direct", clientId, name: "", startDate: today, billing: "hourly", hourlyRateMinor: 10_00, authEnabled: false });
     expect(project.status).toBe(400);
     expect(project.body.error.fields.name[0]).toMatch(/project name/);
   });
@@ -133,7 +133,7 @@ describe("source accounts and communication types on a new project", () => {
     expect(acc.status, JSON.stringify(acc.body)).toBe(200);
     expect(acc.body.account_ref).toBe("1046");
     const wa = await api("post", "/lists/communication-types", owner).send({ name: "Whatsapp" });
-    const r = await api("post", "/projects/setup", owner).send({ kind: "client", clientId, name: "Etsy shop work", startDate: today, sourceId: src.body.id, accountId: acc.body.id, communicationTypeIds: [wa.body.id], billing: "hourly", currency: "USD", hourlyRateMinor: 25_00, authEnabled: false });
+    const r = await api("post", "/projects/setup", owner).send({ kind: "client", channel: "direct", clientId, name: "Etsy shop work", startDate: today, sourceId: src.body.id, accountId: acc.body.id, communicationTypeIds: [wa.body.id], billing: "hourly", currency: "USD", hourlyRateMinor: 25_00, authEnabled: false });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(r.body.project).toMatchObject({ source_id: src.body.id, account_id: acc.body.id, communication_type_ids: [wa.body.id] });
     const p = (await api("get", `/projects/${r.body.project.id}`, owner)).body;
@@ -143,7 +143,7 @@ describe("source accounts and communication types on a new project", () => {
 
 describe("editing a project with the set-up form", () => {
   it("changes name, rate, cycle and authorization on an hourly project", async () => {
-    const base = { kind: "client", clientId, startDate: today, billing: "hourly", currency: "USD", hourlyRateMinor: 30_00, cycle: "week", invoiceMode: "auto", authEnabled: false };
+    const base = { kind: "client", channel: "direct", clientId, startDate: today, billing: "hourly", currency: "USD", hourlyRateMinor: 30_00, cycle: "week", invoiceMode: "auto", authEnabled: false };
     const r = await api("post", "/projects/setup", owner).send({ ...base, name: "Before edit" });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     const u = await api("put", `/projects/${r.body.project.id}/setup`, owner).send({ ...base, name: "After edit", hourlyRateMinor: 45_00, cycle: "2_week", authEnabled: true, authMinutes: 20 * 60, authScope: "per_employee" });
@@ -152,7 +152,7 @@ describe("editing a project with the set-up form", () => {
   });
 
   it("keeps invoiced milestones and the pricing once a fixed project has invoices", async () => {
-    const base = { kind: "client", clientId, startDate: today, billing: "fixed", currency: "USD", invoiceMode: "auto", authEnabled: false };
+    const base = { kind: "client", channel: "direct", clientId, startDate: today, billing: "fixed", currency: "USD", invoiceMode: "auto", authEnabled: false };
     const r = await api("post", "/projects/setup", owner).send({ ...base, name: "Fixed edit", milestones: [{ label: "Design", minutes: 600, amountMinor: 500_00 }] });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     const p = (await api("get", `/projects/${r.body.project.id}`, owner)).body;

@@ -105,7 +105,8 @@ export function validateProjectSetup(v: ProjectSetupFields): Errors {
   if (v.ndaStatus === "signed" && !v.ndaSignedOn) e.ndaSignedOn = "Enter when the NDA was signed";
   if (v.msaStatus === "signed" && !v.msaSignedOn) e.msaSignedOn = "Enter when the MSA was signed";
   if (!/^[A-Z]{3}$/.test(v.currency ?? "")) e.currency = "Pick a currency";
-  if (v.channel === "marketplace" && blank(v.marketplace)) e.marketplace = "Pick the marketplace";
+  if (v.channel !== "direct" && v.channel !== "marketplace") e.channel = "Pick the billing channel";
+  else if (v.channel === "marketplace" && blank(v.marketplace)) e.marketplace = "Pick the marketplace";
   if (v.dueDays == null || v.dueDays < 0 || v.dueDays > 365) e.dueDays = "Use 0 to 365 days";
   if (v.billing === "hourly") {
     if (!v.hourlyRateMinor || v.hourlyRateMinor <= 0) e.hourlyRateMinor = "Enter the client's hourly rate";

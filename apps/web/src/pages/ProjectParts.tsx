@@ -438,6 +438,8 @@ export function StageSelect({ project: p, onChange, disabled }: { project: any; 
   );
 }
 
+const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, "");
+
 /** Projects as a board, one column per stage. Drag a card to another column or position; the change is saved straight away. */
 export function ProjectBoard({ projects, canMove, onMoved }: { projects: any[]; canMove: (p: any) => boolean; onMoved: () => void }) {
   const stages = useList("project-stages");
@@ -446,6 +448,8 @@ export function ProjectBoard({ projects, canMove, onMoved }: { projects: any[]; 
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<{ stage: string; index: number } | null>(null);
   const [local, setLocal] = useState<Record<string, { stage: string; pos: number }>>({});
+  // Big companies have thousands of projects in a stage: draw 40 per column and add more on request.
+  const [shown, setShown] = useState<Record<string, number>>({});
   const cols = (stages.data ?? []).filter((s) => s.active);
   if (stages.isLoading) return <Spinner />;
   if (!cols.length) return <Empty title="No stages yet">Add stages under Settings → Masters and onboarding → Project stages.</Empty>;
@@ -465,16 +469,18 @@ export function ProjectBoard({ projects, canMove, onMoved }: { projects: any[]; 
     <div className="-mx-1 overflow-x-auto pb-3">
       <div className="flex min-w-max gap-4 px-1">
         {cols.map((c) => {
-          const list = inCol(c.id);
+          const all = inCol(c.id);
+          const limit = shown[c.id] ?? 40;
+          const list = all.slice(0, limit);
           return (
             <section key={c.id} className={cx("flex w-[300px] shrink-0 flex-col rounded-2xl bg-black/[.035] dark:bg-white/5", over?.stage === c.id && "ring-2 ring-[var(--brand)]/40")}
               onDragOver={(e) => { if (!dragId) return; e.preventDefault(); if (!list.length || over?.stage !== c.id) setOver({ stage: c.id, index: list.length }); }}
               onDrop={(e) => { e.preventDefault(); drop(c.id, over?.stage === c.id ? over!.index : list.length); }}>
               <header className="flex items-center justify-between px-4 pb-2 pt-3.5">
                 <h3 className="text-[14.5px] font-bold">{c.name}</h3>
-                <span className="rounded-full bg-[var(--card)] px-2 py-0.5 text-[12px] font-bold tabnum text-[var(--muted)] ring-1 ring-[var(--line)]">{list.length}</span>
+                <span className="rounded-full bg-[var(--card)] px-2 py-0.5 text-[12px] font-bold tabnum text-[var(--muted)] ring-1 ring-[var(--line)]">{all.length.toLocaleString()}</span>
               </header>
-              <div className="grid max-h-[calc(100vh-280px)] content-start gap-2 overflow-y-auto px-2.5 pb-3">
+              <div className="grid max-h-[calc(100vh-280px)] grid-cols-[minmax(0,1fr)] content-start gap-2 overflow-y-auto px-2.5 pb-3">
                 {list.map((p, i) => {
                   const movable = canMove(p);
                   return (
@@ -483,24 +489,35 @@ export function ProjectBoard({ projects, canMove, onMoved }: { projects: any[]; 
                       <article draggable={movable} onDragStart={(e) => { setDragId(p.id); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => { setDragId(null); setOver(null); }}
                         onDragOver={(e) => { if (!dragId) return; e.preventDefault(); e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setOver({ stage: c.id, index: e.clientY < r.top + r.height / 2 ? i : i + 1 }); }}
                         onClick={() => nav(`/projects/${p.id}`)}
-                        className={cx("cursor-pointer rounded-xl border border-[var(--line)] bg-[var(--card)] p-3 shadow-sm transition hover:border-[var(--brand)]/50", movable && "active:cursor-grabbing", dragId === p.id && "opacity-40")}>
+                        className={cx("min-w-0 cursor-pointer rounded-xl border border-[var(--line)] bg-[var(--card)] px-3 py-2.5 shadow-sm transition hover:border-[var(--brand)]/50", movable && "active:cursor-grabbing", dragId === p.id && "opacity-40")}>
                         <div className="flex items-start justify-between gap-2">
-                          <h4 className="line-clamp-2 text-[14px] font-semibold leading-snug">{p.name}</h4>
+                          <h4 className="line-clamp-2 min-w-0 text-[13.5px] font-semibold leading-snug">{p.name}</h4>
                           {p.status !== "active" && <Pill status={p.status} />}
                         </div>
-                        <p className="mt-0.5 truncate text-[12.5px] text-[var(--muted)]">{p.client_name}{p.code ? ` · ${p.code}` : ""}</p>
-                        <div className="mt-2.5 flex items-center justify-between gap-2">
-                          <div className="flex -space-x-1.5">
-                            {[...(p.pms ?? []), ...(p.tls ?? [])].slice(0, 4).map((u: any) => <span key={u.id} title={u.name} className="rounded-full ring-2 ring-[var(--card)]"><Avatar id={u.id} name={u.name} size={24} /></span>)}
-                          </div>
-                          <span className="text-[12px] text-[var(--muted)]">{p.is_internal ? "Internal" : p.type === "fixed" ? "Fixed" : p.type === "retainer" ? "Retainer" : "Hourly"} · <span className="tabnum">{hrs(p.logged_minutes)}</span></span>
+                        {/* Imported projects are often named after the client: only show the client when it adds something. */}
+                        {(p.client_name && !norm(p.name).includes(norm(p.client_name))) || p.code ? (
+                          <p className="mt-0.5 truncate text-[12px] text-[var(--muted)]">{[p.client_name && !norm(p.name).includes(norm(p.client_name)) ? p.client_name : "", p.code].filter(Boolean).join(" · ")}</p>
+                        ) : null}
+                        <div className="mt-2 flex min-w-0 items-center gap-2 text-[12px] text-[var(--muted)]">
+                          {[...(p.pms ?? []), ...(p.tls ?? [])].length > 0 && (
+                            <div className="flex shrink-0 -space-x-1.5">
+                              {[...(p.pms ?? []), ...(p.tls ?? [])].slice(0, 3).map((u: any) => <span key={u.id} title={u.name} className="rounded-full ring-2 ring-[var(--card)]"><Avatar id={u.id} name={u.name} size={22} /></span>)}
+                            </div>
+                          )}
+                          <span className="truncate">{p.is_internal ? "Internal" : p.type === "fixed" ? "Fixed" : p.type === "retainer" ? "Retainer" : "Hourly"}{p.open_tasks > 0 ? ` · ${p.open_tasks} open task${p.open_tasks === 1 ? "" : "s"}` : ""}</span>
+                          <span className="ml-auto shrink-0 font-semibold tabnum text-[var(--text)]">{hrs(p.logged_minutes)}</span>
                         </div>
-                        {p.open_tasks > 0 && <p className="mt-1.5 text-[12px] text-[var(--muted)]">{p.open_tasks} open task{p.open_tasks === 1 ? "" : "s"}</p>}
                       </article>
                     </Fragment>
                   );
                 })}
                 {over?.stage === c.id && over?.index === list.length && dragId && <div className="h-1 rounded bg-[var(--brand)]/50" />}
+                {all.length > limit && (
+                  <button type="button" onClick={() => setShown((m) => ({ ...m, [c.id]: limit + 40 }))}
+                    className="rounded-xl border border-dashed border-[var(--line)] py-2 text-[12.5px] font-semibold text-[var(--muted)] hover:border-[var(--brand)]/50 hover:text-[var(--text)]">
+                    Show 40 more · {(all.length - limit).toLocaleString()} left
+                  </button>
+                )}
                 {!list.length && <p className="rounded-xl border border-dashed border-[var(--line)] px-3 py-6 text-center text-[12.5px] text-[var(--muted)]">Drop a project here</p>}
               </div>
             </section>

@@ -221,7 +221,7 @@ describe("non-project time on the sheet", () => {
 });
 
 describe("client and project set-up as in the guide", () => {
-  const setup = (b: any) => api("post", "/projects/setup", owner).send({ kind: "client", clientId: ids.newClient, startDate: today, ...b });
+  const setup = (b: any) => api("post", "/projects/setup", owner).send({ kind: "client", channel: "direct", clientId: ids.newClient, startDate: today, ...b });
 
   it("saves the client's legal name and payment terms, and takes the GST state from the GSTIN", async () => {
     const c = await api("post", "/clients", owner).send({ name: "Mehta Exports", country: "IN", contactName: "Arjun Mehta", email: "arjun@mehta.test", legalName: "Mehta Exports Pvt Ltd", taxId: "27AAECM1234F1Z5", dueDays: 15 });

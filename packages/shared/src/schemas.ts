@@ -255,7 +255,8 @@ export const projectSetupSchema = z.object({
   // billing terms
   billing: z.enum(["hourly", "fixed", "retainer"]).default("hourly"),
   currency: z.string().trim().length(3, "Pick a currency").transform((v) => v.toUpperCase()).default("USD"),
-  channel: z.enum(["direct", "marketplace"]).default("direct"),
+  // No default: a client project must say whether it is billed directly or through a marketplace.
+  channel: z.enum(["direct", "marketplace"]).optional(),
   marketplace: z.string().trim().max(60).default(""),
   contractRef: z.string().trim().max(120).default(""),
   invoiceMode: z.enum(["auto", "manual"]).default("auto"),

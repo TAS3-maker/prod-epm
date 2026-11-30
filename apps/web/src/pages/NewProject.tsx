@@ -89,7 +89,7 @@ export function NewProject() {
   const [f, setF] = useState({
     clientId: params.get("clientId") ?? "", name: "", description: "", sourceId: null as string | null, accountId: null as string | null, communicationTypeIds: [] as string[], startDate: nextMonday(),
     ndaStatus: "not_needed", ndaSignedOn: "", msaStatus: "not_needed", msaSignedOn: "", internalTag: "In-House", budgetMinutes: null as number | null,
-    billing: "hourly" as Billing, currency: home, channel: "direct", marketplace: "Upwork", contractRef: "", invoiceMode: "auto", dueDays: 7,
+    billing: "hourly" as Billing, currency: home, channel: "", marketplace: "Upwork", contractRef: "", invoiceMode: "auto", dueDays: 7,
     hourlyRateMinor: 40_00 as number | null, cycle: "week", capOn: true, clientCapMinutes: 160 * 60 as number | null,
     retainerKind: "hours", feeMinor: 2000_00 as number | null, retainerPeriod: "month", firstInvoiceOn: "", retainerMinutes: 40 * 60 as number | null,
     timeTracking: true, authEnabled: true, authPeriod: "week", authScope: "shared", authMinutes: 35 * 60 as number | null,
@@ -230,7 +230,7 @@ export function NewProject() {
 
   // ---------- 02 Billing terms ----------
   const curSel = <Field label="Currency" required error={E.currency}><CurrencyPicker value={f.currency} onChange={(c) => set({ currency: c })} /></Field>;
-  const chSel = <Field label="Billing channel"><Choose value={f.channel} onChange={(v) => set({ channel: v })} options={[["direct", "Direct Client"], ["marketplace", "Marketplace"]]} /></Field>;
+  const chSel = <Field label="Billing channel" required error={E.channel}><Choose value={f.channel} placeholder="Direct client or marketplace" onChange={(v) => set({ channel: v })} options={[["direct", "Direct Client"], ["marketplace", "Marketplace"]]} /></Field>;
   const mkt = f.channel === "marketplace" && (
     <div className="mt-4 grid gap-4 sm:grid-cols-2">
       <Field label="Marketplace" required error={E.marketplace}><Combobox value={f.marketplace} clearable={false} onChange={(x) => set({ marketplace: x ?? "Upwork" })} onCreate={async (n) => n} options={[...new Set([...MARKETPLACES, f.marketplace])].map((x) => ({ value: x, label: x }))} /></Field>
@@ -372,7 +372,7 @@ export function NewProject() {
     r("Pricing", f.billing === "hourly" ? "Hourly (time & materials) · Billed in arrears" : f.billing === "fixed" ? "Fixed price · Milestones" : `Retainer · ${f.retainerKind === "hours" ? `${h(f.retainerMinutes) || 0} h block` : "Flat fee"} · per ${frequencyPeriod(f.retainerPeriod)}`);
     if (source) r("Source", needsAccount && account ? `${source.name} · ${account.account_ref ? `ID: ${account.account_ref} (${account.name})` : account.name}` : source.name);
     if (f.communicationTypeIds.length) r("Communication", (comms.data ?? []).filter((c: any) => f.communicationTypeIds.includes(c.id)).map((c: any) => c.name).join(", "));
-    r("Billing channel", f.channel === "marketplace" ? `${f.marketplace}${f.contractRef ? ` · ${f.contractRef}` : ""}` : "Direct client");
+    r("Billing channel", f.channel === "marketplace" ? `${f.marketplace}${f.contractRef ? ` · ${f.contractRef}` : ""}` : f.channel === "direct" ? "Direct client" : "Not picked yet");
     r(f.billing === "hourly" ? "Rate" : f.billing === "fixed" ? "Price" : "Fee", f.billing === "hourly" ? `${m(f.hourlyRateMinor)}/h` : f.billing === "fixed" ? m(msTotal) : `${m(f.feeMinor)} per ${frequencyPeriod(f.retainerPeriod)}`);
     const dueTxt = f.dueDays ? `due ${f.dueDays} days after` : "due on receipt";
     r("Invoices", (f.channel === "marketplace" ? `${f.marketplace} · ` : "") + (f.billing === "hourly" ? `${frequencyShort(f.cycle)} · ${f.invoiceMode === "manual" ? "manual, by the billing manager" : "automatic at cycle close"}`
