@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Download, ListFilter, RotateCcw, Undo2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Download, ListFilter, RotateCcw, Undo2, X } from "lucide-react";
 import { formatMinutes } from "@eszy/shared";
 import { download, get, post, qs } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -158,30 +158,52 @@ function DayList({ data, page, size, setPage, setSize, loading, canApprove, onDe
   const entries = new Map<string, any[]>();
   for (const r of data.rows) entries.set(r.sheet_id, [...(entries.get(r.sheet_id) ?? []), r]);
   const n = data.day_total ?? days.length;
+  // Days start collapsed to one line each; open one by clicking it, or all at once.
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const allOpen = days.length > 0 && days.every((x) => open.has(x.sheet_id));
+  const toggle = (id: string) => setOpen((o) => { const m = new Set(o); m.has(id) ? m.delete(id) : m.add(id); return m; });
   if (!days.length) return <Card><p className="py-8 text-center text-[14px] text-[var(--muted)]">{empty}</p></Card>;
   return (
     <div className={cx("transition-opacity", loading && "opacity-60")}>
       <div className="mb-2 flex items-center justify-between px-1 text-[13px] text-[var(--muted)]">
         <span>{n.toLocaleString()} {n === 1 ? "day" : "days"} · {(data.total ?? 0).toLocaleString()} entries</span>
-        <span>Total <b className="tabnum text-[var(--text)]">{total}</b></span>
+        <span className="inline-flex items-center gap-4">
+          <button type="button" className="font-semibold text-[var(--brand)] hover:underline" onClick={() => setOpen(allOpen ? new Set() : new Set(days.map((x) => x.sheet_id)))}>
+            {allOpen ? "Collapse all" : "Expand all"}
+          </button>
+          <span>Total <b className="tabnum text-[var(--text)]">{total}</b></span>
+        </span>
       </div>
-      <div className="space-y-3">
-        {days.map((x) => (
+      <div className="space-y-2">
+        {days.map((x) => {
+          const isOpen = open.has(x.sheet_id);
+          const list = entries.get(x.sheet_id) ?? [];
+          const byKind = new Map<string, number>();
+          for (const r of list) byKind.set(r.category, (byKind.get(r.category) ?? 0) + r.minutes);
+          return (
           <section key={x.sheet_id} className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)] shadow-[0_1px_2px_rgba(16,24,40,.05)]">
-            <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-[var(--line)] bg-black/[.015] px-4 py-3 dark:bg-white/[.03]">
-              <Link to={`/people/${x.user_id}`} className="min-w-[200px] flex-1 hover:underline"><Person id={x.user_id} name={x.user_name} sub={x.team_name} size={32} /></Link>
+            <header role="button" tabIndex={0} aria-expanded={isOpen} onClick={() => toggle(x.sheet_id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(x.sheet_id); } }}
+              className={cx("flex cursor-pointer flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2.5 hover:bg-black/[.02] dark:hover:bg-white/[.04]", isOpen && "border-b border-[var(--line)] bg-black/[.015] dark:bg-white/[.03]")}>
+              {isOpen ? <ChevronDown className="size-4 shrink-0 text-[var(--muted)]" /> : <ChevronRight className="size-4 shrink-0 text-[var(--muted)]" />}
+              <Link to={`/people/${x.user_id}`} onClick={(e) => e.stopPropagation()} className="w-[230px] min-w-0 shrink-0 hover:underline"><Person id={x.user_id} name={x.user_name} sub={x.team_name} size={30} /></Link>
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-[12.5px] text-[var(--muted)]">
+                <span>{x.entries} {x.entries === 1 ? "entry" : "entries"}</span>
+                {[...byKind].map(([k, m]) => (
+                  <span key={k} className={cx("rounded-md px-1.5 py-0.5 font-semibold", KIND_CHIP[k] ?? KIND_CHIP.billable)}>{CATS.find((c) => c.key === k)?.label ?? k} {hrs(m)}</span>
+                ))}
+              </span>
               <span className="whitespace-nowrap text-[13.5px] font-semibold">{fmtDate(x.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>
               <span className="inline-flex items-center gap-2 whitespace-nowrap text-[13px] text-[var(--muted)]"><span className={cx("size-2 rounded-full", STATUS_DOT[x.status] ?? STATUS_DOT.draft)} />{dayStatus(x)}</span>
               <span className="ml-auto whitespace-nowrap text-[17px] font-bold tabnum">{hrs(x.minutes)}</span>
               {canApprove && x.status === "submitted" && (
-                <span className="inline-flex gap-1">
+                <span className="inline-flex gap-1" onClick={(e) => e.stopPropagation()}>
                   <Button size="sm" variant="ghost" title="Send the day back" aria-label="Send the day back" onClick={() => onDecide(x, "reject")}><Undo2 className="size-4" /></Button>
                   <Button size="sm" title="Approve the day" aria-label="Approve the day" onClick={() => onDecide(x, "approve")}><Check className="size-4" />Approve</Button>
                 </span>
               )}
             </header>
-            <ul className="divide-y divide-[var(--line)]">
-              {(entries.get(x.sheet_id) ?? []).map((r) => {
+            {isOpen && <ul className="divide-y divide-[var(--line)]">
+              {list.map((r) => {
                 const [ist, ilabel] = INVOICE_STATE_PILL[r.invoice_state] ?? INVOICE_STATE_PILL.not_invoiced;
                 return (
                   <li key={r.id} className="grid gap-x-5 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_auto]">
@@ -204,9 +226,10 @@ function DayList({ data, page, size, setPage, setSize, loading, canApprove, onDe
                   </li>
                 );
               })}
-            </ul>
+            </ul>}
           </section>
-        ))}
+          );
+        })}
       </div>
       <div className="mt-3 rounded-2xl border border-[var(--line)] bg-[var(--card)]">
         <Pager page={page} pages={Math.max(1, Math.ceil(n / size))} setPage={setPage} total={n} size={size} setSize={setSize} noun="days" />
