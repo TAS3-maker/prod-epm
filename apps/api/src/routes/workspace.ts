@@ -46,6 +46,17 @@ const LISTS: Record<string, { table: string; extra?: string[] }> = {
   "activity-types": { table: "activity_types" },
   "project-accounts": { table: "project_accounts", extra: ["source_id", "profile_url"] },
   "project-stages": { table: "project_stages" },
+  industries: { table: "industries" },
+  services: { table: "services" },
+  "lost-reasons": { table: "lost_reasons" },
+  "nonproject-activities": { table: "nonproject_activities" },
+};
+/** How many leads and projects use each item, so people can see what's safe to hide. */
+const USAGE: Record<string, string> = {
+  industries: "(SELECT count(*)::int FROM leads l WHERE l.industry_id = x.id) AS lead_count",
+  services: "(SELECT count(*)::int FROM leads l WHERE x.id = ANY(l.service_ids)) AS lead_count, (SELECT count(*)::int FROM projects p WHERE x.id = ANY(p.service_ids)) AS project_count",
+  lost_reasons: "(SELECT count(*)::int FROM leads l WHERE l.lost_reason_id = x.id) AS lead_count",
+  nonproject_activities: "(SELECT coalesce(sum(e.minutes),0)::int FROM time_entries e WHERE e.nonproject_activity_id = x.id) AS logged_minutes",
 };
 workspaceRouter.get("/lists/:list", h(async (req, db) => {
   const l = LISTS[String(req.params.list)];
@@ -64,6 +75,7 @@ workspaceRouter.get("/lists/:list", h(async (req, db) => {
   if (l.table === "project_stages") {
     return (await db.query("SELECT s.*, (SELECT count(*)::int FROM projects p WHERE p.stage_id = s.id) AS project_count FROM project_stages s ORDER BY s.active DESC, s.position, s.name")).rows;
   }
+  if (USAGE[l.table]) return (await db.query(`SELECT x.*, ${USAGE[l.table]} FROM ${l.table} x ORDER BY x.active DESC, x.name`)).rows;
   return (await db.query(`SELECT * FROM ${l.table} ORDER BY active DESC, name`)).rows;
 }));
 const listSchema = z.object({
@@ -74,8 +86,10 @@ const listSchema = z.object({
 workspaceRouter.post("/lists/:list", h(async (req, db) => {
   const l = LISTS[String(req.params.list)];
   if (!l) throw notFound();
-  const inline = ["project_sources", "project_accounts", "communication_types"].includes(l.table);
-  if (!can(req, "masters.manage") && !can(req, "settings.manage") && !can(req, "projects.manage") && !(inline && can(req, "clients.manage"))) throw forbidden();
+  const inline = ["project_sources", "project_accounts", "communication_types", "industries", "services"].includes(l.table);
+  // Salespeople can add a source, industry or service straight from the lead form.
+  const salesInline = ["project_sources", "industries", "services", "lost_reasons"].includes(l.table) && can(req, "leads.create");
+  if (!can(req, "masters.manage") && !can(req, "settings.manage") && !can(req, "projects.manage") && !(inline && can(req, "clients.manage")) && !salesInline) throw forbidden();
   const b = listSchema.parse(req.body);
   if (l.table !== "project_accounts") {
     const same = (await db.query(`SELECT * FROM ${l.table} WHERE lower(name) = lower($1)`, [b.name])).rows[0];
@@ -89,6 +103,10 @@ workspaceRouter.post("/lists/:list", h(async (req, db) => {
     return (await db.query("INSERT INTO project_accounts (tenant_id, name, source_id, profile_url) VALUES ($1,$2,$3,$4) RETURNING *", [req.tenant!.id, b.name, b.sourceId ?? null, b.profileUrl ?? ""])).rows[0];
   }
   if (l.table === "activity_types") return (await db.query("INSERT INTO activity_types (tenant_id, name, category) VALUES ($1,$2,$3) RETURNING *", [req.tenant!.id, b.name, b.category ?? "billable"])).rows[0];
+  if (l.table === "nonproject_activities") {
+    if (b.category === "billable") throw badRequest("Non-project time is never billable: pick no work or in-house");
+    return (await db.query("INSERT INTO nonproject_activities (tenant_id, name, category) VALUES ($1,$2,$3) RETURNING *", [req.tenant!.id, b.name, b.category ?? "no_work"])).rows[0];
+  }
   return (await db.query(`INSERT INTO ${l.table} (tenant_id, name) VALUES ($1,$2) RETURNING *`, [req.tenant!.id, b.name])).rows[0];
 }));
 workspaceRouter.put("/lists/:list/:id", requirePerm("masters.manage", "settings.manage", "projects.manage"), h(async (req, db) => {
@@ -98,6 +116,10 @@ workspaceRouter.put("/lists/:list/:id", requirePerm("masters.manage", "settings.
   const id = uuid.parse(req.params.id);
   await db.query(`UPDATE ${l.table} SET name = coalesce($2,name), active = coalesce($3,active) WHERE id = $1`, [id, b.name ?? null, b.active ?? null]);
   if (l.table === "activity_types" && b.category) await db.query("UPDATE activity_types SET category = $2 WHERE id = $1", [id, b.category]);
+  if (l.table === "nonproject_activities" && b.category) {
+    if (b.category === "billable") throw badRequest("Non-project time is never billable: pick no work or in-house");
+    await db.query("UPDATE nonproject_activities SET category = $2 WHERE id = $1", [id, b.category]);
+  }
   if (l.table === "project_stages") await db.query("UPDATE project_stages SET position = coalesce($2, position), is_done = coalesce($3, is_done) WHERE id = $1", [id, b.position ?? null, b.isDone ?? null]);
   if (l.table === "project_accounts") await db.query("UPDATE project_accounts SET source_id = CASE WHEN $2 THEN $3::uuid ELSE source_id END, profile_url = coalesce($4, profile_url) WHERE id = $1", [id, b.sourceId !== undefined, b.sourceId ?? null, b.profileUrl ?? null]);
   return { ok: true };

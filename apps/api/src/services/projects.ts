@@ -1,5 +1,5 @@
 import type { Db } from "@eszy/db";
-import { FREQUENCY_LABEL, capPeriodsPerInvoice, firstRun, isWeekly, nextRun, upcomingRuns, type CompanySettings, type ProjectInput } from "@eszy/shared";
+import { FREQUENCY_LABEL, ONBOARDING_KEYS, capPeriodsPerInvoice, firstRun, isWeekly, nextRun, upcomingRuns, type CompanySettings, type ProjectInput } from "@eszy/shared";
 import { badRequest, conflict, notFound } from "../lib/errors";
 import { addDays, addPeriod, periodBounds } from "../lib/dates";
 import { recordPayment, runProjectBilling } from "./invoices";
@@ -10,6 +10,8 @@ const split = (total: number, n: number) => Array.from({ length: n }, (_, i) => 
 
 /** Turns the project set-up into billing lines: the schedule of hours and money the client agreed to. */
 export function planBillingLines(p: ProjectInput, start: string): Line[] {
+  // A retainer has no plan of lines: each period's fee is invoiced on its own schedule.
+  if (p.type === "retainer") return [];
   if (p.type === "fixed") {
     const price = p.priceMinor ?? p.billingLines.reduce((a, l) => a + l.amountMinor, 0);
     const est = p.estimatedMinutes ?? p.billingLines.reduce((a, l) => a + l.minutes, 0);
@@ -68,12 +70,15 @@ export function planBillingLines(p: ProjectInput, start: string): Line[] {
   return lines;
 }
 
-export async function createProject(db: Db, tenantId: string, settings: CompanySettings, input: ProjectInput, by: string, today: string, maxProjects?: number | null) {
+export async function createProject(db: Db, tenantId: string, settings: CompanySettings, input: ProjectInput, by: string, today: string, maxProjects?: number | null,
+  /** Extra columns set right after the project is saved, before anything is invoiced (currency, invoice mode…). */
+  extra: Record<string, unknown> = {}) {
   if (maxProjects != null) {
-    const n = (await db.query("SELECT count(*)::int AS n FROM projects WHERE status <> 'ended'")).rows[0].n;
+    const n = (await db.query("SELECT count(*)::int AS n FROM projects WHERE status <> 'ended' AND system_kind IS NULL")).rows[0].n;
     if (n >= maxProjects) throw conflict(`Your plan allows ${maxProjects} open projects. End a project or move to a bigger plan.`);
   }
-  const client = (await db.query("SELECT id FROM clients WHERE id = $1", [input.clientId])).rows[0];
+  // Internal work hangs on the company's hidden internal client; client work needs a real client.
+  const client = (await db.query("SELECT id FROM clients WHERE id = $1 AND (NOT is_system OR $2)", [input.clientId, !!input.isInternal])).rows[0];
   if (!client) throw notFound("Client not found");
   if (input.invoicing === "recurring" && input.type === "hourly" && !input.billingPeriod) throw badRequest("Recurring invoices need a billing period (week or month)");
   const start = input.startDate ?? today;
@@ -129,8 +134,19 @@ export async function createProject(db: Db, tenantId: string, settings: CompanyS
     [p.id, sched.frequency, isWeekly(sched.frequency) ? sched.weekday : null, isWeekly(sched.frequency) ? null : sched.monthDay, sched.startsOn]);
   await db.query("UPDATE projects SET is_internal = $2, estimator_user_id = $3, caller_user_id = $4, tags = $5 WHERE id = $1",
     [p.id, input.isInternal ?? false, input.estimatorUserId ?? null, input.callerUserId ?? null, input.tags ?? []]);
+  // Services, contracts and the onboarding checklist. A signed contract without a date counts as signed today.
+  const checklist = Object.fromEntries(Object.entries(input.onboarding ?? {}).filter(([k, v]) => ONBOARDING_KEYS.includes(k) && v));
+  await db.query(
+    "UPDATE projects SET service_ids = $2, nda_status = $3, nda_signed_on = $4, msa_status = $5, msa_signed_on = $6, onboarding = $7 WHERE id = $1",
+    [p.id, input.serviceIds ?? [], input.ndaStatus ?? "not_needed", input.ndaStatus === "signed" ? input.ndaSignedOn ?? today : null,
+      input.msaStatus ?? "not_needed", input.msaStatus === "signed" ? input.msaSignedOn ?? today : null, JSON.stringify(checklist)]);
   const pmIds = [...new Set([input.pmUserId, ...(input.pmIds ?? [])].filter(Boolean) as string[])];
   if (!input.pmUserId && pmIds[0]) await db.query("UPDATE projects SET pm_user_id = $2 WHERE id = $1", [p.id, pmIds[0]]);
+  const cols = Object.keys(extra);
+  if (cols.length) {
+    await db.query(`UPDATE projects SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(", ")} WHERE id = $1`, [p.id, ...cols.map((c) => extra[c])]);
+    Object.assign(p, extra);
+  }
   const stage = input.stageId ?? (await db.query("SELECT id FROM project_stages WHERE active ORDER BY position LIMIT 1")).rows[0]?.id ?? null;
   if (stage) await db.query("UPDATE projects SET stage_id = $2 WHERE id = $1", [p.id, stage]);
   for (const m of pmIds) await db.query("INSERT INTO project_members (tenant_id, project_id, user_id, role, assigned_by) VALUES ($1,$2,$3,'pm',$4) ON CONFLICT (project_id, user_id) DO UPDATE SET role = 'pm'", [tenantId, p.id, m, by]);

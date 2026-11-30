@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Briefcase, Check, ChevronLeft, ChevronRight, Clock3, FileText, ListChecks, Pin, Plus, Radar, Send, StickyNote, Tag, Trash2, Undo2, Users } from "lucide-react";
+import { Briefcase, Building2, Check, ChevronLeft, ChevronRight, Clock3, FileText, Folder, Link2, ListChecks, Pin, Plus, Radar, Send, StickyNote, Tag, Trash2, Undo2, Users } from "lucide-react";
 import { AnimatePresence, Ring, motion } from "../components/magic";
 import { formatMinutes } from "@eszy/shared";
 import { get, post, put, qs } from "../lib/api";
@@ -10,7 +10,56 @@ import { Stat, Button, Card, CapBar, ErrorNote, HoursInput, Input, PageHeader, P
 import { EntriesTable } from "./EmployeeDetail";
 import { CATS } from "../components/Charts";
 
-interface Row { key: number; projectId: string; taskId: string | null; minutes: number | null; description: string; source: string; activityTypeId: string | null; category: "billable" | "inhouse" | "no_work" | null; trackerId: string | null; offline: boolean; offlineReason: string; open?: boolean; existing?: boolean }
+/** Client work, internal work (In-House, Product-Lab…), or time not on any project (no work, meetings, research). */
+type Kind = "client" | "internal" | "nonproject";
+interface Row { key: number; kind: Kind; projectId: string; taskId: string | null; minutes: number | null; description: string; source: string; activityTypeId: string | null; category: "billable" | "inhouse" | "no_work" | null; trackerId: string | null; offline: boolean; offlineReason: string; nonprojectActivityId: string | null; relatedProjectId: string | null; open?: boolean; existing?: boolean }
+const KINDS: { id: Kind; label: string; icon: React.ReactNode; hint: string }[] = [
+  { id: "client", label: "Client", icon: <Building2 />, hint: "Work for a client. Billable unless you pick in-house." },
+  { id: "internal", label: "Internal", icon: <Folder />, hint: "Your company's own projects. Never billed." },
+  { id: "nonproject", label: "Non-project", icon: <Clock3 />, hint: "No work, meetings, research and other time not on a project. Never billed." },
+];
+const QUICK = [30, 60, 120, 240, 480];
+const blank = { taskId: null, minutes: null, description: "", source: "eszy", activityTypeId: null, category: null, trackerId: null, offline: false, offlineReason: "", nonprojectActivityId: null, relatedProjectId: null };
+/** A new entry starts on client work if the person has a client project, then internal work, else non-project time. */
+function newRow(projects: any[], np?: { projectId: string }): Row {
+  const client = projects.find((p) => !p.isInternal), internal = projects.find((p) => p.isInternal);
+  const kind: Kind = client ? "client" : internal ? "internal" : "nonproject";
+  return { key: Date.now(), kind, projectId: (client ?? internal)?.id ?? np?.projectId ?? "", ...blank, open: true };
+}
+
+/** Client / Internal / Non-project, as a segmented control above the entry. Switching clears what doesn't fit the new kind. */
+function KindPicker({ r, projects, np, set }: { r: Row; projects: any[]; np: { projectId: string }; set: (patch: Partial<Row>) => void }) {
+  const pick = (k: Kind) => {
+    if (k === r.kind) return;
+    const first = k === "nonproject" ? null : projects.find((p) => (k === "internal") === !!p.isInternal);
+    set({ ...blank, kind: k, projectId: k === "nonproject" ? np.projectId : first?.id ?? "", minutes: r.minutes, description: r.description });
+  };
+  return (
+    <div className="mb-4">
+      <div role="radiogroup" aria-label="Kind of time" className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg)] p-1 ring-1 ring-[var(--line)]">
+        {KINDS.map((k) => (
+          <button key={k.id} type="button" role="radio" aria-checked={r.kind === k.id} onClick={() => pick(k.id)}
+            className={cx("flex items-center justify-center gap-2 rounded-lg py-2 text-[14px] font-semibold transition [&_svg]:size-4", r.kind === k.id ? "bg-[var(--card)] text-[var(--brand)] shadow-sm ring-1 ring-[var(--brand-2)]/40 dark:text-white" : "text-[var(--muted)] hover:text-[var(--text)]")}>
+            {k.icon}{k.label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-[13px] text-[var(--muted)]">{KINDS.find((k) => k.id === r.kind)!.hint}</p>
+    </div>
+  );
+}
+
+/** Time spent, with one-tap amounts. */
+function TimeField({ r, locked, set }: { r: Row; locked: boolean; set: (patch: Partial<Row>) => void }) {
+  return (
+    <label className="block"><Label icon={<Clock3 />} required>Time spent</Label>
+      <HoursInput aria-label="Time spent" value={r.minutes} disabled={locked} onChange={(m) => set({ minutes: m })} />
+      {!locked && <span className="mt-1.5 flex flex-wrap gap-1">{QUICK.map((m) => (
+        <button key={m} type="button" onClick={() => set({ minutes: m })} className={cx("rounded-md px-2 py-0.5 text-[12px] font-semibold transition", r.minutes === m ? "bg-[var(--brand-soft)] text-[var(--brand)] dark:text-white" : "text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--text)]")}>{m / 60} h</button>
+      ))}</span>}
+    </label>
+  );
+}
 const SOURCES = ["eszy", "Upwork", "Toggl", "Jira", "Other"];
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const shift = (d: string, n: number) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return iso(x); };
@@ -104,11 +153,14 @@ function DaySheet() {
   const [busy, setBusy] = useState<"save" | "submit" | null>(null);
   useEffect(() => {
     if (!q.data) return;
-    setRows(q.data.entries.map((e: any, i: number) => ({ key: i, projectId: e.project_id, taskId: e.task_id, minutes: e.minutes, description: e.description, source: e.source,
-      activityTypeId: e.activity_type_id, category: e.chosen_category ?? e.category ?? null, trackerId: e.tracker_id, offline: e.offline, offlineReason: e.offline_reason, open: false, existing: true })));
+    const np = q.data.nonProject?.projectId;
+    const kindOf = (pid: string): Kind => (pid === np ? "nonproject" : q.data.projects.find((x: any) => x.id === pid)?.isInternal ? "internal" : "client");
+    setRows(q.data.entries.map((e: any, i: number) => ({ key: i, kind: kindOf(e.project_id), projectId: e.project_id, taskId: e.task_id, minutes: e.minutes, description: e.description, source: e.source,
+      activityTypeId: e.activity_type_id, category: e.chosen_category ?? e.category ?? null, trackerId: e.tracker_id, offline: e.offline, offlineReason: e.offline_reason,
+      nonprojectActivityId: e.nonproject_activity_id ?? null, relatedProjectId: e.related_project_id ?? null, open: false, existing: true })));
     setErr(null);
-    if (!q.data.entries.length && !(q.data.sheet && ["submitted", "approved"].includes(q.data.sheet.status)) && q.data.editable && q.data.projects?.length) {
-      setRows([{ key: Date.now(), projectId: q.data.projects[0]?.id ?? "", taskId: null, minutes: null, description: "", source: "eszy", activityTypeId: null, category: null, trackerId: null, offline: false, offlineReason: "", open: true }]);
+    if (!q.data.entries.length && !(q.data.sheet && ["submitted", "approved"].includes(q.data.sheet.status)) && q.data.editable) {
+      setRows([newRow(q.data.projects, q.data.nonProject)]);
     }
   }, [q.data]);
 
@@ -118,14 +170,21 @@ function DaySheet() {
   const total = rows.reduce((a, r) => a + (r.minutes ?? 0), 0);
   const expected = d.expected.minutes as number;
   const projects = d.projects as any[];
+  const np = d.nonProject as { projectId: string; activities: any[] };
+  // Every project an entry can point at, including the hidden "Non-project time" one, for names and kinds of work.
+  const allProjects = [...projects, { id: np.projectId, name: "Non-project", isInternal: true, tasks: [] }];
+  const npAct = (r: Row) => np.activities.find((a) => a.id === r.nonprojectActivityId);
   const go = (n: number) => setParams({ date: shift(date, n) });
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: me!.settings.locale.timezone }).format(new Date());
 
   const save = async (andSubmit: boolean) => {
     setErr(null); setBusy(andSubmit ? "submit" : "save");
     try {
+      const noActivity = rows.filter((r) => r.kind === "nonproject" && r.minutes && !r.nonprojectActivityId).length;
+      if (noActivity) throw new Error("Pick an activity for the non-project time, e.g. Team meeting or Waiting for client.");
       const entries = rows.filter((r) => r.projectId && r.minutes).map((r) => ({ projectId: r.projectId, taskId: r.taskId, minutes: r.minutes!, description: r.description, source: r.source,
-        activityTypeId: r.activityTypeId, category: simple ? r.category ?? defaultCat(r.projectId) : null, trackerId: r.trackerId, offline: r.offline, offlineReason: r.offlineReason }));
+        activityTypeId: r.activityTypeId, category: simple ? r.category ?? defaultCat(r.projectId) : null, trackerId: r.trackerId, offline: r.offline, offlineReason: r.offlineReason,
+        nonprojectActivityId: r.kind === "nonproject" ? r.nonprojectActivityId : null, relatedProjectId: r.kind === "nonproject" ? r.relatedProjectId : null }));
       if (andSubmit) {
         const missing = rows.filter((r) => r.projectId && r.minutes && !r.description.trim()).length;
         if (missing) throw new Error(`Add a narration (what you did) to ${missing === 1 ? "the entry" : `all ${missing} entries`} before submitting.`);
@@ -145,6 +204,7 @@ function DaySheet() {
   /** The kinds of work a project allows: client projects are billable (or in-house); internal ones are in-house or no work. */
   const catsFor = (pid: string) => (projects.find((x) => x.id === pid)?.isInternal ? ["inhouse", "no_work"] : ["billable", "inhouse"]);
   const catOf = (r: Row) => {
+    if (r.kind === "nonproject") return npAct(r)?.category ?? "no_work";
     if (simple) return r.category ?? defaultCat(r.projectId) ?? "billable";
     const p = projects.find((x) => x.id === r.projectId);
     if (p?.isInternal) return "inhouse";
@@ -152,7 +212,7 @@ function DaySheet() {
   };
   const byCat = CATS.map((c) => ({ ...c, minutes: rows.filter((r) => catOf(r) === c.key).reduce((x, r) => x + (r.minutes ?? 0), 0) }));
   const tone = expected && total > expected + 60 ? "over" : expected && total >= expected ? "ok" : undefined;
-  const addRow = () => setRows((rs) => [...rs, { key: Date.now(), projectId: projects[0]?.id ?? "", taskId: null, minutes: null, description: "", source: "eszy", activityTypeId: null, category: null, trackerId: null, offline: false, offlineReason: "", open: true }]);
+  const addRow = () => setRows((rs) => [...rs, newRow(projects, np)]);
   const status = d.sheet?.status ?? "none";
   const saved = rows.filter((r) => locked || !r.open);
   const editing = locked ? [] : rows.filter((r) => r.open);
@@ -214,7 +274,7 @@ function DaySheet() {
           {!d.editable && !(d.sheet && ["submitted", "approved"].includes(d.sheet.status)) && <BackdateRequest date={date} request={d.request} onDone={() => qc.invalidateQueries({ queryKey: ["sheet", date] })} />}
           {status === "rejected" && <Notice tone="late" icon={<Undo2 />}>Your TL sent this sheet back. Fix the entries and submit again.</Notice>}
           {!d.hasApprover && <p className="flex items-start gap-2 rounded-xl border border-[#f3d39a] bg-[#fff7e6] p-3 text-sm text-[#6b4100]"><Users className="mt-0.5 size-4 shrink-0" />You're not in a team with a Team Lead yet, so nobody can approve your sheet. Ask HR to add you to a team or set your reporting manager.</p>}
-          {projects.length === 0 ? (
+          {projects.length === 0 && !np ? (
             <Card>
               <div className="grid place-items-center px-6 py-10 text-center">
                 <span className="grid size-14 place-items-center rounded-2xl bg-brand-gradient text-white neon-ring"><Briefcase className="size-6" /></span>
@@ -226,25 +286,26 @@ function DaySheet() {
             <>
               {/* New entries and the one being edited, kept apart from the saved list. */}
               {!locked && d.editable && (
-                <Card title={editing.some((r) => r.existing) ? "Edit entry" : "New entry"} sub="Pick the project first; its tasks appear in the task list.">
+                <Card title={editing.some((r) => r.existing) ? "Edit entry" : "Log time"} sub={projects.length ? "Client work, internal work, or time not on a project." : "You're not on any project yet, so you can log non-project time: meetings, training, waiting for work."}>
                   <div className="grid gap-3">
                     <AnimatePresence initial={false}>
                       {editing.map((r) => {
-                        const p = projects.find((x) => x.id === r.projectId);
+                        const p = allProjects.find((x) => x.id === r.projectId);
                         const c = CATS.find((x) => x.key === catOf(r))!;
                         const mine = (p?.tasks ?? []).filter((t: any) => t.assignee_id === me!.user.id);
                         const others = (p?.tasks ?? []).filter((t: any) => t.assignee_id !== me!.user.id);
-                        const ready = !!(r.projectId && r.minutes && r.description.trim());
+                        const ready = !!(r.projectId && r.minutes && r.description.trim() && (r.kind !== "nonproject" || r.nonprojectActivityId));
                         return (
                           <motion.div key={r.key} layout initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 30, transition: { duration: 0.18 } }}
                             className="relative overflow-hidden rounded-xl border border-[var(--brand-2)]/40 bg-[var(--card)] p-4 pl-5">
                             <span aria-hidden className="absolute inset-y-3 left-0 w-1 rounded-r-full" style={{ background: c.color }} />
-                            <EntryFields r={r} p={p} mine={mine} others={others} locked={false} set={(patch) => set(r.key, patch)} projects={projects}
+                            <KindPicker r={r} projects={projects} np={np} set={(patch) => set(r.key, patch)} />
+                            <EntryFields r={r} p={p} mine={mine} others={others} locked={false} set={(patch) => set(r.key, patch)} projects={r.kind === "nonproject" ? projects : projects.filter((x) => (r.kind === "internal") === !!x.isInternal)} np={np}
                               simple={simple} cats={catsFor(r.projectId)} cat={catOf(r)} activityTypes={d.activityTypes} requireType={d.requireActivityType}
                               reasons={d.offlineReasons ?? []} otherReason={d.offlineReasonOther !== false} />
                             <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--line)] pt-3">
                               <Button size="sm" variant="ghost" onClick={() => setRows((rs) => (r.existing ? rs.map((x) => (x.key === r.key ? { ...x, open: false } : x)) : rs.filter((x) => x.key !== r.key)))}>{r.existing ? "Close" : "Clear"}</Button>
-                              <Button size="sm" disabled={!ready} title={ready ? undefined : "Fill in the project, time and narration"} onClick={() => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, open: false, existing: true } : x)))}><Check className="size-4" />{r.existing ? "Update entry" : "Add to sheet"}</Button>
+                              <Button size="sm" disabled={!ready} title={ready ? undefined : r.kind === "nonproject" ? "Pick an activity and fill in the time and note" : "Fill in the project, time and narration"} onClick={() => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, open: false, existing: true } : x)))}><Check className="size-4" />{r.existing ? "Update entry" : "Add to sheet"}</Button>
                             </div>
                           </motion.div>
                         );
@@ -266,11 +327,11 @@ function DaySheet() {
                 {saved.length ? (
                   <ul className="grid gap-2">
                     {saved.map((r) => {
-                      const p = projects.find((x) => x.id === r.projectId);
+                      const p = allProjects.find((x) => x.id === r.projectId);
                       const c = CATS.find((x) => x.key === catOf(r))!;
                       return (
                         <li key={r.key} className="group relative rounded-xl border border-[var(--line)] bg-[var(--card)] p-3 pr-10 transition hover:border-[var(--brand-2)]/40 hover:bg-[var(--bg)]/40">
-                          <EntrySummary r={r} p={p} cat={c} task={(p?.tasks ?? []).find((t: any) => t.id === r.taskId)?.title} activity={d.activityTypes.find((a: any) => a.id === r.activityTypeId)?.name}
+                          <EntrySummary r={r} p={p} cat={c} task={r.kind === "nonproject" ? projects.find((x) => x.id === r.relatedProjectId)?.name : (p?.tasks ?? []).find((t: any) => t.id === r.taskId)?.title} activity={r.kind === "nonproject" ? npAct(r)?.name : d.activityTypes.find((a: any) => a.id === r.activityTypeId)?.name}
                             onEdit={locked ? undefined : () => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, open: true } : x)))} />
                           {!locked && <button aria-label="Remove entry" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))} className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-[var(--muted)] opacity-60 hover:bg-[#fbe4da] hover:text-[#9c3a19] hover:opacity-100"><Trash2 className="size-4" /></button>}
                         </li>
@@ -356,10 +417,11 @@ function Label({ icon, children, required }: { icon: React.ReactNode; children: 
  * Tracking depends on the project: fixed-price projects aren't tracked; hourly ones are, and if the project allows offline hours
  * the person can switch tracking off and pick why.
  */
-function EntryFields({ r, p, mine, others, locked, set, projects, simple, cats, cat, activityTypes, requireType, reasons, otherReason }: {
-  r: Row; p: any; mine: any[]; others: any[]; locked: boolean; set: (patch: Partial<Row>) => void; projects: any[]; simple: boolean; cats: string[]; cat: string;
+function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, cats, cat, activityTypes, requireType, reasons, otherReason }: {
+  r: Row; p: any; mine: any[]; others: any[]; locked: boolean; set: (patch: Partial<Row>) => void; projects: any[]; np: { projectId: string; activities: any[] }; simple: boolean; cats: string[]; cat: string;
   activityTypes: any[]; requireType: boolean; reasons: string[]; otherReason: boolean;
 }) {
+  if (r.kind === "nonproject") return <NonProjectFields r={r} locked={locked} set={set} np={np} projects={projects} />;
   // Only client work on hourly projects is tracked; internal projects and fixed-price ones aren't.
   const hourly = p?.type === "hourly" && !p?.isInternal;
   const tracked = !r.offline;
@@ -367,14 +429,14 @@ function EntryFields({ r, p, mine, others, locked, set, projects, simple, cats, 
   const usingOther = r.offline && r.offlineReason && !reasons.includes(r.offlineReason);
   return (
     <div className="grid gap-3">
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_140px]">
+      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_200px]">
         <label className="block min-w-0"><Label icon={<Briefcase />} required>Project</Label>
-          <Select aria-label="Project" value={r.projectId} disabled={locked} onChange={(e) => set({ projectId: e.target.value, taskId: null, category: null, activityTypeId: null, offline: false, offlineReason: "", trackerId: null })} className="font-semibold">
-            <option value="">Pick a project…</option>
-            {projects.map((x) => <option key={x.id} value={x.id}>{x.name}{x.isInternal ? " (in-house)" : ""}</option>)}
+          <Select aria-label="Project" value={r.projectId} disabled={locked || !projects.length} onChange={(e) => set({ projectId: e.target.value, taskId: null, category: null, activityTypeId: null, offline: false, offlineReason: "", trackerId: null })} className="font-semibold">
+            <option value="">{projects.length ? "Pick a project…" : r.kind === "internal" ? "You're not on any internal project" : "You're not on any client project"}</option>
+            {projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </Select>
         </label>
-        <label className="block"><Label icon={<Clock3 />} required>Time spent</Label><HoursInput aria-label="Time spent" value={r.minutes} disabled={locked} onChange={(m) => set({ minutes: m })} /></label>
+        <TimeField r={r} locked={locked} set={set} />
       </div>
       <div className="grid gap-3 md:grid-cols-2">
         <label className="block min-w-0"><Label icon={<ListChecks />}>Task</Label>
@@ -452,6 +514,40 @@ function EntryFields({ r, p, mine, others, locked, set, projects, simple, cats, 
 
       <label className="block"><Label icon={<FileText />} required>Narration</Label>
         <Textarea rows={2} placeholder="What you did, e.g. built the checkout validation and fixed two layout bugs" value={r.description} disabled={locked} onChange={(e) => set({ description: e.target.value })} className="min-h-[64px]" />
+      </label>
+    </div>
+  );
+}
+
+/**
+ * Time not on a project: what it was (activity chips from the company's list), the project it was about if any (e.g. the
+ * one you were waiting on), the time and a note. Its kind of work comes from the activity: no work or in-house.
+ */
+function NonProjectFields({ r, locked, set, np, projects }: { r: Row; locked: boolean; set: (patch: Partial<Row>) => void; np: { activities: any[] }; projects: any[] }) {
+  const act = np.activities.find((a) => a.id === r.nonprojectActivityId);
+  return (
+    <div className="grid gap-3">
+      <div><Label icon={<Tag />} required>Activity</Label>
+        <div role="radiogroup" aria-label="Activity" className="flex flex-wrap gap-1.5">
+          {np.activities.map((a) => {
+            const on = a.id === r.nonprojectActivityId;
+            return <button key={a.id} type="button" role="radio" aria-checked={on} disabled={locked} title={a.category === "no_work" ? "Counts as no work" : "Counts as in-house work"} onClick={() => set({ nonprojectActivityId: a.id })}
+              className={cx("rounded-full px-3.5 py-1.5 text-[13.5px] ring-1 transition", on ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand)] ring-[var(--brand-2)]/60 dark:text-white" : "text-[var(--text)] ring-[var(--line)] hover:ring-[var(--brand-2)]/50")}>{a.name}</button>;
+          })}
+          {!np.activities.length && <span className="text-[13px] text-[var(--muted)]">No activities yet. An admin adds them under Masters → Non-project activities.</span>}
+        </div>
+      </div>
+      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_200px]">
+        <label className="block min-w-0"><Label icon={<Link2 />}>Related project <span className="font-normal">· optional</span></Label>
+          <Select value={r.relatedProjectId ?? ""} disabled={locked || !projects.length} onChange={(e) => set({ relatedProjectId: e.target.value || null })}>
+            <option value="">{projects.length ? (act?.category === "no_work" ? "Which project were you waiting on?" : "Which project was it for?") : "Not on any project"}</option>
+            {projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </Select>
+        </label>
+        <TimeField r={r} locked={locked} set={set} />
+      </div>
+      <label className="block"><Label icon={<FileText />} required>Note</Label>
+        <Input placeholder="e.g. weekly sync, researching payment APIs" value={r.description} disabled={locked} onChange={(e) => set({ description: e.target.value })} />
       </label>
     </div>
   );

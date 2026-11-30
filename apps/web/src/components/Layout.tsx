@@ -10,6 +10,7 @@ import {
   Bell, BarChart3, CalendarDays, Laptop, MessageSquare, Briefcase, CalendarCheck, CheckSquare, ClipboardList, Gauge, Home, LogOut, Menu, PhoneCall,
   Receipt, Settings, Users, Wallet, X, Building2, Percent, Network, StickyNote, ChevronsUpDown, CalendarRange, Activity, Sheet, PanelLeftClose, PanelLeftOpen, Timer, Workflow, ListTree, KeyRound, UserRound, History, Radar, IdCard, MessagesSquare, Columns3,
   ArrowLeftRight,
+  Coffee, Factory, Package, ThumbsDown,
 } from "lucide-react";
 import type { Feature, Permission } from "@eszy/shared";
 import { useSession } from "../lib/session";
@@ -17,7 +18,7 @@ import { get, post } from "../lib/api";
 import { cx, fmtDateTime } from "./ui";
 import { Avatar } from "./Avatar";
 
-interface Item { to: string; label: string; icon: ReactNode; perms?: Permission[]; feature?: Feature; badge?: "approvals" }
+interface Item { to: string; label: string; icon: ReactNode; perms?: Permission[]; feature?: Feature; badge?: "approvals" | "leads" }
 const NAV: { group: string; items: Item[] }[] = [
   { group: "", items: [{ to: "/", label: "Dashboard", icon: <Home /> }] },
   {
@@ -40,7 +41,7 @@ const NAV: { group: string; items: Item[] }[] = [
   {
     group: "Sales and clients",
     items: [
-      { to: "/leads", label: "Leads", icon: <PhoneCall />, feature: "sales_crm" },
+      { to: "/leads", label: "Leads", icon: <PhoneCall />, feature: "sales_crm", badge: "leads" },
       { to: "/clients", label: "Clients", icon: <Building2 />, perms: ["clients.view", "projects.view_all", "invoices.view"] },
       { to: "/projects", label: "Projects", icon: <Briefcase /> },
     ],
@@ -81,6 +82,10 @@ const NAV: { group: string; items: Item[] }[] = [
       { to: "/masters/project-accounts", label: "Onboarding accounts", icon: <IdCard />, perms: ["masters.manage"] },
       { to: "/masters/communication-types", label: "Communication types", icon: <MessagesSquare />, perms: ["masters.manage"] },
       { to: "/masters/project-stages", label: "Project stages", icon: <Columns3 />, perms: ["masters.manage"] },
+      { to: "/masters/industries", label: "Industries", icon: <Factory />, perms: ["masters.manage"] },
+      { to: "/masters/services", label: "Services", icon: <Package />, perms: ["masters.manage"] },
+      { to: "/masters/lost-reasons", label: "Lost reasons", icon: <ThumbsDown />, perms: ["masters.manage"] },
+      { to: "/masters/nonproject-activities", label: "Non-project activities", icon: <Coffee />, perms: ["masters.manage"] },
     ],
   },
   {
@@ -113,6 +118,9 @@ export function Layout() {
   const toggle = () => setCollapsed((c) => { try { localStorage.setItem(COLLAPSE_KEY, c ? "0" : "1"); } catch { /* private mode */ } return !c; });
   const visible = NAV.map((g) => ({ ...g, items: g.items.filter((i) => (!i.perms || can(...i.perms)) && (!i.feature || has(i.feature))) })).filter((g) => g.items.length);
   const approvals = useQuery({ queryKey: ["approvals-count"], queryFn: () => get<any[]>("/approvals/sheets?status=submitted"), enabled: can("time.approve_team", "time.approve_all"), refetchInterval: 120_000 });
+  // Leads waiting for the Sales TL's approval.
+  const pendingLeads = useQuery({ queryKey: ["leads", "pending-count"], queryFn: () => get<any[]>("/leads?status=pending_approval"), enabled: can("leads.approve") && has("sales_crm"), refetchInterval: 120_000 });
+  const badgeCount = (b?: string) => (b === "approvals" ? approvals.data?.length ?? 0 : b === "leads" ? pendingLeads.data?.length ?? 0 : 0);
   const info = useQuery({ queryKey: ["assistant-info"], queryFn: () => get<any>("/assistant/info"), staleTime: 300_000 });
   const loc = useLocation();
   const reduce = useReducedMotion();
@@ -142,9 +150,9 @@ export function Layout() {
                         {on && <motion.span layoutId={mobile ? "nav-active-m" : "nav-active"} className="absolute inset-0 rounded-xl bg-brand-gradient shadow-[0_0_0_1px_rgb(178_92_255/.45),0_6px_24px_-6px_rgb(168_85_247/.75)]" transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 40 }} />}
                         {i.icon}
                         {!mini && <span className="relative flex-1 truncate">{i.label}</span>}
-                        {i.badge === "approvals" && !!approvals.data?.length && (mini
+                        {!!badgeCount(i.badge) && (mini
                           ? <span className="absolute right-1 top-1 size-2 rounded-full bg-[var(--neon)] shadow-[0_0_8px_var(--neon)]" />
-                          : <span className={cx("relative rounded-md px-1.5 text-[11.5px] font-bold tabnum", on ? "bg-white/20 text-white" : "bg-[var(--neon)]/20 text-[#e3c6ff]")}>{approvals.data.length}</span>)}
+                          : <span title={i.badge === "leads" ? "Leads waiting for approval" : undefined} className={cx("relative rounded-md px-1.5 text-[11.5px] font-bold tabnum", on ? "bg-white/20 text-white" : "bg-[var(--neon)]/20 text-[#e3c6ff]")}>{badgeCount(i.badge)}</span>)}
                       </>;
                     }}
                   </NavLink>

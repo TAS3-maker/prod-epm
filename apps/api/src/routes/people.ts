@@ -33,7 +33,7 @@ peopleRouter.get("/me", h(async (req, db) => {
     permissions: [...u.permissions],
     tenant: { id: req.tenant!.id, slug: req.tenant!.slug, name: req.tenant!.name, status: req.tenant!.status, features: [...req.tenant!.features] },
     subscription: sub ?? null,
-    settings: { branding: s.branding, locale: s.locale, policies: s.policies, invoices: { dueSoonDays: s.invoices.dueSoonDays }, auth: { twoFactor: s.auth.twoFactor } },
+    settings: { branding: s.branding, locale: s.locale, policies: s.policies, invoices: { dueSoonDays: s.invoices.dueSoonDays, defaultDueDays: s.invoices.defaultDueDays }, auth: { twoFactor: s.auth.twoFactor }, tax: { country: s.tax.country } },
     unreadNotifications: unread,
   };
 }));

@@ -9,7 +9,7 @@ import { fireAlerts } from "../lib/alerts";
 
 export interface NewInvoice {
   projectId: string;
-  kind: "fixed" | "prepaid" | "postpaid" | "extra" | "manual";
+  kind: "fixed" | "prepaid" | "postpaid" | "extra" | "manual" | "retainer";
   issueDate: string;
   dueDays?: number | null;
   lines: { description: string; minutes: number; amountMinor: number; billingLineId?: string | null }[];
@@ -50,7 +50,7 @@ export async function createInvoice(db: Db, settings: CompanySettings, inv: NewI
     await db.query(
       `INSERT INTO invoices (tenant_id, project_id, client_id, number, kind, issue_date, due_date, currency, subtotal_minor, tax_minor, total_minor, period_start, period_end, notes, created_by, corrects_invoice_id)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
-      [p.tenant_id, p.id, p.client_id, number, inv.kind, inv.issueDate, addDays(inv.issueDate, dueDays), settings.locale.currency,
+      [p.tenant_id, p.id, p.client_id, number, inv.kind, inv.issueDate, addDays(inv.issueDate, dueDays), p.currency ?? settings.locale.currency,
         subtotal, taxTotal, subtotal + taxTotal, inv.periodStart ?? null, inv.periodEnd ?? null, inv.notes ?? "", inv.createdBy ?? null, inv.correctsInvoiceId ?? null],
     )
   ).rows[0];
@@ -102,6 +102,8 @@ export async function recordPayment(db: Db, invoiceId: string, p: { amountMinor:
   ]);
   await refreshStatus(db, invoiceId);
   const after = (await db.query("SELECT * FROM invoices WHERE id = $1", [invoiceId])).rows[0];
+  // A retainer waits for its first fee: once that invoice is paid, the work starts.
+  if (after.status === "paid") await db.query("UPDATE projects SET status = 'active' WHERE id = $1 AND status = 'awaiting_payment'", [inv.project_id]);
   if (notifyPeople) {
     const pm = (await db.query("SELECT pm_user_id FROM projects WHERE id = $1", [inv.project_id])).rows[0]?.pm_user_id;
     await fireAlerts(db, "payment.recorded", { key: `${invoiceId}:${after.paid_minor}`, title: `Payment of ${formatMoney(p.amountMinor, inv.currency)} on ${inv.number}`, link: `/invoices/${invoiceId}`, ownerIds: [pm] });
@@ -150,6 +152,20 @@ export function displayStatus(inv: { status: string; due_date: string }, today: 
 const minutesAmount = (minutes: number, rateMinor: number) => Math.round((minutes * rateMinor) / 60);
 
 /** Postpaid hours: approved, billable, not yet invoiced, dated up to `to`; one invoice issued on `issueDate`, labelled from `labelFrom`. */
+/**
+ * Hourly projects with an overall cap: the client pays for at most that many hours in total. Hours past it are still
+ * logged (and marked as invoiced) but not charged. Returns the minutes to charge and how many were left out.
+ */
+async function withinClientCap(db: Db, p: any, minutes: number) {
+  if (!p.client_cap_minutes) return { charge: minutes, over: 0 };
+  const billed = (await db.query(
+    `SELECT coalesce(sum(l.minutes),0)::int AS m FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id
+     WHERE i.project_id = $1 AND i.kind = 'postpaid' AND i.status <> 'cancelled'`, [p.id])).rows[0].m as number;
+  const charge = Math.max(0, Math.min(minutes, p.client_cap_minutes - billed));
+  return { charge, over: minutes - charge };
+}
+const overNote = (over: number) => (over ? ` (${Math.round((over / 60) * 100) / 100} h over the client's cap, not charged)` : "");
+
 async function postpaidUpTo(db: Db, settings: CompanySettings, p: any, labelFrom: string, to: string, issueDate: string, by: string | null) {
   const rows = (await db.query(
     `SELECT e.id, coalesce(sum(a.minutes) FILTER (WHERE bl.id IS NULL OR (bl.kind = 'plan' AND bl.amount_minor > 0)),0)::int AS billable
@@ -158,9 +174,11 @@ async function postpaidUpTo(db: Db, settings: CompanySettings, p: any, labelFrom
      WHERE e.project_id = $1 AND e.invoice_id IS NULL AND e.date <= $2 GROUP BY e.id`, [p.id, to])).rows;
   const minutes = rows.reduce((a, r) => a + r.billable, 0);
   if (minutes <= 0) return [];
+  const { charge, over } = await withinClientCap(db, p, minutes);
+  if (charge <= 0) return [];
   return [await createInvoice(db, settings, {
     projectId: p.id, kind: "postpaid", issueDate, periodStart: labelFrom, periodEnd: to,
-    lines: [{ description: `${p.name}: hours ${labelFrom} to ${to}`, minutes, amountMinor: minutesAmount(minutes, p.hourly_rate_minor) }],
+    lines: [{ description: `${p.name}: hours ${labelFrom} to ${to}${overNote(over)}`, minutes: charge, amountMinor: minutesAmount(charge, p.hourly_rate_minor) }],
     entryIds: rows.map((r) => r.id), createdBy: by,
   })];
 }
@@ -173,10 +191,51 @@ async function postpaidUpTo(db: Db, settings: CompanySettings, p: any, labelFrom
  *  - Hourly postpaid: approved billable hours after each period (recurring) or when the project ends (one-time).
  *  - Paid extra hours: as soon as the Billing Manager adds them.
  */
-export async function runProjectBilling(db: Db, settings: CompanySettings, projectId: string, today: string, by: string | null = null) {
+/** One retainer period's fee, invoiced upfront. The project's next invoice date moves on a period. */
+export async function invoiceRetainerPeriod(db: Db, settings: CompanySettings, p: any, issueDate: string, by: string | null) {
+  const sched = retainerSchedule(p);
+  const start = (p.next_billing_date ?? p.invoice_starts_on ?? issueDate) as string;
+  const next = nextRun(sched, start);
+  const inv = await createInvoice(db, settings, {
+    projectId: p.id, kind: "retainer", issueDate, periodStart: start, periodEnd: addDays(next, -1),
+    lines: [{ description: `${p.name}: retainer ${start} to ${addDays(next, -1)}${p.retainer_kind === "hours" && p.retainer_minutes ? ` (${Math.round(p.retainer_minutes / 6) / 10} h)` : ""}`, minutes: p.retainer_kind === "hours" ? p.retainer_minutes ?? 0 : 0, amountMinor: p.price_minor }],
+    createdBy: by,
+  });
+  await db.query("UPDATE projects SET next_billing_date = $2 WHERE id = $1", [p.id, next]);
+  p.next_billing_date = next;
+  return inv;
+}
+export const retainerSchedule = (p: any) => ({ frequency: p.invoice_frequency as InvoiceFrequency, weekday: p.invoice_weekday, monthDay: p.invoice_month_day, startsOn: (p.invoice_starts_on ?? p.start_date) as string });
+
+/** A fixed-price milestone the billing manager invoices by hand (projects set to manual invoices). */
+export async function invoiceBillingLine(db: Db, settings: CompanySettings, lineId: string, today: string, by: string | null) {
+  const l = (await db.query("SELECT * FROM billing_lines WHERE id = $1 FOR UPDATE", [lineId])).rows[0];
+  if (!l) throw notFound("Milestone not found");
+  if (l.invoice_id) throw conflict("This milestone is already invoiced");
+  if (!(l.amount_minor > 0)) throw badRequest("This milestone has no price, so there's nothing to invoice");
+  const p = (await db.query("SELECT * FROM projects WHERE id = $1", [l.project_id])).rows[0];
+  return createInvoice(db, settings, {
+    projectId: p.id, kind: l.kind === "extra" ? "extra" : p.type === "fixed" ? "fixed" : "prepaid", issueDate: today,
+    lines: [{ description: `${p.name}: ${l.label}`, minutes: l.minutes, amountMinor: l.amount_minor, billingLineId: l.id }], createdBy: by,
+  });
+}
+
+export async function runProjectBilling(db: Db, settings: CompanySettings, projectId: string, today: string, by: string | null = null, opts: { manual?: boolean } = {}) {
   const p = (await db.query("SELECT * FROM projects WHERE id = $1 FOR UPDATE", [projectId])).rows[0];
   if (!p) return [];
   const created: any[] = [];
+  // "Manual" projects: nothing is invoiced by itself. The billing manager creates each invoice from the project.
+  const manual = p.invoice_mode === "manual";
+  if (p.type === "retainer") {
+    if (manual || p.status !== "active" || !p.price_minor || !p.invoice_frequency) return created;
+    while (p.next_billing_date && p.next_billing_date <= today) created.push(await invoiceRetainerPeriod(db, settings, p, p.next_billing_date, by));
+    return created;
+  }
+  if (manual && !opts.manual) return created;
+  if (manual && opts.manual && p.type === "hourly" && p.billing_type === "postpaid" && p.hourly_rate_minor) {
+    created.push(...(await postpaidUpTo(db, settings, p, p.start_date ?? today, today, today, by)));
+    return created;
+  }
 
   // Billing lines that are invoiced directly: all fixed lines, prepaid blocks, and paid extra lines on any project.
   const lines = (
@@ -263,9 +322,11 @@ export async function runProjectBilling(db: Db, settings: CompanySettings, proje
       )).rows;
       const minutes = rows.reduce((a, r) => a + r.billable, 0);
       if (minutes <= 0) return;
+      const { charge, over } = await withinClientCap(db, p, minutes);
+      if (charge <= 0) return;
       created.push(await createInvoice(db, settings, {
         projectId: p.id, kind: "postpaid", issueDate: today, periodStart: from, periodEnd: to,
-        lines: [{ description: `${p.name}: hours ${from ?? "to"} ${from ? "to " : ""}${to}`, minutes, amountMinor: minutesAmount(minutes, p.hourly_rate_minor) }],
+        lines: [{ description: `${p.name}: hours ${from ?? "to"} ${from ? "to " : ""}${to}${overNote(over)}`, minutes: charge, amountMinor: minutesAmount(charge, p.hourly_rate_minor) }],
         entryIds: rows.map((r) => r.id), createdBy: by,
       }));
     };

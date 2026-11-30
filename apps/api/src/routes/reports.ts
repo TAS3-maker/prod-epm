@@ -167,10 +167,12 @@ reportsRouter.get("/dashboard", h(async (req, db) => {
   }
   if (req.tenant!.features.has("sales_crm")) {
     out.myLeads = (await db.query(
-      `SELECT count(*) FILTER (WHERE caller_id = $1 AND status IN ('new','contacted','follow_up'))::int AS to_call,
+      `SELECT count(*) FILTER (WHERE caller_id = $1 AND status IN ('new','contacted','follow_up','qualified','proposal_sent','negotiation'))::int AS to_call,
               count(*) FILTER (WHERE bringer_id = $1 AND created_at::date BETWEEN $3 AND $4)::int AS brought,
-              count(*) FILTER (WHERE (bringer_id = $1 OR caller_id = $1) AND next_follow_up_at::date <= $2 AND status IN ('contacted','follow_up','new'))::int AS follow_ups_due
-       FROM leads`, [uid, today, month.start, month.end],
+              count(*) FILTER (WHERE (bringer_id = $1 OR caller_id = $1) AND next_follow_up_at::date <= $2 AND status IN ('contacted','follow_up','new','qualified','proposal_sent','negotiation'))::int AS follow_ups_due,
+              count(*) FILTER (WHERE bringer_id = $1 AND status = 'pending_approval')::int AS waiting_approval,
+              count(*) FILTER (WHERE $5 AND status = 'pending_approval')::int AS to_approve
+       FROM leads`, [uid, today, month.start, month.end, can(req, "leads.approve")],
     )).rows[0];
   }
   if (can(req, "money.view") && req.tenant!.features.has("projects_billing")) {

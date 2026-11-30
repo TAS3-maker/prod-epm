@@ -34,7 +34,7 @@ export function Assignments() {
   const rows = list.filter((p) => (tab === "unassigned" ? isUnassigned(p) : !isUnassigned(p)));
   const cols: Column<any>[] = [
     { key: "n", header: "Project", cell: (p) => <><Link to={`/projects/${p.id}?tab=team`} className="font-semibold hover:underline">{p.name}</Link><div className="text-[12.5px] text-[var(--muted)]">{p.client_name}</div></>, sort: (p) => p.name, text: (p) => `${p.name} ${p.client_name}` },
-    { key: "t", header: "Type", cell: (p) => <span className="text-[13px]">{p.type === "fixed" ? "Fixed price" : `Hourly, ${p.billing_type}`}</span> },
+    { key: "t", header: "Type", cell: (p) => <span className="text-[13px]">{p.type === "fixed" ? "Fixed price" : p.type === "retainer" ? "Retainer" : `Hourly, ${p.billing_type}`}</span> },
     { key: "pm", header: "Project Manager", cell: (p) => p.pm_name ?? <span className="text-[var(--muted)]">None</span>, sort: (p) => p.pm_name ?? "", text: (p) => p.pm_name ?? "" },
     { key: "tl", header: "Team Leads", cell: (p) => (p.tls.length ? p.tls.map((t: any) => t.name).join(", ") : <Pill status="unassigned">No TL yet</Pill>), text: (p) => p.tls.map((t: any) => t.name).join(" ") },
     { key: "m", header: "Members", cell: (p) => (p.members.length ? <span className="text-[13px]">{p.members.map((t: any) => t.name).join(", ")}</span> : <Pill status="unassigned">No members</Pill>), text: (p) => p.members.map((t: any) => t.name).join(" ") },

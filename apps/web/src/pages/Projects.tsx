@@ -2,11 +2,11 @@ import { describeSchedule } from "@eszy/shared";
 import { InvoiceScheduleFields, scheduleBody, scheduleFromProject, type ScheduleValue } from "../components/InvoiceSchedule";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ProjectActivity, ProjectAbout } from "./ProjectExtras";
+import { ProjectActivity, ProjectAbout, ProjectOnboarding } from "./ProjectExtras";
 import { ProjectActivityFeed, ProjectBoard, ProjectDescription, ProjectFiles, ProjectPeople, RichText, StageSelect } from "./ProjectParts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Briefcase, Building2, CalendarClock, LayoutGrid, List, Pencil, Plus, Settings2, Timer, Upload, Users } from "lucide-react";
-import { FIXED_OPTION_INFO, formatMinutes } from "@eszy/shared";
+import { FIXED_OPTION_INFO, formatMinutes, formatMoney } from "@eszy/shared";
 import { del, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
 import { opts, useAction, useClients, useList, useUsers, userOpts } from "../lib/hooks";
@@ -17,11 +17,23 @@ import {
   PageHeader, Pill, Progress, Segmented, Select, Spinner, Stat, StatGrid, Table, Tabs, Textarea, cx, fmtDate, fmtDateTime, hrs, useConfirm, useToast, type Column,
 } from "../components/ui";
 import { ImportModal } from "./People";
+import { ServicePicker } from "../components/Masters";
 
-export const typeLabel = (p: any) => (p.type === "fixed" ? `Fixed price, ${FIXED_OPTION_INFO[p.fixed_option]?.label ?? ""}` : `Hourly, ${p.billing_type}, ${p.invoicing === "recurring" ? "recurring" : "one-time"}`);
+const PER_LABEL: Record<string, string> = { week: "weekly", month: "monthly", quarter: "quarterly", year: "yearly" };
+export const typeLabel = (p: any) => {
+  const base = p.type === "retainer" ? `Retainer, ${p.retainer_kind === "flat" ? "flat fee" : "hours block"}, ${PER_LABEL[p.invoice_frequency] ?? "recurring"}`
+    : p.type === "fixed" ? (p.fixed_option === "milestones" ? "Fixed price, milestones" : `Fixed price, ${FIXED_OPTION_INFO[p.fixed_option]?.label ?? ""}`)
+    : p.invoice_mode ? `Hourly, ${p.invoice_mode === "manual" ? "manual invoices" : `${PER_LABEL[p.invoice_frequency] ?? "one-time"} invoices`}`
+    : `Hourly, ${p.billing_type}, ${p.invoicing === "recurring" ? "recurring" : "one-time"}`;
+  return `${base}${p.currency ? ` · ${p.currency}` : ""}${p.billing_channel === "marketplace" ? ` · ${p.marketplace || "Marketplace"}` : ""}`;
+};
+
+/** An amount in the project's own currency (falls back to the company currency). */
+export const projectMoney = (home: (m: number | null | undefined) => string) => (p: any, m: number | null | undefined) => (p?.currency && m != null ? formatMoney(m, p.currency) : home(m));
 
 export function Projects() {
   const { can, money } = useSession();
+  const pmoney = projectMoney(money);
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const status = params.get("status") ?? "active";
@@ -40,7 +52,7 @@ export function Projects() {
   const [mine, setMine] = useState(false);
   const [importing, setImporting] = useState(false);
   const all = q.data ?? [];
-  const rows = all.filter((p) => (status === "all" || p.status === status) && (!type || (type === "internal" ? p.is_internal : type === "fixed" ? p.type === "fixed" : p.type === "hourly" && p.billing_type === type && !p.is_internal))
+  const rows = all.filter((p) => (status === "all" || p.status === status) && (!type || (type === "internal" ? p.is_internal : type === "fixed" || type === "retainer" ? p.type === type : p.type === "hourly" && p.billing_type === type && !p.is_internal))
     && (!client || p.client_id === client) && (!pm || p.pm_user_id === pm) && (!source || p.source_id === source) && (!mine || p.is_member));
   const near = all.filter((p) => p.status === "active" && p.cap_minutes && p.logged_minutes / p.cap_minutes >= 0.8);
   const moneyOn = can("money.view");
@@ -51,8 +63,8 @@ export function Projects() {
     { key: "s", header: "Source", cell: (p) => <span className="text-[13px]">{p.source_name ?? "—"}{p.account_name && <div className="text-[var(--muted)]">{p.account_name}</div>}</span>, sort: (p) => p.source_name ?? "", text: (p) => `${p.source_name ?? ""} ${p.account_name ?? ""}` },
     { key: "h", header: "Hours", cell: (p) => (p.line_count ? <CapBar used={p.logged_minutes} cap={p.cap_minutes} /> : <span className="tabnum">{hrs(p.logged_minutes)}</span>), sort: (p) => (p.cap_minutes ? p.logged_minutes / p.cap_minutes : 0), className: "min-w-44" },
     { key: "w", header: "Last 7 days", cell: (p) => hrs(p.week_minutes), sort: (p) => p.week_minutes, align: "right" },
-    { key: "r", header: "Rate / price", cell: (p) => (p.type === "fixed" ? money(p.price_minor) : `${money(p.hourly_rate_minor)}/h`), align: "right", hide: !moneyOn },
-    { key: "ar", header: "Average rate", cell: (p) => (p.avg_rate_minor != null ? `${money(p.avg_rate_minor)}/h` : <span className="text-[var(--muted)]">—</span>), sort: (p) => Number(p.avg_rate_minor ?? -1), align: "right", hide: !moneyOn },
+    { key: "r", header: "Rate / price", cell: (p) => (p.type === "retainer" ? `${pmoney(p, p.price_minor)}/${p.invoice_frequency ?? "period"}` : p.type === "fixed" ? pmoney(p, p.price_minor) : `${pmoney(p, p.hourly_rate_minor)}/h`), align: "right", hide: !moneyOn },
+    { key: "ar", header: "Average rate", cell: (p) => (p.avg_rate_minor != null ? `${pmoney(p, p.avg_rate_minor)}/h` : <span className="text-[var(--muted)]">—</span>), sort: (p) => Number(p.avg_rate_minor ?? -1), align: "right", hide: !moneyOn },
     { key: "stg", header: "Stage", cell: (p) => <span className="text-[13px]">{p.stage_name ?? "—"}</span>, sort: (p) => p.stage_name ?? "" },
     { key: "st", header: "Status", cell: (p) => <Pill status={p.status} />, sort: (p) => p.status },
   ];
@@ -74,8 +86,8 @@ export function Projects() {
       {view === "board" ? (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-2">
-          <Select value={status} onChange={(e) => setParam("status", e.target.value)} className="w-32" aria-label="Status"><option value="active">Active</option><option value="paused">Paused</option><option value="ended">Ended</option><option value="all">All</option></Select>
-          <Select value={type} onChange={(e) => setType(e.target.value)} className="w-36" aria-label="Type"><option value="">All types</option><option value="prepaid">Hourly prepaid</option><option value="postpaid">Hourly postpaid</option><option value="fixed">Fixed price</option><option value="internal">Internal</option></Select>
+          <Select value={status} onChange={(e) => setParam("status", e.target.value)} className="w-32" aria-label="Status"><option value="active">Active</option><option value="awaiting_payment">Awaiting payment</option><option value="paused">Paused</option><option value="ended">Ended</option><option value="all">All</option></Select>
+          <Select value={type} onChange={(e) => setType(e.target.value)} className="w-36" aria-label="Type"><option value="">All types</option><option value="prepaid">Hourly prepaid</option><option value="postpaid">Hourly postpaid</option><option value="retainer">Retainer</option><option value="fixed">Fixed price</option><option value="internal">Internal</option></Select>
           <div className="w-44"><Combobox value={client} onChange={setClient} options={opts(clients.data, "name", "company")} placeholder="Any client" /></div>
           <div className="w-44"><Combobox value={pm} onChange={setPm} options={userOpts(users.data)} placeholder="Any PM" /></div>
           <Select value={source} onChange={(e) => setSource(e.target.value)} className="w-32" aria-label="Source"><option value="">Any source</option>{sources.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
@@ -86,8 +98,8 @@ export function Projects() {
       ) : (
         <DataTable rows={rows} columns={cols} rowKey={(p) => p.id} loading={q.isLoading} onRowClick={(p) => nav(`/projects/${p.id}`)} exportName="projects" searchPlaceholder="Search project, code, client, tag"
           filters={<>
-          <Select value={status} onChange={(e) => setParam("status", e.target.value)} className="w-32" aria-label="Status"><option value="active">Active</option><option value="paused">Paused</option><option value="ended">Ended</option><option value="all">All</option></Select>
-          <Select value={type} onChange={(e) => setType(e.target.value)} className="w-36" aria-label="Type"><option value="">All types</option><option value="prepaid">Hourly prepaid</option><option value="postpaid">Hourly postpaid</option><option value="fixed">Fixed price</option><option value="internal">Internal</option></Select>
+          <Select value={status} onChange={(e) => setParam("status", e.target.value)} className="w-32" aria-label="Status"><option value="active">Active</option><option value="awaiting_payment">Awaiting payment</option><option value="paused">Paused</option><option value="ended">Ended</option><option value="all">All</option></Select>
+          <Select value={type} onChange={(e) => setType(e.target.value)} className="w-36" aria-label="Type"><option value="">All types</option><option value="prepaid">Hourly prepaid</option><option value="postpaid">Hourly postpaid</option><option value="retainer">Retainer</option><option value="fixed">Fixed price</option><option value="internal">Internal</option></Select>
           <div className="w-44"><Combobox value={client} onChange={setClient} options={opts(clients.data, "name", "company")} placeholder="Any client" /></div>
           <div className="w-44"><Combobox value={pm} onChange={setPm} options={userOpts(users.data)} placeholder="Any PM" /></div>
           <Select value={source} onChange={(e) => setSource(e.target.value)} className="w-32" aria-label="Source"><option value="">Any source</option>{sources.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
@@ -101,7 +113,7 @@ export function Projects() {
 
 export function ProjectDetail() {
   const { id } = useParams();
-  const { can, money, me, has } = useSession();
+  const { can, money: homeMoney, me, has } = useSession();
   const qc = useQueryClient();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
@@ -113,6 +125,7 @@ export function ProjectDetail() {
   if (q.isLoading) return <Spinner />;
   if (!q.data) return <Empty icon={<Briefcase />} title="Project not found" />;
   const p = q.data;
+  const money = (m: number | null | undefined) => (p.currency ? (m == null && !can("money.view") ? "—" : formatMoney(m ?? 0, p.currency)) : homeMoney(m));
   const refresh = () => {
     for (const k of [["project", id], ["projects"], ["invoices"], ["assignments"], ["activity", p.id], ["project-files", p.id]]) qc.invalidateQueries({ queryKey: k });
   };
@@ -160,15 +173,17 @@ export function ProjectDetail() {
             <div className="flex flex-wrap items-center gap-2">
               {can("projects.manage") && <Button size="sm" variant="secondary" onClick={() => setModal("edit")}><Pencil />Edit</Button>}
               {billing && <Button size="sm" variant="secondary" onClick={() => setModal("settings")}><Settings2 />Billing settings</Button>}
-              {billing && <Button size="sm" onClick={() => setModal("extra")}><Timer />Add hours</Button>}
+              {billing && can("invoices.manage") && p.type === "retainer" && <Button size="sm" variant="secondary" onClick={() => run(async () => { const x = await post(`/projects/${p.id}/retainer-invoice`); toast(`Invoice ${x.number} created`); }, "Retainer invoice ready")}>Create invoice</Button>}
+              {billing && can("invoices.manage") && p.type === "hourly" && p.invoice_mode === "manual" && <Button size="sm" variant="secondary" onClick={() => run(async () => { const x = await post(`/projects/${p.id}/run-billing`); toast(x.invoices.length ? `${x.invoices.length} invoice(s) created` : "No approved hours to invoice"); }, "Checked approved hours")}>Invoice approved hours</Button>}
+              {billing && p.type !== "retainer" && <Button size="sm" onClick={() => setModal("extra")}><Timer />Add hours</Button>}
             </div>
             {(amPm || can("projects.manage")) && (
               <div className="flex flex-wrap items-center gap-2">
                 {amPm && <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[var(--muted)]">Stage <StageSelect project={p} onChange={refresh} /></label>}
                 {can("projects.manage") && (
                   <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[var(--muted)]">Status
-                    <Select value={p.status} onChange={(e) => run(() => post(`/projects/${p.id}/status`, { status: e.target.value }), "Status changed")} className="h-9 w-32 text-[13.5px] font-normal text-[var(--text)]" aria-label="Project status">
-                      <option value="active">Active</option><option value="paused">Paused</option><option value="ended">Ended</option>
+                    <Select value={p.status} onChange={(e) => run(() => post(`/projects/${p.id}/status`, { status: e.target.value }), "Status changed")} className="h-9 w-44 text-[13.5px] font-normal text-[var(--text)]" aria-label="Project status">
+                      {p.status === "awaiting_payment" && <option value="awaiting_payment">Awaiting payment</option>}<option value="active">Active</option><option value="paused">Paused</option><option value="ended">Ended</option>
                     </Select>
                   </label>
                 )}
@@ -186,8 +201,8 @@ export function ProjectDetail() {
             {r.projectCap !== null ? <div className="mt-2"><Progress pct={(r.projectUsed / r.projectCap) * 100} tone={r.projectUsed >= r.projectCap ? "late" : r.projectUsed >= r.projectCap * 0.8 ? "amber" : "brand"} /></div> : <p className="mt-1 text-[12px] text-[var(--muted)]">No cap on this project</p>}
           </div>
           <HeroStat label="Left on the cap" value={r.projectCap === null ? "No cap" : hrs(Math.max(0, r.projectLeft))} tone={r.projectLeft !== null && r.projectLeft <= 0 ? "late" : undefined} />
-          <HeroStat label={`Billing cap this ${p.billing_period ?? "period"}`} value={r.periodCap === null ? "No cap" : hrs(r.periodCap)} sub={r.periodCap !== null ? `${hrs(Math.max(0, r.periodLeft))} left` : undefined} />
-          {moneyOn ? <HeroStat label={p.type === "fixed" ? "Price" : "Hourly rate"} value={p.type === "fixed" ? money(p.price_minor) : `${money(p.hourly_rate_minor)}/h`} sub={p.type === "fixed" && p.estimated_minutes ? `${hrs(p.estimated_minutes)} estimated` : undefined} />
+          <HeroStat label={`Authorized this ${p.billing_period ?? "period"}${p.auth_scope === "per_employee" ? " (each)" : ""}`} value={r.periodCap === null ? "No cap" : hrs(r.periodCap)} sub={r.periodCap !== null ? `${hrs(Math.max(0, r.periodLeft))} left` : undefined} />
+          {moneyOn ? <HeroStat label={p.type === "retainer" ? "Fee" : p.type === "fixed" ? "Price" : "Hourly rate"} value={p.type === "retainer" ? `${money(p.price_minor)} / ${p.invoice_frequency ?? "period"}` : p.type === "fixed" ? money(p.price_minor) : `${money(p.hourly_rate_minor)}/h`} sub={p.type === "fixed" && p.estimated_minutes ? `${hrs(p.estimated_minutes)} estimated` : undefined} />
             : <HeroStat label="Open tasks" value={String(openTasks)} />}
           {moneyOn ? <HeroStat label="Average rate" value={p.rate?.rate_minor != null ? `${money(p.rate.rate_minor)}/h` : "—"} sub={p.rate?.minutes ? `${hrs(p.rate.minutes)} approved` : "No approved hours yet"} />
             : <div className="min-w-0"><span className="text-[12.5px] font-medium text-[var(--muted)]">Team</span><div className="mt-1.5 flex -space-x-2">{p.members.slice(0, 6).map((m: any) => <span key={m.id} title={m.name} className="grid size-8 place-items-center rounded-full bg-[var(--brand-soft)] text-[11.5px] font-bold text-[var(--brand)] ring-2 ring-[var(--card)] dark:text-white">{m.name.split(" ").map((x: string) => x[0]).slice(0, 2).join("")}</span>)}</div></div>}
@@ -204,6 +219,7 @@ export function ProjectDetail() {
       {tab === "overview" && (
         <div className="grid gap-5">
           <ProjectPeople project={p} onChange={refresh} />
+          {!p.is_internal && <ProjectOnboarding project={p} canEdit={amPm || p.sales_user_id === meId || can("clients.manage")} onChange={refresh} />}
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
             <div className="grid gap-5">
               <Card title="Project details">
@@ -211,11 +227,19 @@ export function ProjectDetail() {
                   ["Client", p.client_name], ["Project Managers", pms.map((t: any) => t.name).join(", ")], ["Team Leads", tls.map((t: any) => t.name).join(", ")],
                   ["Sales person", p.people.sales_name], ["Estimated by", p.people.estimator_name], ["Call person", p.people.caller_name],
                   ["Source", p.source_name], ["Account", p.account_name], ["Communication", p.communication_types?.join(", ")],
+                  ["Services", p.service_names?.join(", ")], ["From lead", p.lead ? <Link to={`/leads/${p.lead.id}`} className="font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]">{p.lead.title}</Link> : null],
                   ["Start date", fmtDate(p.start_date)], ["Delivery date", fmtDate(p.delivery_date)], ["Offline hours", p.allow_offline_hours ? "Allowed" : "Not allowed"],
                   ["Stage", p.stage?.name], ["Created", `${fmtDate(p.created_at)}${p.people.created_by_name ? ` by ${p.people.created_by_name}` : ""}`],
                   ...(p.type === "hourly" ? [["Invoices", p.invoicing === "recurring"
                     ? `${p.invoice_frequency ? describeSchedule({ frequency: p.invoice_frequency, weekday: p.invoice_weekday, monthDay: p.invoice_month_day }) : `Every ${p.billing_period ?? "period"}`}${p.next_billing_date ? ` · next ${fmtDate(p.next_billing_date, { day: "numeric", month: "short" })}` : ""}`
                     : "One-time"] as [string, string]] : []),
+                  ...(!p.is_internal && p.currency ? [
+                    ["Billing channel", p.billing_channel === "marketplace" ? `${p.marketplace || "Marketplace"}${p.contract_ref ? ` · ${p.contract_ref}` : ""}` : "Direct client"],
+                    ["Currency", p.currency], ["Invoice creation", p.invoice_mode === "manual" ? "Manual, by the billing manager" : "Automatic"],
+                    ...(p.type === "retainer" ? [["Retainer", `${money(p.price_minor)} every ${p.invoice_frequency}${p.retainer_kind === "hours" && p.retainer_minutes ? ` · covers ${hrs(p.retainer_minutes)}` : " · flat fee"}${p.next_billing_date ? ` · next ${fmtDate(p.next_billing_date, { day: "numeric", month: "short" })}` : ""}`]] : []),
+                    ...(p.type === "hourly" ? [["Client hour cap", p.client_cap_minutes ? `${hrs(p.client_cap_minutes)} overall` : "None"]] : []),
+                    ["Time tracking", p.time_tracking === false ? "Off" : p.auth_scope === "per_employee" ? "On · authorization per employee" : "On"],
+                  ] as [string, string][] : []),
                   ...(moneyOn ? [["Average rate", p.rate?.rate_minor != null ? `${money(p.rate.rate_minor)}/h` : "—"] as [string, string]] : []),
                 ]} />
                 {p.description && (
@@ -276,7 +300,7 @@ export function ProjectDetail() {
                 <td className="font-semibold">{l.label}</td><td className="tabnum">{hrs(l.minutes)}</td>
                 <td className="min-w-36"><CapBar used={l.used_minutes} cap={l.minutes} /></td>
                 {moneyOn && <td className="tabnum">{l.amount_minor ? money(l.amount_minor) : <Pill status="draft">Non-billable</Pill>}</td>}
-                {moneyOn && <td>{l.invoice_id ? <Link to={`/invoices/${l.invoice_id}`} className="font-semibold hover:underline">{l.invoice_number}</Link> : l.amount_minor ? <span className="text-[var(--muted)]">Not yet</span> : "—"} {l.invoice_status && <Pill status={l.invoice_status} />}</td>}
+                {moneyOn && <td>{l.invoice_id ? <Link to={`/invoices/${l.invoice_id}`} className="font-semibold hover:underline">{l.invoice_number}</Link> : l.amount_minor ? (p.invoice_mode === "manual" && can("invoices.manage") ? <Button size="sm" variant="secondary" onClick={() => run(() => post(`/billing-lines/${l.id}/invoice`), "Invoice created")}>Create invoice</Button> : <span className="text-[var(--muted)]">Not yet</span>) : "—"} {l.invoice_status && <Pill status={l.invoice_status} />}</td>}
                 <td className="whitespace-nowrap">{fmtDate(l.due_date)}</td><td>{l.kind === "extra" ? "Extra" : "Plan"}</td>
                 <td className="text-right">{billing && !l.invoice_id && !l.used_minutes && <Button size="sm" variant="ghost" onClick={() => run(() => del(`/billing-lines/${l.id}`), "Line removed")}>Remove</Button>}</td>
               </tr>
@@ -360,7 +384,7 @@ function ProjectEditDrawer({ open, onClose, project: p, onDone }: { open: boolea
   const [f, setF] = useState<any>(null);
   const [tag, setTag] = useState("");
   const v = f ?? { name: p.name, code: p.code ?? "", description: p.description ?? "", startDate: p.start_date ?? "", deliveryDate: p.delivery_date ?? "", salesUserId: p.sales_user_id ?? null,
-    estimatorUserId: p.estimator_user_id ?? null, callerUserId: p.caller_user_id ?? null, tags: p.tags ?? [], isInternal: !!p.is_internal };
+    estimatorUserId: p.estimator_user_id ?? null, callerUserId: p.caller_user_id ?? null, tags: p.tags ?? [], isInternal: !!p.is_internal, serviceIds: p.service_ids ?? [] };
   const close = () => { setF(null); act.setErr(null); onClose(); };
   const people = userOpts(users.data);
   return (
@@ -379,6 +403,7 @@ function ProjectEditDrawer({ open, onClose, project: p, onDone }: { open: boolea
           <Field label="Estimated by" info="Who estimated the hours or price."><Combobox value={v.estimatorUserId} onChange={(x) => setF({ ...v, estimatorUserId: x })} options={people} /></Field>
           <Field label="Call person" info="Who handled the pre-sales calls."><Combobox value={v.callerUserId} onChange={(x) => setF({ ...v, callerUserId: x })} options={people} /></Field>
         </div>
+        <Field label="Services"><ServicePicker value={v.serviceIds} onChange={(x) => setF({ ...v, serviceIds: x })} /></Field>
         <Field label="Tags" hint="Press Enter to add a tag.">
           <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[var(--line)] p-1.5">
             {v.tags.map((t: string) => <span key={t} className="inline-flex items-center gap-1 rounded-md bg-black/5 px-2 py-0.5 text-[13px] dark:bg-white/10">#{t}<button aria-label={`Remove ${t}`} onClick={() => setF({ ...v, tags: v.tags.filter((x: string) => x !== t) })}>×</button></span>)}

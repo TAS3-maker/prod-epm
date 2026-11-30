@@ -248,10 +248,13 @@ log("holidays, leave and WFH");
 
 // ---------------------------------------------------------------- leads and sales
 const leads = [];
-async function lead(by, data, calls = [], createdDaysAgo = 30) {
-  const l = await call("POST", "/leads", tokens[by], data);
+// Every new lead waits for the Sales TL: most are approved straight away, a couple stay pending, one is rejected.
+async function lead(by, data, calls = [], createdDaysAgo = 30, review = "approve") {
+  const l = await call("POST", "/leads", tokens[by], { email: `${(data.contactName ?? "lead").split(" ")[0].toLowerCase()}@${(data.company ?? "example").toLowerCase().replace(/[^a-z0-9]/g, "")}.test`, ...data });
   leads.push(l);
-  await sql("UPDATE leads SET created_at = $2, updated_at = $2 WHERE id = $1", [l.id, at(day(-createdDaysAgo), "11:00")]);
+  if (review === "approve") await call("POST", `/leads/${l.id}/approve`, tokens.salestl, {});
+  else if (review !== "pending") await call("POST", `/leads/${l.id}/reject`, tokens.salestl, { comment: review });
+  await sql("UPDATE leads SET created_at = $2, updated_at = $2, reviewed_at = CASE WHEN reviewed_at IS NULL THEN NULL ELSE $2::timestamptz + interval '2 hours' END WHERE id = $1", [l.id, at(day(-createdDaysAgo), "11:00")]);
   let n = createdDaysAgo;
   for (const [who, outcome, notes, follow] of calls) {
     n = Math.max(0, n - (2 + Math.floor(rnd() * 4)));
@@ -275,7 +278,8 @@ await lead("meera", { title: "Restaurant ordering app", contactName: "Farah Khan
   [["karan", "not_interested", "Went with a cheaper freelancer"]], 35);
 await lead("sales", { title: "Website refresh", contactName: "Jun Park", company: "Hanbit Tea", country: "KR", source: "Upwork", estimatedValueMinor: 1_20_000_00, callerId: P.meera }, [["meera", "interested", "Wants a quote by Friday", 1]], 6);
 await lead("salestl", { title: "Data dashboard", contactName: "Lena Ortiz", company: "Ortiz Analytics", country: "US", source: "Direct", estimatedValueMinor: 4_00_000_00 }, [], 3);
-await lead("meera", { title: "Mobile game prototype", contactName: "Sam Wright", company: "Wrightplay", country: "AU", source: "Fiverr", callerId: P.sales }, [], 1);
+await lead("meera", { title: "Mobile game prototype", contactName: "Sam Wright", company: "Wrightplay", country: "AU", source: "Fiverr", callerId: P.sales }, [], 1, "pending");
+await lead("sales", { title: "Cheap SEO backlinks", contactName: "Rank Fast", company: "Rank Fast Media", country: "US", source: "Website form" }, [], 2, "Spam form submission offering backlinks, not a real enquiry.");
 await lead("sales", { title: "Annual maintenance contract", contactName: "Leo Park", company: "Parkside Co", country: "US", source: "Referral", callerId: P.sales, estimatedValueMinor: 3_60_000_00 },
   [["sales", "follow_up", "Renewal talk after their board meeting", -1]], 14);
 const kora = await lead("meera", { title: "Menu and ordering redesign", contactName: "Yusuf Haddad", company: "Kora Foods", country: "AE", source: "Direct", estimatedValueMinor: 1_20_000_00, callerId: P.meera },

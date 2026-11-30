@@ -8,7 +8,7 @@ import { badRequest, conflict, forbidden, notFound } from "../lib/errors";
 import { audit, notify } from "../lib/audit";
 import { getSettings } from "../lib/settings";
 import { addMonths, dayOfWeek, eachDay, todayIn } from "../lib/dates";
-import { approveSheet, approverFor, assertCanApprove, assertCanReopen, expectedMinutes, hasOpenBackdate, projectRemaining, rejectSheet, saveSheet, submitSheet } from "../services/time";
+import { approveSheet, approverFor, assertCanApprove, assertCanReopen, expectedMinutes, hasOpenBackdate, nonProjectId, projectRemaining, rejectSheet, saveSheet, submitSheet } from "../services/time";
 import { fireAlerts } from "../lib/alerts";
 import { auditChange, snapshot } from "../lib/audit";
 
@@ -18,10 +18,12 @@ const uuid = z.string().uuid();
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 const ENTRY_SQL = `SELECT e.id, e.project_id, p.name AS project_name, c.name AS client_name, e.task_id, t.title AS task_title, e.minutes, e.description, e.source,
+    e.nonproject_activity_id, na.name AS nonproject_activity, e.related_project_id, rp.name AS related_project_name,
     e.activity_type_id, at.name AS activity_type, e.category AS chosen_category, e.tracker_id, tr.label AS tracker_label, e.offline, e.offline_reason,
     CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(at.category, 'billable') END AS category
   FROM time_entries e JOIN projects p ON p.id = e.project_id JOIN clients c ON c.id = p.client_id LEFT JOIN tasks t ON t.id = e.task_id
   LEFT JOIN activity_types at ON at.id = e.activity_type_id LEFT JOIN project_trackers tr ON tr.id = e.tracker_id
+  LEFT JOIN nonproject_activities na ON na.id = e.nonproject_activity_id LEFT JOIN projects rp ON rp.id = e.related_project_id
   WHERE e.sheet_id = $1 ORDER BY e.created_at`;
 
 // ---------- my sheet ----------
@@ -33,11 +35,11 @@ timeRouter.get("/sheets/day", requirePerm("time.own"), h(async (req, db) => {
   const entries = sheet ? (await db.query(ENTRY_SQL, [sheet.id])).rows : [];
   const expected = await expectedMinutes(db, uid, d, s);
   const projects = (await db.query(
-    "SELECT p.* FROM projects p JOIN project_members m ON m.project_id = p.id AND m.user_id = $1 WHERE p.status = 'active' ORDER BY p.name", [uid],
+    "SELECT p.* FROM projects p JOIN project_members m ON m.project_id = p.id AND m.user_id = $1 WHERE p.status = 'active' AND p.time_tracking ORDER BY p.name", [uid],
   )).rows;
   const withLeft = [];
   for (const p of projects) {
-    const left = await projectRemaining(db, p, d, s.locale.weekStartsOn, sheet?.id);
+    const left = await projectRemaining(db, p, d, s.locale.weekStartsOn, sheet?.id, uid);
     const tasks = (await db.query(`SELECT t.id, t.title, t.assignee_id, t.status, t.priority, t.estimated_minutes,
          coalesce((SELECT sum(x.minutes) FROM time_entries x WHERE x.task_id = t.id AND ($3::uuid IS NULL OR x.sheet_id <> $3)),0)::int AS logged_minutes
        FROM tasks t WHERE t.project_id = $1 AND t.status <> 'done' ORDER BY (t.assignee_id = $2) DESC NULLS LAST, t.title`, [p.id, uid, sheet?.id ?? null])).rows;
@@ -46,6 +48,8 @@ timeRouter.get("/sheets/day", requirePerm("time.own"), h(async (req, db) => {
   }
   const approver = await approverFor(db, uid);
   const activityTypes = (await db.query("SELECT id, name, category FROM activity_types WHERE active ORDER BY name")).rows;
+  // Time not on a project: logged on the hidden "Non-project time" project with one of these activities.
+  const nonProject = { projectId: await nonProjectId(db, req.tenant!.id), activities: (await db.query("SELECT id, name, category FROM nonproject_activities WHERE active ORDER BY category DESC, name")).rows };
   const today = todayIn(s.locale.timezone);
   const back = (Date.parse(today) - Date.parse(d)) / 86400000;
   const editable = back <= s.policies.sheetEditDays || can(req, "time.approve_all") || (await hasOpenBackdate(db, uid, d));
@@ -69,7 +73,7 @@ timeRouter.get("/sheets/day", requirePerm("time.own"), h(async (req, db) => {
       minutes: e.start_time && e.end_time ? Math.max(0, (Date.parse(`1970-01-01T${e.end_time}Z`) - Date.parse(`1970-01-01T${e.start_time}Z`)) / 60000) : 0,
     }));
   const away = { leaveMinutes, holidayMinutes, holiday: hol?.name ?? null, eventMinutes: events.reduce((a: number, e: any) => a + e.minutes, 0), events };
-  return { date: d, sheet, entries, expected, away, projects: withLeft, hasApprover: !!approver || selfApprove, selfApprove, activityTypes, requireActivityType: s.policies.requireActivityType, workTypeMode: s.policies.workTypeMode, offlineReasons: s.policies.offlineReasons, offlineReasonOther: s.policies.offlineReasonOther, editable, request };
+  return { date: d, sheet, entries, expected, away, projects: withLeft, nonProject, hasApprover: !!approver || selfApprove, selfApprove, activityTypes, requireActivityType: s.policies.requireActivityType, workTypeMode: s.policies.workTypeMode, offlineReasons: s.policies.offlineReasons, offlineReasonOther: s.policies.offlineReasonOther, editable, request };
 }));
 
 timeRouter.put("/sheets/day", requirePerm("time.own"), h(async (req, db) => {

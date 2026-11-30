@@ -67,9 +67,15 @@ export async function provisionTenant(db: Db, input: ProvisionInput) {
     ["project_sources", ["Upwork", "Direct", "Referral", "Freelancer", "Fiverr"]],
     ["communication_types", ["Email", "Slack", "WhatsApp", "Phone", "Upwork messages", "Google Meet", "Zoom"]],
     ["activity_types", ["Development", "Design", "Testing", "Code review", "Meeting", "Research", "Bug fix", "Support", "Deployment"]],
+    ["industries", ["Retail and e-commerce", "Hospitality", "Manufacturing", "Technology", "Healthcare", "Professional services", "Real estate", "Education"]],
+    ["services", ["Website", "Mobile app", "SEO", "Paid ads", "Branding", "Maintenance", "Custom software"]],
+    ["lost_reasons", ["Price too high", "Chose a competitor", "No budget", "No response", "Timing", "Not a fit"]],
   ];
   for (const [table, names] of lists) {
     for (const n of names) await db.query(`INSERT INTO ${table} (tenant_id, name) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [t.id, n]);
+  }
+  for (const [name, category] of [["No tasks assigned", "no_work"], ["Waiting for client", "no_work"], ["Waiting for approval", "no_work"], ["Blocked by dependency", "no_work"], ["Team meeting", "inhouse"], ["Research", "inhouse"], ["Training", "inhouse"]]) {
+    await db.query("INSERT INTO nonproject_activities (tenant_id, name, category) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [t.id, name, category]);
   }
   // Meetings and research are in-house work by default; companies can change this under Masters.
   await db.query("UPDATE activity_types SET category = 'inhouse' WHERE tenant_id = $1 AND name IN ('Meeting','Research')", [t.id]);

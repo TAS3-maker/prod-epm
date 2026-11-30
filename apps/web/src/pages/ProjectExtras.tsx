@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pin, Trash2 } from "lucide-react";
-import { formatMinutes } from "@eszy/shared";
+import { CONTRACT_STATUS_LABEL, formatMinutes, onboardingState } from "@eszy/shared";
 import { del, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
 import { AccountPicker, ChannelPicker, SourcePicker } from "../components/Masters";
 import { ProjectActivityFeed } from "./ProjectParts";
-import { Button, Card, Checkbox, ErrorNote, Field, Input, Pill, Select, Table, Textarea, useToast, RichText } from "../components/ui";
+import { Button, Card, Checkbox, ErrorNote, Field, Input, Pill, Select, Table, Textarea, cx, fmtDate, useToast, RichText } from "../components/ui";
 
 const ACTION_LABEL: Record<string, string> = {
   "project.create": "created the project", "project.update": "changed the project", "project.status": "changed the status",
@@ -94,5 +94,51 @@ export function ProjectAbout({ project: p, onChange }: { project: any; onChange:
         </Card>
       </div>
     </div>
+  );
+}
+
+/**
+ * Contracts (NDA, MSA) and the onboarding checklist for one project. "Contracts" and "Team" tick themselves from the
+ * contract status and the people on the project; the PM, the salesperson or the Sales TL ticks the rest.
+ */
+export function ProjectOnboarding({ project: p, canEdit, onChange }: { project: any; canEdit: boolean; onChange: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const ob = onboardingState(p, p.members.some((m: any) => m.role === "tl" || m.role === "member"));
+  const save = async (body: any, msg: string) => { setBusy(true); setErr(null); try { await put(`/projects/${p.id}/onboarding`, body); toast(msg); onChange(); } catch (e) { setErr(e); } finally { setBusy(false); } };
+  return (
+    <Card title="Onboarding" sub={ob.mustLeft ? `${ob.done} of ${ob.total} done · ${ob.mustLeft} must-do left before the work really starts` : `${ob.done} of ${ob.total} done`}>
+      <ErrorNote error={err} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        {(["nda", "msa"] as const).map((k) => (
+          <div key={k} className="rounded-xl border border-[var(--line)] p-3">
+            <div className="text-[12.5px] font-semibold text-[var(--muted)]">{k === "nda" ? "NDA · Non-disclosure agreement" : "MSA · Master services agreement"}</div>
+            {canEdit ? (
+              <div className="mt-1.5 flex gap-2">
+                <Select value={p[`${k}_status`]} disabled={busy} onChange={(e) => save({ [`${k}Status`]: e.target.value }, `${k.toUpperCase()}: ${CONTRACT_STATUS_LABEL[e.target.value]}`)}>
+                  {Object.entries(CONTRACT_STATUS_LABEL).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                </Select>
+                {p[`${k}_status`] === "signed" && <Input type="date" className="w-40" aria-label="Signed on" value={p[`${k}_signed_on`] ?? ""} onChange={(e) => e.target.value && save({ [`${k}SignedOn`]: e.target.value }, "Date saved")} />}
+              </div>
+            ) : <div className="mt-1 font-semibold">{CONTRACT_STATUS_LABEL[p[`${k}_status`]]}{p[`${k}_signed_on`] ? `, ${fmtDate(p[`${k}_signed_on`])}` : ""}</div>}
+          </div>
+        ))}
+      </div>
+      <ul className="mt-4 grid gap-1 sm:grid-cols-2">
+        {ob.items.map((i) => (
+          <li key={i.key} className="text-[14px]">
+            {i.auto || !canEdit ? (
+              <span className="flex items-start gap-2.5 py-1.5">
+                <span className={cx("mt-0.5 grid size-5 shrink-0 place-items-center rounded-md text-[11px] font-bold", i.done ? "bg-[#e2f3ea] text-[#17623f] dark:bg-[#17623f]/30 dark:text-[#8fd8b2]" : "ring-1 ring-[var(--line)]")}>{i.done ? "✓" : ""}</span>
+                <span className={i.done ? "" : "text-[var(--muted)]"}>{i.label}{i.must && !i.done && <b className="ml-1.5 text-[11.5px] text-[#8a5300] dark:text-[#f0a531]">must</b>}{i.auto && <span className="block text-[12px] text-[var(--muted)]">{i.key === "team" ? "From the people on the project" : "From the NDA and MSA above"}</span>}</span>
+              </span>
+            ) : (
+              <Checkbox label={<>{i.label}{i.must && !i.done && <b className="ml-1.5 text-[11.5px] text-[#8a5300] dark:text-[#f0a531]">must</b>}</>} checked={i.done} onChange={(v) => save({ onboarding: { [i.key]: v } }, v ? "Ticked off" : "Unticked")} />
+            )}
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }

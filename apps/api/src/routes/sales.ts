@@ -1,11 +1,15 @@
+import { getSettings } from "../lib/settings";
 import { Router } from "express";
 import { z } from "zod";
-import { clientInputSchema, leadCallSchema, leadInputSchema } from "@eszy/shared";
+import {
+  FREE_EMAIL_DOMAINS, LEAD_CLOSED, gstState, LEAD_EARLY_STAGES, LEAD_MANUAL_STAGES, LEAD_UNREVIEWED, clientInputSchema, leadApproveSchema, leadCallSchema, leadCreateSchema,
+  leadEnquirySchema, leadInputSchema, leadLostSchema, leadRejectSchema,
+} from "@eszy/shared";
 import { can, h, userId } from "../lib/context";
 import { requirePerm } from "../lib/auth";
 import { requireFeature } from "../lib/tenant";
 import { badRequest, forbidden, notFound } from "../lib/errors";
-import { audit, notify, usersWithRole } from "../lib/audit";
+import { audit, notify, usersWithPermission, usersWithRole } from "../lib/audit";
 import { PROJECT_RATES_SQL } from "../services/rates";
 
 export const salesRouter = Router();
@@ -13,70 +17,211 @@ const uuid = z.string().uuid();
 
 // ---------- leads ----------
 // A lead keeps the person who brought it (locked) and the person who converted it (whoever logs the successful call).
+// Every new lead waits in Pending approval until the Sales TL approves it (it becomes New) or rejects it with a comment.
 // The bringer assigns a caller; the Sales TL can step in. A caller only sees leads assigned to them.
-const leadScope = (req: any) => (can(req, "leads.view_all") ? "TRUE" : "(l.bringer_id = $U OR l.caller_id = $U)");
+const leadScope = (req: any) => (can(req, "leads.view_all") ? "TRUE"
+  : `(l.bringer_id = $U OR l.caller_id = $U${can(req, "leads.approve") ? " OR l.status IN ('pending_approval','rejected')" : ""})`);
+/** Company names and phone numbers compared without spaces, dots or capitals. */
+const NORM = (col: string) => `lower(regexp_replace(${col}, '[^a-zA-Z0-9]', '', 'g'))`;
+const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, "");
+const digits = (v: string) => v.replace(/\D/g, "");
+const emailDomain = (email: string) => {
+  const d = (email.split("@")[1] ?? "").toLowerCase().trim();
+  return d && !FREE_EMAIL_DOMAINS.includes(d) ? d : "";
+};
+const LEAD_COLS = `l.*, b.name AS bringer_name, c.name AS caller_name, v.name AS converter_name, rv.name AS reviewer_name,
+  coalesce(src.name, nullif(l.source, '')) AS source_name, ind.name AS industry_name, lr.name AS lost_reason_name,
+  coalesce((SELECT array_agg(sv.name ORDER BY sv.name) FROM services sv WHERE sv.id = ANY(l.service_ids)), '{}') AS service_names`;
+const LEAD_JOINS = `FROM leads l JOIN users b ON b.id = l.bringer_id LEFT JOIN users c ON c.id = l.caller_id LEFT JOIN users v ON v.id = l.converter_id
+  LEFT JOIN users rv ON rv.id = l.reviewed_by LEFT JOIN project_sources src ON src.id = l.source_id
+  LEFT JOIN industries ind ON ind.id = l.industry_id LEFT JOIN lost_reasons lr ON lr.id = l.lost_reason_id`;
 
 salesRouter.get("/leads", requireFeature("sales_crm"), h(async (req, db) => {
   const q = z.object({ status: z.string().optional(), mine: z.string().optional(), search: z.string().optional() }).parse(req.query);
   const uid = userId(req);
   const scope = leadScope(req).replaceAll("$U", "$1");
   return (await db.query(
-    `SELECT l.*, b.name AS bringer_name, c.name AS caller_name, v.name AS converter_name,
+    `SELECT ${LEAD_COLS},
        (SELECT name FROM clients cl WHERE cl.id = l.client_id) AS client_name, (SELECT name FROM projects pr WHERE pr.id = l.project_id) AS project_name,
        (SELECT count(*)::int FROM lead_calls lc WHERE lc.lead_id = l.id) AS call_count,
        (SELECT max(called_at) FROM lead_calls lc WHERE lc.lead_id = l.id) AS last_call_at
-     FROM leads l JOIN users b ON b.id = l.bringer_id LEFT JOIN users c ON c.id = l.caller_id LEFT JOIN users v ON v.id = l.converter_id
+     ${LEAD_JOINS}
      WHERE ${scope} AND ($2::text IS NULL OR l.status = $2) AND ($3::text IS NULL OR l.bringer_id = $1 OR l.caller_id = $1)
-       AND ($4::text IS NULL OR l.title ILIKE '%'||$4||'%' OR l.company ILIKE '%'||$4||'%' OR l.contact_name ILIKE '%'||$4||'%')
+       AND ($4::text IS NULL OR l.title ILIKE '%'||$4||'%' OR l.company ILIKE '%'||$4||'%' OR l.contact_name ILIKE '%'||$4||'%' OR l.email ILIKE '%'||$4||'%')
      ORDER BY l.updated_at DESC LIMIT 500`,
-    [uid, q.status ?? null, q.mine ?? null, q.search ?? null],
+    [uid, q.status || null, q.mine || null, q.search || null],
   )).rows;
+}));
+
+/**
+ * Leads and clients that look like the same person or company: same email, phone, company name or (for company
+ * emails) the same domain. Shown before a new lead is saved, so the enquiry is added to what exists instead.
+ */
+async function findDuplicates(db: any, b: { email?: string; phone?: string; company?: string; contactName?: string }, excludeId?: string) {
+  const email = (b.email ?? "").trim().toLowerCase(), ph = digits(b.phone ?? ""), co = norm(b.company ?? ""), dom = emailDomain(email);
+  if (!email && ph.length < 7 && !co) return { leads: [], clients: [] };
+  const why = (col: { email: string; phone: string; company: string }) => `CASE
+      WHEN $1 <> '' AND lower(${col.email}) = $1 THEN 'same email'
+      WHEN length($2) >= 7 AND right(regexp_replace(${col.phone}, '\\D', '', 'g'), 9) = right($2, 9) THEN 'same phone'
+      WHEN $3 <> '' AND ${NORM(col.company)} = $3 THEN 'same company'
+      WHEN $4 <> '' AND lower(split_part(${col.email}, '@', 2)) = $4 THEN 'same email domain' END`;
+  const leads = (await db.query(
+    `SELECT * FROM (SELECT l.id, l.title, l.company, l.contact_name, l.status, b.name AS bringer_name, ${why({ email: "l.email", phone: "l.phone", company: "l.company" })} AS why
+       FROM leads l JOIN users b ON b.id = l.bringer_id WHERE l.id IS DISTINCT FROM $5::uuid) x WHERE why IS NOT NULL ORDER BY why = 'same email domain', title LIMIT 5`,
+    [email, ph, co, dom, excludeId ?? null])).rows;
+  const clients = (await db.query(
+    `SELECT * FROM (SELECT c.id, c.name, c.company, ${why({ email: "c.email", phone: "c.phone", company: "c.company" }).replace(`WHEN $3 <> '' AND ${NORM("c.company")} = $3 THEN 'same company'`, `WHEN $3 <> '' AND (${NORM("c.company")} = $3 OR ${NORM("c.name")} = $3) THEN 'same company'`)} AS why
+       FROM clients c WHERE NOT c.is_system) x WHERE why IS NOT NULL ORDER BY why = 'same email domain', name LIMIT 5`,
+    [email, ph, co, dom])).rows;
+  return { leads, clients };
+}
+
+salesRouter.get("/leads/duplicates", requireFeature("sales_crm"), requirePerm("leads.create"), h(async (req, db) => {
+  const q = z.object({ email: z.string().optional(), phone: z.string().optional(), company: z.string().optional(), exclude: uuid.optional() }).parse(req.query);
+  return findDuplicates(db, q, q.exclude);
 }));
 
 async function loadLead(req: any, db: any, id: string) {
   const l = (await db.query("SELECT * FROM leads WHERE id = $1", [id])).rows[0];
   if (!l) throw notFound("Lead not found");
   const uid = userId(req);
-  if (!can(req, "leads.view_all") && l.bringer_id !== uid && l.caller_id !== uid) throw notFound("Lead not found");
+  const reviewer = can(req, "leads.approve") && LEAD_UNREVIEWED.includes(l.status);
+  if (!can(req, "leads.view_all") && l.bringer_id !== uid && l.caller_id !== uid && !reviewer) throw notFound("Lead not found");
   return l;
+}
+const notWhileUnreviewed = (l: any) => {
+  if (l.status === "pending_approval") throw badRequest("This lead is waiting for the Sales TL's approval. Nobody works on it until it's approved.");
+  if (l.status === "rejected") throw badRequest("This lead was rejected and can't be worked on");
+};
+
+/** A client that is probably the same company as the lead: same name, or the same company email domain. */
+async function suggestClient(db: any, l: any) {
+  const co = norm(l.company || ""), dom = emailDomain(l.email || "");
+  if (!co && !dom) return null;
+  return (await db.query(
+    `SELECT c.id, c.name, c.company, CASE WHEN $1 <> '' AND (${NORM("c.company")} = $1 OR ${NORM("c.name")} = $1) THEN 'company name' ELSE 'email domain' END AS why
+     FROM clients c
+     WHERE NOT c.is_system AND (($1 <> '' AND (${NORM("c.company")} = $1 OR ${NORM("c.name")} = $1))
+        OR ($2 <> '' AND (lower(split_part(c.email, '@', 2)) = $2 OR EXISTS (SELECT 1 FROM leads x WHERE x.client_id = c.id AND lower(split_part(x.email, '@', 2)) = $2))))
+     ORDER BY 4, c.name LIMIT 1`, [co, dom])).rows[0] ?? null;
 }
 
 salesRouter.get("/leads/:id", requireFeature("sales_crm"), h(async (req, db) => {
-  const l = await loadLead(req, db, uuid.parse(req.params.id));
+  const base = await loadLead(req, db, uuid.parse(req.params.id));
+  const l = (await db.query(`SELECT ${LEAD_COLS} ${LEAD_JOINS} WHERE l.id = $1`, [base.id])).rows[0];
   const calls = (await db.query("SELECT lc.*, u.name AS caller_name FROM lead_calls lc JOIN users u ON u.id = lc.caller_id WHERE lc.lead_id = $1 ORDER BY lc.called_at DESC", [l.id])).rows;
   const people = (await db.query("SELECT id, name FROM users WHERE id = ANY($1)", [[l.bringer_id, l.caller_id, l.converter_id].filter(Boolean)])).rows;
   const client = l.client_id ? (await db.query("SELECT id, name, company FROM clients WHERE id = $1", [l.client_id])).rows[0] ?? null : null;
-  const projects = (await db.query("SELECT id, name, status FROM projects WHERE lead_id = $1 OR id = $2 OR ($3::uuid IS NOT NULL AND client_id = $3) ORDER BY created_at DESC LIMIT 20", [l.id, l.project_id, l.client_id])).rows;
-  return { ...l, calls, people, client, projects };
+  const projects = (await db.query(
+    `SELECT p.id, p.name, p.status, p.nda_status, p.msa_status, p.onboarding,
+       EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.role IN ('tl','member')) AS has_team
+     FROM projects p WHERE p.lead_id = $1 OR p.id = $2 OR ($3::uuid IS NOT NULL AND p.client_id = $3) ORDER BY p.created_at DESC LIMIT 20`,
+    [l.id, l.project_id, l.client_id])).rows;
+  const suggestedClient = !l.client_id && ["converted", "onboarded"].includes(l.status) ? await suggestClient(db, l) : null;
+  return { ...l, calls, people, client, projects, suggestedClient };
 }));
 
+/** Resolves the lead's source: a picked list item (its name is kept as text too) or old free text matched to the list. */
+async function resolveSource(db: any, sourceId: string | null | undefined, source: string | undefined) {
+  if (sourceId) {
+    const s = (await db.query("SELECT id, name FROM project_sources WHERE id = $1", [sourceId])).rows[0];
+    if (!s) throw badRequest("That source isn't in the list");
+    return { sourceId: s.id as string, source: s.name as string };
+  }
+  const text = (source ?? "").trim();
+  const match = text ? (await db.query("SELECT id, name FROM project_sources WHERE lower(name) = lower($1)", [text])).rows[0] : null;
+  return { sourceId: (match?.id ?? null) as string | null, source: match?.name ?? text };
+}
+async function leadTitle(db: any, b: { title?: string; company?: string; contactName?: string; serviceIds?: string[] }) {
+  if (b.title?.trim()) return b.title.trim();
+  const svc = b.serviceIds?.length ? (await db.query("SELECT name FROM services WHERE id = ANY($1) ORDER BY name LIMIT 1", [b.serviceIds])).rows[0]?.name : null;
+  const who = b.company?.trim() || b.contactName?.trim() || "New lead";
+  return svc ? `${who} · ${svc}` : who;
+}
+
 salesRouter.post("/leads", requireFeature("sales_crm"), requirePerm("leads.create"), h(async (req, db) => {
-  const b = leadInputSchema.parse(req.body);
+  const b = leadCreateSchema.parse(req.body);
   const uid = userId(req);
+  const src = await resolveSource(db, b.sourceId, b.source);
+  const title = await leadTitle(db, b);
   const l = (await db.query(
-    `INSERT INTO leads (tenant_id, title, contact_name, email, phone, company, country, source, notes, estimated_value_minor, bringer_id, caller_id, next_follow_up_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
-    [req.tenant!.id, b.title, b.contactName, b.email, b.phone, b.company, b.country, b.source, b.notes, b.estimatedValueMinor ?? null, uid, b.callerId ?? null, b.nextFollowUpAt ?? null],
+    `INSERT INTO leads (tenant_id, title, contact_name, email, phone, company, country, source, notes, estimated_value_minor, bringer_id, caller_id, next_follow_up_at,
+       status, direction, source_id, source_detail, external_ref, website, industry_id, service_ids, budget_currency, priority, consent, consent_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'pending_approval',$14,$15,$16,$17,$18,$19,$20,$21,$22,$23, CASE WHEN $23 THEN now() END) RETURNING *`,
+    [req.tenant!.id, title, b.contactName, b.email, b.phone, b.company, (b.country.length === 2 ? b.country.toUpperCase() : b.country), src.source, b.notes, b.estimatedValueMinor ?? null, uid, b.callerId ?? null, b.nextFollowUpAt ?? null,
+      b.direction, src.sourceId, b.sourceDetail, b.externalRef, b.website, b.industryId ?? null, b.serviceIds, b.budgetCurrency.toUpperCase(), b.priority, b.consent],
   )).rows[0];
-  if (b.callerId && b.callerId !== uid) await notify(db, [b.callerId], { kind: "lead.assigned", title: `New lead to call: ${b.title}`, link: `/leads/${l.id}`, email: true });
-  await audit(db, req, "lead.create", "lead", l.id, { title: b.title });
+  const approvers = (await usersWithPermission(db, "leads.approve")).filter((x) => x !== uid);
+  await notify(db, approvers, { kind: "lead.pending", title: `Lead to approve: ${title}`, body: `Added by ${req.user!.name ?? "a salesperson"}. Check it's genuine before anyone works on it.`, link: `/leads/${l.id}` });
+  await audit(db, req, "lead.create", "lead", l.id, { title });
   return l;
+}));
+
+/** A duplicate enquiry goes onto the lead it matches: a dated note on the lead, and the bringer and caller are told. */
+salesRouter.post("/leads/:id/enquiry", requireFeature("sales_crm"), requirePerm("leads.create"), h(async (req, db) => {
+  const l = (await db.query("SELECT * FROM leads WHERE id = $1", [uuid.parse(req.params.id)])).rows[0];
+  if (!l) throw notFound("Lead not found");
+  const b = leadEnquirySchema.parse(req.body);
+  const who = [b.contactName, b.company, b.email, b.phone].filter(Boolean).join(" · ");
+  const note = `**New enquiry** (${new Date().toISOString().slice(0, 10)}, added by ${req.user!.name ?? "a colleague"}): ${who || "same contact"}${b.notes ? `\n\n${b.notes}` : ""}`;
+  await db.query("UPDATE leads SET notes = CASE WHEN notes = '' THEN $2 ELSE notes || E'\\n\\n' || $2 END, updated_at = now() WHERE id = $1", [l.id, note]);
+  await notify(db, [l.bringer_id, l.caller_id].filter((x) => x && x !== userId(req)), { kind: "lead.enquiry", title: `New enquiry on ${l.title}`, body: who, link: `/leads/${l.id}` });
+  await audit(db, req, "lead.enquiry", "lead", l.id, { who });
+  return { ok: true, id: l.id, title: l.title };
 }));
 
 salesRouter.put("/leads/:id", requireFeature("sales_crm"), h(async (req, db) => {
   const l = await loadLead(req, db, uuid.parse(req.params.id));
   const uid = userId(req);
   if (l.bringer_id !== uid && !can(req, "leads.manage")) throw forbidden("Only the person who brought this lead or the Sales TL can edit it");
-  const b = leadInputSchema.partial().extend({ status: z.enum(["new", "contacted", "follow_up", "lost"]).optional() }).parse(req.body);
-  await db.query(
-    `UPDATE leads SET title = coalesce($2,title), contact_name = coalesce($3,contact_name), email = coalesce($4,email), phone = coalesce($5,phone),
-       company = coalesce($6,company), country = coalesce($7,country), source = coalesce($8,source), notes = coalesce($9,notes),
-       estimated_value_minor = CASE WHEN $10 THEN $11::bigint ELSE estimated_value_minor END, status = coalesce($12,status),
-       next_follow_up_at = CASE WHEN $13 THEN $14::timestamptz ELSE next_follow_up_at END, updated_at = now()
-     WHERE id = $1`,
-    [l.id, b.title ?? null, b.contactName ?? null, b.email ?? null, b.phone ?? null, b.company ?? null, b.country ?? null, b.source ?? null, b.notes ?? null,
-      b.estimatedValueMinor !== undefined, b.estimatedValueMinor ?? null, b.status ?? null, b.nextFollowUpAt !== undefined, b.nextFollowUpAt ?? null],
-  );
+  if (l.status === "rejected") throw badRequest("A rejected lead can't be changed");
+  const raw = req.body ?? {};
+  if (raw.status === "lost") throw badRequest("Use Mark as lost and pick a reason");
+  const b = leadInputSchema.partial().extend({ status: z.enum(LEAD_MANUAL_STAGES).optional() }).parse(raw);
+  if (b.status && b.status !== l.status) {
+    notWhileUnreviewed(l);
+    if (LEAD_CLOSED.includes(l.status)) throw badRequest("This lead is closed. Its stage can't be changed.");
+  }
+  const sets: string[] = [], vals: unknown[] = [l.id];
+  const set = (col: string, v: unknown) => { vals.push(v); sets.push(`${col} = $${vals.length}`); };
+  const cols: [keyof typeof b, string][] = [["contactName", "contact_name"], ["email", "email"], ["phone", "phone"], ["company", "company"], ["notes", "notes"],
+    ["sourceDetail", "source_detail"], ["direction", "direction"], ["externalRef", "external_ref"], ["website", "website"], ["serviceIds", "service_ids"], ["priority", "priority"], ["status", "status"]];
+  for (const [k, col] of cols) if (k in raw && b[k] !== undefined) set(col, b[k]);
+  if ("title" in raw && b.title?.trim()) set("title", b.title.trim());
+  if ("country" in raw && b.country !== undefined) set("country", b.country.length === 2 ? b.country.toUpperCase() : b.country);
+  if ("budgetCurrency" in raw && b.budgetCurrency !== undefined) set("budget_currency", b.budgetCurrency.toUpperCase());
+  if ("industryId" in raw) set("industry_id", b.industryId ?? null);
+  if ("estimatedValueMinor" in raw) set("estimated_value_minor", b.estimatedValueMinor ?? null);
+  if ("nextFollowUpAt" in raw) set("next_follow_up_at", b.nextFollowUpAt ?? null);
+  if ("consent" in raw && b.consent !== undefined) { set("consent", b.consent); if (b.consent && !l.consent) sets.push("consent_at = now()"); if (!b.consent) sets.push("consent_at = NULL"); }
+  if ("sourceId" in raw || "source" in raw) { const src = await resolveSource(db, b.sourceId, b.source ?? (b.sourceId === null ? "" : l.source)); set("source_id", src.sourceId); set("source", src.source); }
+  if (sets.length) await db.query(`UPDATE leads SET ${sets.join(", ")}, updated_at = now() WHERE id = $1`, vals);
+  if (b.status && b.status !== l.status) await audit(db, req, "lead.stage", "lead", l.id, { from: l.status, to: b.status });
+  return { ok: true };
+}));
+
+/** The Sales TL checks a new lead is genuine. Approved, it moves to New and the caller (if one is set) is told. */
+salesRouter.post("/leads/:id/approve", requireFeature("sales_crm"), requirePerm("leads.approve"), h(async (req, db) => {
+  const l = await loadLead(req, db, uuid.parse(req.params.id));
+  if (l.status !== "pending_approval") throw badRequest("Only leads waiting for approval can be approved");
+  const b = leadApproveSchema.parse(req.body ?? {});
+  const caller = b.callerId !== undefined ? b.callerId : l.caller_id;
+  await db.query("UPDATE leads SET status = 'new', caller_id = $2, reviewed_by = $3, reviewed_at = now(), updated_at = now() WHERE id = $1", [l.id, caller, userId(req)]);
+  const uid = userId(req);
+  await notify(db, [l.bringer_id].filter((x) => x !== uid), { kind: "lead.approved", title: `Lead approved: ${l.title}`, link: `/leads/${l.id}` });
+  if (caller && caller !== uid) await notify(db, [caller], { kind: "lead.assigned", title: `New lead to call: ${l.title}`, link: `/leads/${l.id}`, email: true });
+  await audit(db, req, "lead.approve", "lead", l.id, { callerId: caller });
+  return { ok: true };
+}));
+
+/** Not genuine (spam, test, out of scope): rejected with a comment the bringer sees. A rejected lead can't be reopened. */
+salesRouter.post("/leads/:id/reject", requireFeature("sales_crm"), requirePerm("leads.approve"), h(async (req, db) => {
+  const l = await loadLead(req, db, uuid.parse(req.params.id));
+  if (l.status !== "pending_approval") throw badRequest("Only leads waiting for approval can be rejected");
+  const b = leadRejectSchema.parse(req.body);
+  await db.query("UPDATE leads SET status = 'rejected', rejection_comment = $2, reviewed_by = $3, reviewed_at = now(), updated_at = now() WHERE id = $1", [l.id, b.comment, userId(req)]);
+  await notify(db, [l.bringer_id].filter((x) => x !== userId(req)), { kind: "lead.rejected", title: `Lead rejected: ${l.title}`, body: b.comment, link: `/leads/${l.id}` });
+  await audit(db, req, "lead.reject", "lead", l.id, { comment: b.comment });
   return { ok: true };
 }));
 
@@ -86,28 +231,39 @@ salesRouter.post("/leads/:id/assign", requireFeature("sales_crm"), h(async (req,
   const { callerId } = z.object({ callerId: uuid.nullable() }).parse(req.body);
   if (l.bringer_id !== userId(req) && !can(req, "leads.assign")) throw forbidden("Only the person who brought this lead or the Sales TL can assign its caller");
   if (["converted", "onboarded"].includes(l.status)) throw badRequest("This lead is already converted");
+  if (l.status === "rejected") throw badRequest("This lead was rejected");
   await db.query("UPDATE leads SET caller_id = $2, updated_at = now() WHERE id = $1", [l.id, callerId]);
-  if (callerId) await notify(db, [callerId], { kind: "lead.assigned", title: `Lead to call: ${l.title}`, link: `/leads/${l.id}`, email: true });
+  // While the lead waits for approval the caller is only told once it's approved.
+  if (callerId && l.status !== "pending_approval") await notify(db, [callerId], { kind: "lead.assigned", title: `Lead to call: ${l.title}`, link: `/leads/${l.id}`, email: true });
   await audit(db, req, "lead.assign", "lead", l.id, { callerId });
   return { ok: true };
 }));
 
-/** Logs a call. A "converted" outcome sets the converter to whoever logged it. */
+/**
+ * Logs a call. A "converted" outcome sets the converter to whoever logged it. On a lead still in New, Contacted or
+ * Follow-up the outcome sets the stage as before; from Qualified on, the lead keeps its stage unless it's won or lost.
+ */
 salesRouter.post("/leads/:id/calls", requireFeature("sales_crm"), h(async (req, db) => {
   const l = await loadLead(req, db, uuid.parse(req.params.id));
   const b = leadCallSchema.parse(req.body);
   const uid = userId(req);
   if (l.caller_id !== uid && l.bringer_id !== uid && !can(req, "leads.manage")) throw forbidden("Only the assigned caller or the bringer can log calls");
+  notWhileUnreviewed(l);
   if (["converted", "onboarded"].includes(l.status)) throw badRequest("This lead is already converted");
   await db.query("INSERT INTO lead_calls (tenant_id, lead_id, caller_id, outcome, notes, next_follow_up_at) VALUES ($1,$2,$3,$4,$5,$6)", [
     req.tenant!.id, l.id, uid, b.outcome, b.notes, b.nextFollowUpAt ?? null,
   ]);
-  const status = b.outcome === "converted" ? "converted" : b.outcome === "not_interested" ? "lost" : b.outcome === "follow_up" ? "follow_up" : "contacted";
+  const early = LEAD_EARLY_STAGES.includes(l.status) || l.status === "lost";
+  const status = b.outcome === "converted" ? "converted" : b.outcome === "not_interested" ? "lost"
+    : !early ? l.status : b.outcome === "follow_up" ? "follow_up" : "contacted";
   await db.query(
     `UPDATE leads SET status = $2, next_follow_up_at = $3, updated_at = now(),
        converter_id = CASE WHEN $2 = 'converted' THEN $4::uuid ELSE converter_id END,
-       converted_at = CASE WHEN $2 = 'converted' THEN now() ELSE converted_at END WHERE id = $1`,
-    [l.id, status, b.nextFollowUpAt ?? null, uid],
+       converted_at = CASE WHEN $2 = 'converted' THEN now() ELSE converted_at END,
+       lost_at = CASE WHEN $2 = 'lost' AND status <> 'lost' THEN now() WHEN $2 <> 'lost' THEN NULL ELSE lost_at END,
+       lost_note = CASE WHEN $2 = 'lost' AND status <> 'lost' THEN $5 WHEN $2 <> 'lost' THEN '' ELSE lost_note END,
+       lost_reason_id = CASE WHEN $2 = 'lost' THEN lost_reason_id ELSE NULL END WHERE id = $1`,
+    [l.id, status, b.nextFollowUpAt ?? null, uid, b.notes],
   );
   if (status === "converted") {
     const tls = await usersWithRole(db, ["sales_tl"]);
@@ -116,9 +272,56 @@ salesRouter.post("/leads/:id/calls", requireFeature("sales_crm"), h(async (req, 
   return { ok: true, status };
 }));
 
+/** Lost, with a reason from the company's list (for reports) and an optional note. */
+salesRouter.post("/leads/:id/lost", requireFeature("sales_crm"), h(async (req, db) => {
+  const l = await loadLead(req, db, uuid.parse(req.params.id));
+  if (l.bringer_id !== userId(req) && l.caller_id !== userId(req) && !can(req, "leads.manage")) throw forbidden("Only the bringer, the caller or the Sales TL can mark this lead lost");
+  notWhileUnreviewed(l);
+  if (["converted", "onboarded"].includes(l.status)) throw badRequest("This lead is already converted");
+  const b = leadLostSchema.parse(req.body);
+  const r = (await db.query("SELECT id, name FROM lost_reasons WHERE id = $1", [b.lostReasonId])).rows[0];
+  if (!r) throw badRequest("Pick a reason from the list");
+  await db.query("UPDATE leads SET status = 'lost', lost_reason_id = $2, lost_note = $3, lost_at = now(), updated_at = now() WHERE id = $1", [l.id, r.id, b.note]);
+  await audit(db, req, "lead.lost", "lead", l.id, { reason: r.name, note: b.note });
+  return { ok: true };
+}));
+
 salesRouter.delete("/leads/:id", requireFeature("sales_crm"), requirePerm("leads.manage"), h(async (req, db) => {
   await db.query("DELETE FROM leads WHERE id = $1 AND status NOT IN ('onboarded')", [uuid.parse(req.params.id)]);
   return { ok: true };
+}));
+
+/**
+ * What a new project from this lead starts with: a name, the source, services, notes and the people who sold it.
+ * Open to anyone who sets up projects, even if they can't see the lead itself.
+ */
+salesRouter.get("/leads/:id/prefill", requireFeature("sales_crm"), requirePerm("projects.manage", "projects.billing"), h(async (req, db) => {
+  const l = (await db.query(`SELECT ${LEAD_COLS} ${LEAD_JOINS} WHERE l.id = $1`, [uuid.parse(req.params.id)])).rows[0];
+  if (!l) throw notFound("Lead not found");
+  const who = l.company || l.contact_name || l.title;
+  return {
+    id: l.id, title: l.title, client_id: l.client_id, name: l.service_names[0] ? `${who} · ${l.service_names[0]}` : l.title,
+    source_id: l.source_id, service_ids: l.service_ids, notes: l.notes, estimated_value_minor: l.estimated_value_minor, budget_currency: l.budget_currency,
+    bringer_id: l.bringer_id, caller_id: l.caller_id, converter_id: l.converter_id,
+  };
+}));
+
+/**
+ * The person onboarding the lead can't create projects (e.g. a salesperson): the people who can are told a project is
+ * waiting, with a link that opens the project form filled in from the lead.
+ */
+salesRouter.post("/leads/:id/request-project", requireFeature("sales_crm"), h(async (req, db) => {
+  const l = await loadLead(req, db, uuid.parse(req.params.id));
+  if (l.bringer_id !== userId(req) && !can(req, "clients.manage")) throw forbidden();
+  if (!l.client_id) throw badRequest("Create or link the client first");
+  const c = (await db.query("SELECT name FROM clients WHERE id = $1", [l.client_id])).rows[0];
+  const setUp = (await usersWithPermission(db, "projects.manage")).filter((x) => x !== userId(req));
+  await notify(db, setUp, {
+    kind: "lead.project_needed", title: `Set up the project for ${c?.name ?? l.title}`, body: `From lead “${l.title}”, onboarded by ${req.user!.name ?? "sales"}.`,
+    link: `/projects/new?clientId=${l.client_id}&leadId=${l.id}&salesUserId=${l.bringer_id}`, email: true,
+  });
+  await audit(db, req, "lead.request_project", "lead", l.id, { notified: setUp.length });
+  return { ok: true, notified: setUp.length };
 }));
 
 /** Onboarding step 1: turn a converted lead into a client. The project is created next with leadId set. */
@@ -129,10 +332,13 @@ salesRouter.post("/leads/:id/client", requireFeature("sales_crm"), h(async (req,
   if (l.client_id) return (await db.query("SELECT * FROM clients WHERE id = $1", [l.client_id])).rows[0];
   const b = clientInputSchema.partial().parse(req.body ?? {});
   const c = (await db.query(
-    "INSERT INTO clients (tenant_id, name, company, email, phone, country, state, tax_id, address, lead_id, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *",
+    `INSERT INTO clients (tenant_id, name, company, email, phone, country, state, tax_id, address, lead_id, created_by, contact_name, website, source_id, tax_not_registered)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
     [req.tenant!.id, b.name ?? (l.contact_name || l.company || l.title), b.company ?? l.company, b.email ?? l.email, b.phone ?? l.phone,
-      b.country ?? (l.country || "IN"), b.state ?? "", b.taxId ?? "", b.address ?? "", l.id, userId(req)],
+      b.country ?? (l.country || "IN"), b.state ?? "", b.taxId ?? "", b.address ?? "", l.id, userId(req), b.contactName ?? l.contact_name, b.website ?? l.website ?? "",
+      b.sourceId ?? l.source_id ?? null, b.taxNotRegistered ?? false],
   )).rows[0];
+  await audit(db, req, "client.create", "client", c.id, { name: c.name, fromLead: l.id });
   await db.query("UPDATE leads SET client_id = $2, updated_at = now() WHERE id = $1", [l.id, c.id]);
   return c;
 }));
@@ -162,10 +368,14 @@ salesRouter.get("/clients", requirePerm("clients.view", "projects.view_all", "in
        (SELECT max(e.date) FROM time_entries e JOIN projects p ON p.id = e.project_id WHERE p.client_id = c.id) AS last_work_on
        ${money ? `, (SELECT coalesce(sum(i.subtotal_minor),0) FROM invoices i WHERE i.client_id = c.id AND i.status IN ('unpaid','partially_paid','paid')) AS revenue_minor
        , (SELECT coalesce(sum(i.total_minor - i.paid_minor),0) FROM invoices i WHERE i.client_id = c.id AND i.status IN ('unpaid','partially_paid')) AS outstanding_minor
-       , cr.rate_minor AS avg_rate_minor, cr.minutes AS approved_minutes` : ""}
+       , cr.rate_minor AS avg_rate_minor, cr.minutes AS approved_minutes
+       , coalesce((SELECT json_agg(json_build_object('c', x.c, 'm', x.m) ORDER BY x.c) FROM (SELECT i.currency AS c, sum(i.total_minor - i.paid_minor)::bigint AS m
+           FROM invoices i WHERE i.client_id = c.id AND i.status IN ('unpaid','partially_paid') GROUP BY 1 HAVING sum(i.total_minor - i.paid_minor) <> 0) x), '[]') AS outstanding
+       , coalesce((SELECT json_agg(json_build_object('c', x.c, 'm', x.m) ORDER BY x.c) FROM (SELECT coalesce(pp.currency, $1) AS c, round(sum(pr.revenue_minor) * 60.0 / sum(pr.minutes))::bigint AS m
+           FROM (${PROJECT_RATES_SQL}) pr JOIN projects pp ON pp.id = pr.project_id WHERE pr.client_id = c.id GROUP BY 1 HAVING sum(pr.minutes) > 0) x), '[]') AS avg_rates` : ""}
      FROM clients c LEFT JOIN project_sources src ON src.id = c.source_id LEFT JOIN project_accounts acc ON acc.id = c.account_id
      ${money ? `LEFT JOIN (SELECT pr.client_id, sum(pr.minutes)::int AS minutes, CASE WHEN sum(pr.minutes) > 0 THEN round(sum(pr.revenue_minor) * 60.0 / sum(pr.minutes)) END::bigint AS rate_minor FROM (${PROJECT_RATES_SQL}) pr GROUP BY pr.client_id) cr ON cr.client_id = c.id` : ""}
-     ORDER BY c.name`,
+     WHERE NOT c.is_system ORDER BY c.name`, money ? [(await getSettings(db)).locale.currency] : [],
   )).rows;
 }));
 /** Everything about one client: details, projects with hours, invoices, hours by month, the people who work for them, and comments. */
@@ -178,14 +388,14 @@ salesRouter.get("/clients/:id", requirePerm("clients.view", "projects.view_all",
      LEFT JOIN leads l ON l.id = c.lead_id LEFT JOIN users cb ON cb.id = c.created_by WHERE c.id = $1`, [uuid.parse(req.params.id)])).rows[0];
   if (!c) throw notFound();
   const projects = (await db.query(
-    `SELECT p.id, p.name, p.code, p.type, p.billing_type, p.fixed_option, p.status, p.start_date, pm.name AS pm_name,
+    `SELECT p.id, p.name, p.code, p.type, p.billing_type, p.fixed_option, p.status, p.start_date, pm.name AS pm_name, p.currency, p.invoice_mode, p.invoice_frequency, p.billing_channel, p.marketplace, p.retainer_kind, p.is_internal,
        (SELECT coalesce(sum(minutes),0)::int FROM billing_lines bl WHERE bl.project_id = p.id) AS cap_minutes,
        (SELECT coalesce(sum(minutes),0)::int FROM time_entries e WHERE e.project_id = p.id) AS logged_minutes
        ${money ? ", p.hourly_rate_minor, p.price_minor, pr.rate_minor AS avg_rate_minor, pr.revenue_minor, pr.minutes AS approved_minutes" : ""}
      FROM projects p LEFT JOIN users pm ON pm.id = p.pm_user_id ${money ? `LEFT JOIN (${PROJECT_RATES_SQL}) pr ON pr.project_id = p.id` : ""}
      WHERE p.client_id = $1 ORDER BY p.status, p.created_at DESC`, [c.id])).rows;
   const invoices = can(req, "invoices.view")
-    ? (await db.query(`SELECT i.id, i.number, i.issue_date, i.due_date, i.status, p.name AS project_name ${money ? ", i.total_minor, i.paid_minor" : ""} FROM invoices i JOIN projects p ON p.id = i.project_id WHERE i.client_id = $1 ORDER BY i.issue_date DESC`, [c.id])).rows
+    ? (await db.query(`SELECT i.id, i.number, i.issue_date, i.due_date, i.status, i.currency, p.name AS project_name ${money ? ", i.total_minor, i.paid_minor" : ""} FROM invoices i JOIN projects p ON p.id = i.project_id WHERE i.client_id = $1 ORDER BY i.issue_date DESC`, [c.id])).rows
     : [];
   const months = (await db.query(
     `SELECT to_char(e.date, 'YYYY-MM') AS month, sum(e.minutes)::int AS minutes FROM time_entries e JOIN projects p ON p.id = e.project_id
@@ -205,9 +415,36 @@ salesRouter.get("/clients/:id", requirePerm("clients.view", "projects.view_all",
         const mins = projects.reduce((a: number, p: any) => a + Number(p.approved_minutes ?? 0), 0);
         return { revenue_minor: rev, approved_minutes: mins, avg_rate_minor: mins > 0 ? Math.round((rev * 60) / mins) : null };
       })(),
+      ...(await (async () => {
+        // Each currency is totalled on its own: amounts in different currencies are never added together.
+        const home = (await getSettings(db)).locale.currency;
+        const by = (rows: any[], cur: (r: any) => string | null, val: (r: any) => number) => {
+          const m = new Map<string, number>();
+          for (const r of rows) { const k = cur(r) ?? home; m.set(k, (m.get(k) ?? 0) + val(r)); }
+          return [...m].filter(([, v]) => v !== 0).sort(([a], [b]) => a.localeCompare(b)).map(([c, v]) => ({ c, m: Math.round(v) }));
+        };
+        const rates = new Map<string, { rev: number; mins: number }>();
+        for (const p of projects as any[]) { const k = p.currency ?? home; const x = rates.get(k) ?? { rev: 0, mins: 0 }; x.rev += Number(p.revenue_minor ?? 0); x.mins += Number(p.approved_minutes ?? 0); rates.set(k, x); }
+        return {
+          invoiced: by(invoices.filter((i: any) => ["unpaid", "partially_paid", "paid"].includes(i.status)), (i) => i.currency, (i) => Number(i.total_minor)),
+          paid: by(invoices.filter((i: any) => i.status !== "cancelled"), (i) => i.currency, (i) => Number(i.paid_minor)),
+          outstanding: by(invoices.filter((i: any) => ["unpaid", "partially_paid"].includes(i.status)), (i) => i.currency, (i) => Number(i.total_minor) - Number(i.paid_minor)),
+          avg_rates: [...rates].filter(([, x]) => x.mins > 0).sort(([a], [b]) => a.localeCompare(b)).map(([c, x]) => ({ c, m: Math.round((x.rev * 60) / x.mins) })),
+        };
+      })()),
     } : {}),
   };
   return { ...c, projects, invoices, months, people, comments, totals };
+}));
+/** A new enquiry from someone who is already a client: saved as a comment on the client instead of a second lead. */
+salesRouter.post("/clients/:id/enquiry", requireFeature("sales_crm"), requirePerm("leads.create"), h(async (req, db) => {
+  const c = (await db.query("SELECT id, name FROM clients WHERE id = $1", [uuid.parse(req.params.id)])).rows[0];
+  if (!c) throw notFound("Client not found");
+  const b = leadEnquirySchema.parse(req.body);
+  const who = [b.contactName, b.company, b.email, b.phone].filter(Boolean).join(" · ");
+  await db.query("INSERT INTO comments (tenant_id, client_id, body, created_by) VALUES ($1,$2,$3,$4)", [req.tenant!.id, c.id, `**New enquiry**: ${who || "same contact"}${b.notes ? `\n\n${b.notes}` : ""}`, userId(req)]);
+  await audit(db, req, "client.enquiry", "client", c.id, { who });
+  return { ok: true, id: c.id, name: c.name };
 }));
 salesRouter.post("/clients/:id/comments", requirePerm("clients.view", "projects.view_all"), h(async (req, db) => {
   const b = z.object({ body: z.string().min(1).max(5000) }).parse(req.body);
@@ -220,14 +457,18 @@ async function linkLead(db: any, leadId: string, clientId: string) {
   await db.query("UPDATE leads SET client_id = $2, updated_at = now() WHERE id = $1", [leadId, clientId]);
   await db.query("UPDATE clients SET lead_id = $2 WHERE id = $1", [clientId, leadId]);
 }
+/** In India the client's state (for CGST + SGST or IGST) comes from the first two digits of the GSTIN when not given. */
+const stateFor = (country: string, state: string | undefined, taxId: string | undefined) => (state?.trim() ? state : country.toUpperCase() === "IN" ? gstState(taxId) ?? "" : state ?? "");
+
 salesRouter.post("/clients", requirePerm("clients.manage"), h(async (req, db) => {
   const b = clientInputSchema.parse(req.body);
+  b.state = stateFor(b.country, b.state, b.taxId);
   const c = (await db.query(
     `INSERT INTO clients (tenant_id, name, company, email, phone, country, state, tax_id, address, created_by, client_type, hiring_id, source_id, account_id,
-       communication_type_ids, contact_name, website, preferred_billing, notes, status)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *`,
-    [req.tenant!.id, b.name, b.company, b.email, b.phone, b.country, b.state, b.taxId, b.address, userId(req), b.clientType, b.hiringId, b.sourceId ?? null, b.accountId ?? null,
-      b.communicationTypeIds, b.contactName, b.website, b.preferredBilling ?? null, b.notes, b.status],
+       communication_type_ids, contact_name, website, preferred_billing, notes, status, tax_not_registered, legal_name, due_days)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING *`,
+    [req.tenant!.id, b.name, b.company, b.email, b.phone, b.country.toUpperCase(), b.state, b.taxNotRegistered ? "" : b.taxId, b.address, userId(req), b.clientType, b.hiringId, b.sourceId ?? null, b.accountId ?? null,
+      b.communicationTypeIds, b.contactName, b.website, b.preferredBilling ?? null, b.notes, b.status, b.taxNotRegistered, b.legalName, b.dueDays ?? null],
   )).rows[0];
   if (b.leadId) await linkLead(db, b.leadId, c.id);
   await audit(db, req, "client.create", "client", c.id, { name: b.name });
@@ -246,6 +487,14 @@ salesRouter.put("/clients/:id", requirePerm("clients.manage"), h(async (req, db)
       "clientType" in raw ? b.clientType : null, "hiringId" in raw ? b.hiringId : null, "communicationTypeIds" in raw ? b.communicationTypeIds : null,
       "contactName" in raw ? b.contactName : null, "website" in raw ? b.website : null, "notes" in raw ? b.notes : null, "status" in raw ? b.status : null],
   );
+  if ("legalName" in raw) await db.query("UPDATE clients SET legal_name = $2 WHERE id = $1", [id, b.legalName ?? ""]);
+  if ("dueDays" in raw) await db.query("UPDATE clients SET due_days = $2 WHERE id = $1", [id, b.dueDays ?? null]);
+  if (("taxId" in raw || "country" in raw) && !("state" in raw)) {
+    const c = (await db.query("SELECT country, tax_id FROM clients WHERE id = $1", [id])).rows[0];
+    const st = c?.country === "IN" ? gstState(c.tax_id) : null;
+    if (st) await db.query("UPDATE clients SET state = $2 WHERE id = $1", [id, st]);
+  }
+  if ("taxNotRegistered" in raw) await db.query("UPDATE clients SET tax_not_registered = $2, tax_id = CASE WHEN $2 THEN '' ELSE tax_id END WHERE id = $1", [id, !!b.taxNotRegistered]);
   for (const [k, col] of [["sourceId", "source_id"], ["accountId", "account_id"], ["preferredBilling", "preferred_billing"]] as const) {
     if (k in raw) await db.query(`UPDATE clients SET ${col} = $2 WHERE id = $1`, [id, (b as any)[k] ?? null]);
   }
