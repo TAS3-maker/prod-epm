@@ -22,6 +22,9 @@ import { provisionTenant, creditLeave } from "../../packages/db/src/provision";
 
 const args = Object.fromEntries(process.argv.slice(2).map((a, i, all) => (a.startsWith("--") ? [a.slice(2), all[i + 1]?.startsWith("--") || all[i + 1] === undefined ? "true" : all[i + 1]] : [])).filter((x) => x.length));
 const SLUG = args.slug ?? "tas";
+const NAME = args.name ?? "TAS";
+/** Optional: a new password for the owner (the other people keep their old passwords). */
+const OWNER_PASSWORD = args["owner-password"];
 const DRY = args["dry-run"] === "true";
 const OWNER = args.owner;
 if (!process.env.MYSQL_URL || !process.env.MIGRATION_DATABASE_URL) throw new Error("Set MYSQL_URL and MIGRATION_DATABASE_URL");
@@ -47,10 +50,16 @@ const hhmm = (s: string | null | undefined) => {
   return m ? Number(m[1]) * 60 + Number(m[2]) : Math.round(Number(s) * 60) || 0;
 };
 const json = <T>(v: unknown, fallback: T): T => {
-  if (v == null) return fallback;
-  if (typeof v === "object") return v as T;
-  try { return JSON.parse(String(v)); } catch { return fallback; }
+  if (v == null || v === "") return fallback;
+  let x: unknown = v;
+  // Some columns hold JSON written as a string more than once ("{\"a\":1}"); keep decoding while it's text.
+  for (let i = 0; i < 3 && typeof x === "string"; i++) { try { x = JSON.parse(x); } catch { return (i ? x : fallback) as T; } }
+  return (x ?? fallback) as T;
 };
+/** A number or a JSON list of numbers ("[13,14]") → the list. */
+const ids = (v: unknown): number[] => { const x = json<unknown>(v, null); return (Array.isArray(x) ? x : x == null ? [] : [x]).map(Number).filter((n) => Number.isFinite(n) && n > 0); };
+/** The old system's work types → eszy's kind of work. */
+const catFor = (name: string) => (/no[\s-]?work|idle/i.test(name) ? "no_work" : /non[\s-]?billable|in[\s-]?house|product|internal|meeting|training|learning/i.test(name) ? "inhouse" : "billable");
 const day = (d: unknown) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d ?? "").slice(0, 10));
 async function tableExists(my: mysql.Connection, t: string) {
   const [r] = await my.query("SHOW TABLES LIKE ?", [t]);
@@ -75,8 +84,8 @@ async function main() {
     const ownerRow = oldUsers.find((u) => u.email?.toLowerCase() === OWNER?.toLowerCase()) ?? oldUsers[0];
     if (!tenantId) {
       const r = await provisionTenant(pgc as any, {
-        slug: SLUG, name: "TAS", planCode: "business", ownerName: ownerRow.name, ownerEmail: ownerRow.email,
-        ownerPassword: "temporary-password-1", status: "active", currency: "USD", country: "IN", seats: Math.max(10, oldUsers.length + 5),
+        slug: SLUG, name: NAME, planCode: "business", ownerName: ownerRow.name, ownerEmail: ownerRow.email,
+        ownerPassword: OWNER_PASSWORD ?? "temporary-password-1", status: "active", currency: "USD", country: "IN", seats: Math.max(10, oldUsers.length + 5),
       });
       tenantId = r.tenant.id as string;
       count("company created");
@@ -91,11 +100,11 @@ async function main() {
 
     // ---------- roles ----------
     const oldRoles = await rows(my, "SELECT * FROM roles");
-    const roleMap = new Map<number, string>(oldRoles.map((r) => [Number(r.id), roleKeyFor(`${r.name} ${r.label ?? ""}`)]));
+    const roleMap = new Map<number, string>(oldRoles.map((r) => [Number(r.id), roleKeyFor(`${r.name} ${r.role_label ?? r.label ?? ""}`)]));
     for (const r of oldRoles) warn.push(`role "${r.name}" -> ${roleMap.get(Number(r.id))}`);
 
     // Company lists: reuse the defaults eszy created when the names match, otherwise add them.
-    const lookup = async (table: string, name: string, extra: Record<string, unknown> = {}) => {
+    const lookup = async (table: string, name: string, extra: Record<string, unknown> = {}): Promise<string | null> => {
       const n = String(name ?? "").trim();
       if (!n) return null;
       const found = (await pgc.query(`SELECT id FROM ${table} WHERE tenant_id = $1 AND lower(name) = lower($2)`, [tid, n])).rows[0];
@@ -127,31 +136,41 @@ async function main() {
     for (const u of oldUsers) {
       const email = String(u.email).toLowerCase();
       const hash = u.password ? String(u.password).replace(/^\$2y\$/, "$2b$") : null;
-      const status = u.inactive_at ? "disabled" : "active";
+      const status = u.inactive_at || String(u.is_active ?? "1") === "0" ? "disabled" : "active";
+      const team = teamMap.get(ids(u.team_id)[0]) ?? null;
       let id = existing[email];
       if (id) {
-        await pgc.query("UPDATE users SET password_hash = coalesce($2, password_hash), phone = $3, team_id = $4 WHERE id = $1", [id, hash, u.phone_num ?? "", teamMap.get(Number(u.team_id)) ?? null]);
+        // The owner keeps the new password given with --owner-password (set when the company was created); everyone else keeps their old one.
+        await pgc.query("UPDATE users SET password_hash = CASE WHEN is_owner AND $6 THEN password_hash ELSE coalesce($2, password_hash) END, phone = $3, team_id = $4, name = $5 WHERE id = $1", [id, hash, u.phone_num ?? "", team, u.name, !!OWNER_PASSWORD]);
       } else {
         id = (await pgc.query(
           "INSERT INTO users (tenant_id, email, name, password_hash, status, team_id, phone, joined_on, created_at, address, emergency_contact_phone, date_of_birth) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,coalesce($9::timestamptz, now()),$10,$11,$12) RETURNING id",
-          [tid, email, u.name, hash, status, teamMap.get(Number(u.team_id)) ?? null, u.phone_num ?? "", u.created_at ? day(u.created_at) : null, u.created_at ?? null,
+          [tid, email, u.name, hash, status, team, u.phone_num ?? "", u.created_at ? day(u.created_at) : null, u.created_at ?? null,
             u.address ?? "", u.emergency_phone_num ?? u.emergency_contact ?? "", u.dob ? day(u.dob) : null],
         )).rows[0].id;
       }
       userMap.set(Number(u.id), id);
-      const dept = deptMap.get(Number(u.department_id)) ?? (u.team_id ? (oldTeamDept.get(Number(u.team_id)) ?? null) : null);
+      if (u.employee_id) await pgc.query("UPDATE users SET employee_code = $2 WHERE id = $1", [id, String(u.employee_id)]);
+      if (status === "disabled") await pgc.query("UPDATE users SET deactivated_at = coalesce($2::timestamptz, now()), inactive_from = $3 WHERE id = $1", [id, u.inactive_date ?? null, u.inactive_date ? day(u.inactive_date) : null]);
+      const dept = deptMap.get(Number(u.department_id)) ?? (oldTeamDept.get(ids(u.team_id)[0]) ?? null);
       if (dept) await pgc.query("UPDATE users SET department_id = $2 WHERE id = $1", [id, dept]);
-      const oldRoleIds: number[] = Array.isArray(json(u.role_id, null)) ? json<number[]>(u.role_id, []) : [Number(u.role_id)].filter(Boolean);
+      const oldRoleIds = ids(u.role_id);
       const keys = new Set(oldRoleIds.map((r) => roleMap.get(Number(r)) ?? "employee"));
       if (!keys.has("admin") && !keys.has("billing_manager")) keys.add("employee");
       for (const k of keys) await pgc.query("INSERT INTO user_roles (tenant_id, user_id, role_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [tid, id, roleIds[k]]);
       await creditLeave(pgc as any, tid, id);
       count("people");
     }
+    // Reporting managers (or the TL) from the old system, so sheet approvals go to the right person.
+    for (const u of oldUsers) {
+      const mgr = userMap.get(Number(u.reporting_manager_id)) ?? userMap.get(Number(u.tl_id));
+      if (mgr && mgr !== userMap.get(Number(u.id))) await pgc.query("UPDATE users SET reporting_manager_id = $2 WHERE id = $1", [userMap.get(Number(u.id)), mgr]);
+    }
+    if (OWNER_PASSWORD) count("owner password set");
     // Team Leads: a person with the team_lead role in the team, else the most common reporting manager.
     for (const [oldTeam, newTeam] of teamMap) {
-      const members = oldUsers.filter((u) => Number(u.team_id) === oldTeam);
-      const lead = members.find((u) => (json<number[]>(u.role_id, [Number(u.role_id)]) as number[]).some((r) => roleMap.get(Number(r)) === "team_lead"));
+      const members = oldUsers.filter((u) => ids(u.team_id).includes(oldTeam) && String(u.is_active ?? "1") !== "0");
+      const lead = members.find((u) => ids(u.role_id).some((r) => roleMap.get(r) === "team_lead"));
       const mgrCounts = new Map<number, number>();
       for (const m of members) if (m.reporting_manager_id) mgrCounts.set(Number(m.reporting_manager_id), (mgrCounts.get(Number(m.reporting_manager_id)) ?? 0) + 1);
       const mgr = [...mgrCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
@@ -181,35 +200,41 @@ async function main() {
     const sourceMap = new Map<number, string>(), accountMap = new Map<number, string>(), commMap = new Map<number, string>();
     if (await tableExists(my, "project_source")) for (const r of await rows(my, "SELECT * FROM project_source")) { sourceMap.set(Number(r.id), (await lookup("project_sources", r.source_name ?? r.name))!); count("project sources"); }
     if (await tableExists(my, "project_accounts")) for (const r of await rows(my, "SELECT * FROM project_accounts")) { accountMap.set(Number(r.id), (await lookup("project_accounts", r.account_name ?? r.name, { source_id: sourceMap.get(Number(r.source_id)) ?? null }))!); count("source accounts"); }
-    if (await tableExists(my, "communication_type")) for (const r of await rows(my, "SELECT * FROM communication_type")) { commMap.set(Number(r.id), (await lookup("communication_types", r.name ?? r.type ?? r.communication_type))!); count("communication types"); }
+    if (await tableExists(my, "communication_type")) for (const r of await rows(my, "SELECT * FROM communication_type")) { commMap.set(Number(r.id), (await lookup("communication_types", r.medium ?? r.name ?? r.type ?? r.communication_type))!); count("communication types"); }
 
     // ---------- projects ----------
     const projectMap = new Map<number, string>();
     const projTable = (await tableExists(my, "projects_master")) ? "projects_master" : "projects";
     const relations = (await tableExists(my, "project_relations")) ? await rows(my, "SELECT * FROM project_relations") : [];
+    const tagNames = new Map<number, string>((await tableExists(my, "tagsactivity")) ? (await rows(my, "SELECT * FROM tagsactivity")).map((t) => [Number(t.id), String(t.name ?? t.tag_name ?? Object.values(t)[1] ?? "")]) : []);
+    const relByProject = new Map<number, any>(relations.map((r) => [Number(r.project_id), r]));
     for (const p of await rows(my, `SELECT * FROM ${projTable}`)) {
-      const rel = relations.find((r) => Number(r.project_id) === Number(p.id));
+      const rel = relByProject.get(Number(p.id));
       const clientId = clientMap.get(Number(p.client_id ?? rel?.client_id)) ?? (await fallbackClient());
       const hours = Number(p.project_hours ?? p.total_hours ?? 0) || 0;
       const budget = Math.round((Number(String(p.project_budget ?? p.budget ?? "0").replace(/[^0-9.]/g, "")) || 0) * 100);
       const st = String(p.project_status ?? "").toLowerCase();
       const status = /complete|closed|done|ended/.test(st) ? "ended" : /hold|pause/.test(st) ? "paused" : "active";
+      // The old "project tag" says what kind of work it is: In-House, Product-Lab and No Work projects are internal.
+      const tag = tagNames.get(Number(p.project_tag_activity)) ?? "";
+      const internal = /in-?house|product|no work/i.test(tag);
       const rate = hours > 0 && budget > 0 ? Math.round(budget / hours) : 0;
       const id = (await pgc.query(
-        `INSERT INTO projects (tenant_id, client_id, name, type, billing_type, invoicing, hourly_rate_minor, status, sales_user_id, created_at)
-         VALUES ($1,$2,$3,'hourly','postpaid','one_time',$4,$5,$6, coalesce($7::timestamptz, now())) RETURNING id`,
-        [tid, clientId, p.project_name ?? `Project ${p.id}`, rate, status, userMap.get(Number(rel?.sales_person_id ?? p.sales_team_id)) ?? null, p.created_at ?? null],
+        `INSERT INTO projects (tenant_id, client_id, name, type, billing_type, invoicing, hourly_rate_minor, status, sales_user_id, created_at, description, is_internal, internal_tag, currency, estimator_user_id, caller_user_id)
+         VALUES ($1,$2,$3,'hourly','postpaid','one_time',$4,$5,$6, coalesce($7::timestamptz, now()), $8, $9, $10, 'USD', $11, $12) RETURNING id`,
+        [tid, clientId, p.project_name ?? `Project ${p.id}`, internal ? 0 : rate, status, userMap.get(Number(rel?.sales_person_id ?? p.sales_team_id)) ?? null, p.created_at ?? null,
+          String(p.project_description ?? ""), internal, internal ? tag : "", userMap.get(Number(rel?.project_estimation_by)) ?? null, userMap.get(Number(rel?.project_call_by)) ?? null],
       )).rows[0].id;
       if (hours > 0) {
         await pgc.query("INSERT INTO billing_lines (tenant_id, project_id, position, label, minutes, amount_minor, kind) VALUES ($1,$2,0,'Imported budget',$3,$4,'plan')", [tid, id, Math.round(hours * 60), budget]);
       }
       projectMap.set(Number(p.id), id);
       count("projects");
-      const comm = json<number[]>(rel?.communication_id, rel?.communication_id ? [Number(rel.communication_id)] : []).map((c) => commMap.get(Number(c))).filter(Boolean);
-      const accId = accountMap.get(Number(rel?.tracking_id ?? rel?.account_id));
-      await pgc.query("UPDATE projects SET source_id = $2, account_id = $3, communication_type_ids = $4 WHERE id = $1", [id, sourceMap.get(Number(rel?.tracking_source_id ?? rel?.source_id)) ?? null, accId ?? null, comm]);
-      if (accId) { await pgc.query("INSERT INTO project_trackers (tenant_id, project_id, account_id, label) VALUES ($1,$2,$3,'Imported contract')", [tid, id, accId]); count("tracking IDs"); }
-      for (const a of json<number[]>(rel?.assignees, [])) {
+      const comm = [...new Set(ids(rel?.communication_id).map((c) => commMap.get(c)).filter(Boolean))];
+      const accounts = [...new Set([...ids(rel?.tracking_id), ...ids(rel?.account_id)].map((a) => accountMap.get(a)).filter(Boolean))] as string[];
+      await pgc.query("UPDATE projects SET source_id = $2, account_id = $3, communication_type_ids = $4 WHERE id = $1", [id, sourceMap.get(Number(rel?.source_id ?? rel?.tracking_source_id)) ?? null, accounts[0] ?? null, comm]);
+      for (const accId of accounts) { await pgc.query("INSERT INTO project_trackers (tenant_id, project_id, account_id, label) VALUES ($1,$2,$3,'Imported contract')", [tid, id, accId]); count("tracking IDs"); }
+      for (const a of ids(rel?.assignees)) {
         const uid = userMap.get(Number(a));
         if (uid) await pgc.query("INSERT INTO project_members (tenant_id, project_id, user_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [tid, id, uid]);
       }
@@ -230,7 +255,7 @@ async function main() {
       for (const t of await rows(my, "SELECT * FROM tasks")) {
         const pid = projectMap.get(Number(t.project_id));
         if (!pid) continue;
-        taskMap.set(Number(t.id), (await pgc.query("INSERT INTO tasks (tenant_id, project_id, title, status) VALUES ($1,$2,$3,$4) RETURNING id", [tid, pid, t.title ?? t.name ?? `Task ${t.id}`, /done|complete/i.test(String(t.status)) ? "done" : "open"])).rows[0].id);
+        taskMap.set(Number(t.id), (await pgc.query("INSERT INTO tasks (tenant_id, project_id, title, status) VALUES ($1,$2,$3,$4) RETURNING id", [tid, pid, t.title ?? t.name ?? `Task ${t.id}`, /done|complete/i.test(String(t.status)) ? "done" : /progress/i.test(String(t.status)) ? "in_progress" : /review|qa/i.test(String(t.status)) ? "review" : "todo"])).rows[0].id);
         count("tasks");
       }
     }
@@ -238,6 +263,8 @@ async function main() {
     // ---------- daily sheets ----------
     const sheetIds = new Map<string, { id: string; status: string }>();
     const statusMap = (s: string) => (/approv/i.test(s) ? "approved" : /reject/i.test(s) ? "rejected" : /pend|submit|backdat/i.test(s) ? "submitted" : "draft");
+    // Sheets are kept per person per day: the strictest status of that day's rows wins (rejected > submitted > approved).
+    const rank: Record<string, number> = { draft: 0, approved: 1, submitted: 2, rejected: 3 };
     for (const s of await rows(my, "SELECT * FROM performa_sheets ORDER BY id")) {
       const uid = userMap.get(Number(s.user_id));
       if (!uid) continue;
@@ -260,13 +287,18 @@ async function main() {
           sh = { id: row.id, status: row.status };
           sheetIds.set(key, sh);
           count("sheets");
+        } else {
+          const st = statusMap(String(s.status ?? e.status ?? ""));
+          if (rank[st] > rank[sh.status]) { await pgc.query("UPDATE sheets SET status = $2 WHERE id = $1", [sh.id, st]); sh.status = st; }
         }
         await pgc.query("INSERT INTO project_members (tenant_id, project_id, user_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [tid, pid, uid]);
         const tracked = String(e.is_tracking ?? "").toLowerCase() === "yes";
-        const activity = await lookup("activity_types", e.activity_type ?? e.work_type ?? "");
+        const offlineReason = !tracked && e.not_tracked_reason ? String(e.not_tracked_reason) : "";
+        const actName = String(e.activity_type ?? "").trim();
+        const activity = actName ? await lookup("activity_types", actName, { category: catFor(actName) }) : null;
         await pgc.query(
-          "INSERT INTO time_entries (tenant_id, sheet_id, user_id, project_id, task_id, date, minutes, description, source, activity_type_id, offline) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
-          [tid, sh.id, uid, pid, taskMap.get(Number(e.task_id)) ?? null, date, minutes, String(e.narration ?? ""), tracked ? "Upwork" : "eszy", activity, !tracked && e.is_tracking !== undefined],
+          "INSERT INTO time_entries (tenant_id, sheet_id, user_id, project_id, task_id, date, minutes, description, source, activity_type_id, offline, offline_reason) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+          [tid, sh.id, uid, pid, taskMap.get(Number(e.task_id)) ?? null, date, minutes, String(e.narration ?? ""), tracked ? "Upwork" : "eszy", activity, !!offlineReason, offlineReason],
         );
         count("sheet entries");
       }
@@ -294,7 +326,7 @@ async function main() {
         if (!uid) continue;
         const start = day(l.start_date), end = day(l.end_date || l.start_date);
         const half = !!l.halfday_period || /half/i.test(String(l.leave_type));
-        if (String(l.is_wfh).toLowerCase() === "yes" || /wfh|work from home/i.test(String(l.leave_type))) {
+        if (["yes", "1", "true"].includes(String(l.is_wfh).toLowerCase()) || /wfh|work from home/i.test(String(l.leave_type))) {
           await pgc.query("INSERT INTO wfh_requests (tenant_id, user_id, date, kind, reason, status) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING", [tid, uid, start, half ? "half" : "full", l.reason ?? "", leaveStatus(String(l.status))]);
           count("wfh requests");
           continue;
