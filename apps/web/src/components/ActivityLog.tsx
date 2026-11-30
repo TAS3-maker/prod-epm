@@ -5,7 +5,8 @@ import { ChevronDown, History } from "lucide-react";
 import { get, qs } from "../lib/api";
 import { useSession } from "../lib/session";
 import { Avatar } from "./Avatar";
-import { ANY_RANGE, Button, Combobox, DateRange, Empty, SearchInput, Select, Spinner, cx, fmtDate, type Range } from "./ui";
+import { ANY_RANGE, Button, Combobox, DateRange, Empty, SearchInput, Select, Spinner, cx, fmtDate, plainText, type Range } from "./ui";
+import { formatMinutes } from "@eszy/shared";
 import { AnimatePresence, motion } from "./magic";
 
 /** What happened, in words: "submitted the sheet", "changed the project". Unknown actions read from their name. */
@@ -52,28 +53,65 @@ export function phrase(a: any) {
   if (a.entity === "settings") return `${past} company settings`;
   return `${past}${a.entity_name ? "" : ` ${["create", "update", "delete"].includes(verb) ? A(thing) : `(${thing})`}`}`;
 }
-function show(v: unknown): string {
+type Names = Record<string, string>;
+/** A saved value in words: names instead of IDs, dates as dates, objects as "label: value" — never raw JSON. */
+function show(v: unknown, names: Names = {}, key = ""): string {
   if (v === null || v === undefined || v === "") return "empty";
   if (typeof v === "boolean") return v ? "yes" : "no";
-  if (typeof v === "string" && UUID.test(v)) return "another record";
+  if (typeof v === "string" && UUID.test(v)) return names[v] ?? "another record";
   if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}(T|$)/.test(v)) return fmtDate(v.slice(0, 10));
-  if (Array.isArray(v)) return v.length ? v.map(show).join(", ") : "none";
-  if (typeof v === "object") return JSON.stringify(v);
+  if (typeof v === "number" && /minutes$/i.test(key)) return formatMinutes(v);
+  if (typeof v === "number" && /_minor$|Minor$/.test(key)) return (v / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (Array.isArray(v)) return v.length ? v.map((x) => show(x, names, key)).join(", ") : "none";
+  if (typeof v === "object") {
+    const parts = Object.entries(v as object).filter(([k, x]) => !HIDE.has(k) && x !== null && x !== "" && x !== false && !(Array.isArray(x) && !x.length));
+    return parts.map(([k, x]) => `${words(k.replace(/Id$|_id$/, ""))}: ${show(x, names, k)}`).join(" · ") || "empty";
+  }
   return String(v);
+}
+/** Time entries saved on a sheet, as a small list: what, how long and the note. */
+const isEntryList = (v: unknown): v is any[] => Array.isArray(v) && v.length > 0 && v.every((x) => x && typeof x === "object" && "minutes" in x && ("projectId" in x || "project_id" in x));
+function EntryList({ rows, names }: { rows: any[]; names: Names }) {
+  const total = rows.reduce((a, r) => a + (Number(r.minutes) || 0), 0);
+  return (
+    <div className="overflow-hidden rounded-lg border border-[var(--line)]">
+      <table className="w-full text-[12.5px]">
+        <thead className="bg-[var(--bg)] text-left text-[var(--muted)]"><tr><th className="px-2.5 py-1.5 font-semibold">Project</th><th className="px-2.5 py-1.5 font-semibold">Task / activity</th><th className="px-2.5 py-1.5 font-semibold">Note</th><th className="px-2.5 py-1.5 text-right font-semibold">Time</th></tr></thead>
+        <tbody>
+          {rows.map((r, i) => {
+            const pid = r.projectId ?? r.project_id, tid = r.taskId ?? r.task_id;
+            const act = r.nonprojectActivityId ?? r.activityTypeId ?? r.activity_type_id;
+            const project = r.nonprojectActivityId ? (r.relatedProjectId ? names[r.relatedProjectId] : null) ?? "Non-project" : names[pid] ?? "A project";
+            const what = [tid && names[tid], act && names[act]].filter(Boolean).join(" · ");
+            return (
+              <tr key={i} className="border-t border-[var(--line)] align-top">
+                <td className="px-2.5 py-1.5 font-semibold">{project}</td>
+                <td className="px-2.5 py-1.5 text-[var(--muted)]">{what || "—"}{r.offline && <span className="ml-1.5 rounded bg-[#fff2d6] px-1 text-[11px] font-semibold text-[#8a5300]">offline{r.offlineReason ? `: ${r.offlineReason}` : ""}</span>}</td>
+                <td className="px-2.5 py-1.5">{r.description ? plainText(String(r.description)) : <span className="text-[var(--muted)]">—</span>}</td>
+                <td className="px-2.5 py-1.5 text-right font-semibold tabnum">{formatMinutes(Number(r.minutes) || 0)}</td>
+              </tr>
+            );
+          })}
+          <tr className="border-t border-[var(--line)] bg-[var(--bg)]/60"><td colSpan={3} className="px-2.5 py-1.5 font-semibold">Total</td><td className="px-2.5 py-1.5 text-right font-bold tabnum">{formatMinutes(total)}</td></tr>
+        </tbody>
+      </table>
+    </div>
+  );
 }
 const HIDE = new Set(["updated_at", "created_at", "tenant_id", "id", "search", "position"]);
 
-function Details({ a }: { a: any }) {
+function Details({ a, names = {} }: { a: any; names?: Names }) {
   const d = a.data ?? {};
   const changes = Object.entries(d.changes ?? {}).filter(([k]) => !HIDE.has(k));
   const sent = d.sent && typeof d.sent === "object" ? Object.entries(d.sent).filter(([k, v]) => !HIDE.has(k) && v !== null && v !== "" && !(Array.isArray(v) && !v.length)) : [];
-  const extra = Object.entries(d).filter(([k, v]) => !["changes", "sent", "auto", "route", "projectId"].includes(k) && v !== null && v !== "" && typeof v !== "object");
+  const extra = Object.entries(d).filter(([k, v]) => !["changes", "sent", "auto", "route", "projectId"].includes(k) && v !== null && v !== "" && (typeof v !== "object" || isEntryList(v)));
+  const val = (k: string, v: unknown) => (isEntryList(v) ? <EntryList rows={v} names={names} /> : show(v, names, k));
   if (!changes.length && !sent.length && !extra.length) return <p className="text-[12.5px] text-[var(--muted)]">No more detail recorded.</p>;
   return (
     <dl className="grid gap-1.5 text-[12.5px]">
-      {changes.map(([k, v]: any) => <div key={k} className="grid grid-cols-[minmax(0,10rem)_1fr] gap-3"><dt className="truncate font-semibold capitalize text-[var(--muted)]">{words(k)}</dt><dd className="min-w-0 break-words"><span className="text-[var(--muted)] line-through decoration-[var(--muted)]/50">{show(v[0])}</span> → <b>{show(v[1])}</b></dd></div>)}
-      {sent.map(([k, v]) => <div key={k} className="grid grid-cols-[minmax(0,10rem)_1fr] gap-3"><dt className="truncate font-semibold capitalize text-[var(--muted)]">{words(k)}</dt><dd className="min-w-0 break-words">{show(v)}</dd></div>)}
-      {extra.map(([k, v]) => <div key={k} className="grid grid-cols-[minmax(0,10rem)_1fr] gap-3"><dt className="truncate font-semibold capitalize text-[var(--muted)]">{words(k)}</dt><dd className="min-w-0 break-words">{show(v)}</dd></div>)}
+      {changes.map(([k, v]: any) => <div key={k} className="grid grid-cols-[minmax(0,10rem)_1fr] gap-3"><dt className="truncate font-semibold capitalize text-[var(--muted)]">{words(k)}</dt><dd className="min-w-0 break-words">{isEntryList(v[1]) ? <EntryList rows={v[1]} names={names} /> : <><span className="text-[var(--muted)] line-through decoration-[var(--muted)]/50">{show(v[0], names, k)}</span> → <b>{show(v[1], names, k)}</b></>}</dd></div>)}
+      {sent.map(([k, v]) => <div key={k} className="grid grid-cols-[minmax(0,10rem)_1fr] gap-3"><dt className="truncate font-semibold capitalize text-[var(--muted)]">{words(k)}</dt><dd className="min-w-0 break-words">{val(k, v)}</dd></div>)}
+      {extra.map(([k, v]) => <div key={k} className="grid grid-cols-[minmax(0,10rem)_1fr] gap-3"><dt className="truncate font-semibold capitalize text-[var(--muted)]">{words(k)}</dt><dd className="min-w-0 break-words">{val(k, v)}</dd></div>)}
     </dl>
   );
 }
@@ -100,6 +138,7 @@ export function ActivityLog({ entity, id, compact }: { entity?: "client" | "user
     getNextPageParam: (last) => (last.more ? last.next : undefined),
   });
   const rows: any[] = feed.data?.pages.flatMap((p) => p.rows) ?? [];
+  const names: Names = Object.assign({}, ...(feed.data?.pages.map((p) => p.names ?? {}) ?? []));
   // Loads the next page when the bottom of the list scrolls into view.
   const box = useRef<HTMLDivElement>(null), more = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -145,7 +184,7 @@ export function ActivityLog({ entity, id, compact }: { entity?: "client" | "user
                         <ChevronDown className={cx("mt-1 size-4 shrink-0 text-[var(--muted)] transition", isOpen && "rotate-180")} />
                       </button>
                       <AnimatePresence initial={false}>
-                        {isOpen && <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden"><div className="mb-2 ml-12 mr-3 rounded-xl border border-[var(--line)] bg-[var(--card)] p-3"><Details a={a} /></div></motion.div>}
+                        {isOpen && <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden"><div className="mb-2 ml-12 mr-3 rounded-xl border border-[var(--line)] bg-[var(--card)] p-3"><Details a={a} names={names} /></div></motion.div>}
                       </AnimatePresence>
                     </li>
                   );

@@ -462,7 +462,35 @@ peopleRouter.get("/activity", h(async (req, db) => {
        (SELECT name FROM projects WHERE id::text = a.data->>'projectId') AS project_name
      FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
      ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY a.id DESC LIMIT ${limit + 1}`, vals)).rows;
-  return { rows: rows.slice(0, limit), more: rows.length > limit, next: rows.length > limit ? rows[limit - 1].id : null };
+  const page = rows.slice(0, limit);
+  // The names behind the IDs saved in each change (projects, tasks, work types, people…), so the history reads as words.
+  const ids = new Set<string>();
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const walk = (x: unknown, depth = 0): void => {
+    if (depth > 5 || x == null) return;
+    if (typeof x === "string") { if (UUID.test(x)) ids.add(x); return; }
+    if (Array.isArray(x)) { x.forEach((y) => walk(y, depth + 1)); return; }
+    if (typeof x === "object") Object.values(x as object).forEach((y) => walk(y, depth + 1));
+  };
+  page.forEach((r) => walk(r.data));
+  let names: Record<string, string> = {};
+  if (ids.size) {
+    const list = [...ids].slice(0, 2000);
+    names = Object.fromEntries((await db.query(
+      `SELECT id::text, name FROM projects WHERE id = ANY($1::uuid[])
+       UNION ALL SELECT id::text, title FROM tasks WHERE id = ANY($1::uuid[])
+       UNION ALL SELECT id::text, name FROM activity_types WHERE id = ANY($1::uuid[])
+       UNION ALL SELECT id::text, name FROM nonproject_activities WHERE id = ANY($1::uuid[])
+       UNION ALL SELECT id::text, name FROM users WHERE id = ANY($1::uuid[])
+       UNION ALL SELECT id::text, name FROM clients WHERE id = ANY($1::uuid[])
+       UNION ALL SELECT id::text, name FROM project_sources WHERE id = ANY($1::uuid[])
+       UNION ALL SELECT id::text, name FROM project_accounts WHERE id = ANY($1::uuid[])
+       UNION ALL SELECT id::text, name FROM communication_types WHERE id = ANY($1::uuid[])
+       UNION ALL SELECT id::text, name FROM teams WHERE id = ANY($1::uuid[])
+       UNION ALL SELECT id::text, name FROM roles WHERE id = ANY($1::uuid[])
+       UNION ALL SELECT id::text, label FROM project_trackers WHERE id = ANY($1::uuid[])`, [list])).rows.map((x) => [x.id, x.name]));
+  }
+  return { rows: page, names, more: rows.length > limit, next: rows.length > limit ? rows[limit - 1].id : null };
 }));
 
 // ---------- audit ----------
