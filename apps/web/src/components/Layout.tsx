@@ -122,7 +122,7 @@ export function Layout() {
   const toggleFold = (g: string) => setFolded((f) => { const n = new Set(f); if (n.has(g)) n.delete(g); else n.add(g); try { localStorage.setItem("eszy:nav-folded", JSON.stringify([...n])); } catch { /* private mode */ } return n; });
   const toggle = () => setCollapsed((c) => { try { localStorage.setItem(COLLAPSE_KEY, c ? "0" : "1"); } catch { /* private mode */ } return !c; });
   const visible = NAV.map((g) => ({ ...g, items: g.items.filter((i) => (!i.perms || can(...i.perms)) && (!i.feature || has(i.feature))) })).filter((g) => g.items.length);
-  const approvals = useQuery({ queryKey: ["approvals-count"], queryFn: () => get<any[]>("/approvals/sheets?status=submitted"), enabled: can("time.approve_team", "time.approve_all"), refetchInterval: 120_000 });
+  const approvals = useQuery({ queryKey: ["approvals-count"], queryFn: () => get<any[]>("/approvals/sheets?status=submitted&summary=1"), enabled: can("time.approve_team", "time.approve_all"), refetchInterval: 120_000 });
   // Leads waiting for the Sales TL's approval.
   const pendingLeads = useQuery({ queryKey: ["leads", "pending-count"], queryFn: () => get<any[]>("/leads?status=pending_approval"), enabled: can("leads.approve") && has("sales_crm"), refetchInterval: 120_000 });
   const badgeCount = (b?: string) => (b === "approvals" ? approvals.data?.length ?? 0 : b === "leads" ? pendingLeads.data?.length ?? 0 : 0);

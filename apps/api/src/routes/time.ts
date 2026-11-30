@@ -24,7 +24,7 @@ const ENTRY_SQL = `SELECT e.id, e.project_id, p.name AS project_name, c.name AS 
   FROM time_entries e JOIN projects p ON p.id = e.project_id JOIN clients c ON c.id = p.client_id LEFT JOIN tasks t ON t.id = e.task_id
   LEFT JOIN activity_types at ON at.id = e.activity_type_id LEFT JOIN project_trackers tr ON tr.id = e.tracker_id
   LEFT JOIN nonproject_activities na ON na.id = e.nonproject_activity_id LEFT JOIN projects rp ON rp.id = e.related_project_id
-  WHERE e.sheet_id = $1 ORDER BY e.created_at`;
+  WHERE e.sheet_id = ANY($1::uuid[]) ORDER BY e.created_at`;
 
 // ---------- my sheet ----------
 timeRouter.get("/sheets/day", requirePerm("time.own"), h(async (req, db) => {
@@ -32,7 +32,7 @@ timeRouter.get("/sheets/day", requirePerm("time.own"), h(async (req, db) => {
   const d = date.optional().parse(req.query.date) ?? todayIn(s.locale.timezone);
   const uid = userId(req);
   const sheet = (await db.query("SELECT * FROM sheets WHERE user_id = $1 AND date = $2", [uid, d])).rows[0] ?? null;
-  const entries = sheet ? (await db.query(ENTRY_SQL, [sheet.id])).rows : [];
+  const entries = sheet ? (await db.query(ENTRY_SQL, [[sheet.id]])).rows : [];
   const expected = await expectedMinutes(db, uid, d, s);
   const projects = (await db.query(
     "SELECT p.* FROM projects p JOIN project_members m ON m.project_id = p.id AND m.user_id = $1 WHERE p.status = 'active' AND p.time_tracking ORDER BY p.name", [uid],
@@ -118,7 +118,7 @@ timeRouter.get("/sheets/mine", requirePerm("time.own"), h(async (req, db) => {
 
 // ---------- approvals (the employee's own TL) ----------
 timeRouter.get("/approvals/sheets", requirePerm("time.approve_team", "time.approve_all"), h(async (req, db) => {
-  const q = z.object({ status: z.enum(["submitted", "approved", "rejected"]).default("submitted"), from: date.optional(), to: date.optional() }).parse(req.query);
+  const q = z.object({ status: z.enum(["submitted", "approved", "rejected"]).default("submitted"), from: date.optional(), to: date.optional(), summary: z.enum(["1"]).optional() }).parse(req.query);
   const all = can(req, "time.approve_all");
   const sheets = (await db.query(
     `SELECT s.*, u.name AS user_name, coalesce((SELECT sum(minutes) FROM time_entries e WHERE e.sheet_id = s.id),0)::int AS minutes,
@@ -129,7 +129,12 @@ timeRouter.get("/approvals/sheets", requirePerm("time.approve_team", "time.appro
      ORDER BY s.date DESC, u.name LIMIT 300`,
     [q.status, all, userId(req), q.from ?? null, q.to ?? null],
   )).rows;
-  for (const sh of sheets) sh.entries = (await db.query(ENTRY_SQL, [sh.id])).rows;
+  // summary=1 (the sidebar count) skips the entries. Otherwise all entries come in one query, not one per sheet.
+  if (q.summary) return sheets;
+  const bySheet = new Map<string, any[]>(sheets.map((sh: any) => [sh.id, []]));
+  const ids = [...bySheet.keys()];
+  if (ids.length) for (const e of (await db.query(ENTRY_SQL.replace("SELECT e.id,", "SELECT e.sheet_id, e.id,"), [ids])).rows) { const { sheet_id, ...rest } = e; bySheet.get(sheet_id)!.push(rest); }
+  for (const sh of sheets) sh.entries = bySheet.get(sh.id);
   return sheets;
 }));
 

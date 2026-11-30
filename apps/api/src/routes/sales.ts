@@ -368,22 +368,35 @@ salesRouter.post("/leads/:id/link-client", requireFeature("sales_crm"), requireP
 // ---------- clients ----------
 salesRouter.get("/clients", requirePerm("clients.view", "projects.view_all", "invoices.view"), h(async (req, db) => {
   const money = can(req, "money.view");
+  // Totals are grouped once for all clients; the old version re-ran the project rates for every client.
   return (await db.query(
-    `SELECT c.*, src.name AS source_name, acc.name AS account_name,
+    `WITH pj AS (
+       SELECT p.client_id, count(*)::int AS n, count(*) FILTER (WHERE p.status = 'active')::int AS active FROM projects p GROUP BY p.client_id
+     ), te AS (
+       SELECT p.client_id, sum(e.minutes)::int AS logged, max(e.date) AS last_on FROM time_entries e JOIN projects p ON p.id = e.project_id GROUP BY p.client_id
+     )${money ? `, pr AS (${PROJECT_RATES_SQL}), inv AS (
+       SELECT i.client_id, coalesce(sum(i.subtotal_minor) FILTER (WHERE i.status IN ('unpaid','partially_paid','paid')),0) AS revenue,
+         coalesce(sum(i.total_minor - i.paid_minor) FILTER (WHERE i.status IN ('unpaid','partially_paid')),0) AS outstanding
+       FROM invoices i GROUP BY i.client_id
+     ), owed AS (
+       SELECT x.client_id, json_agg(json_build_object('c', x.c, 'm', x.m) ORDER BY x.c) AS list FROM (
+         SELECT i.client_id, i.currency AS c, sum(i.total_minor - i.paid_minor)::bigint AS m FROM invoices i WHERE i.status IN ('unpaid','partially_paid')
+         GROUP BY 1, 2 HAVING sum(i.total_minor - i.paid_minor) <> 0) x GROUP BY x.client_id
+     ), cr AS (
+       SELECT pr.client_id, sum(pr.minutes)::int AS minutes, CASE WHEN sum(pr.minutes) > 0 THEN round(sum(pr.revenue_minor) * 60.0 / sum(pr.minutes)) END::bigint AS rate_minor FROM pr GROUP BY pr.client_id
+     ), rates AS (
+       SELECT x.client_id, json_agg(json_build_object('c', x.c, 'm', x.m) ORDER BY x.c) AS list FROM (
+         SELECT pr.client_id, coalesce(pp.currency, $1) AS c, round(sum(pr.revenue_minor) * 60.0 / sum(pr.minutes))::bigint AS m
+         FROM pr JOIN projects pp ON pp.id = pr.project_id GROUP BY 1, 2 HAVING sum(pr.minutes) > 0) x GROUP BY x.client_id
+     )` : ""}
+     SELECT c.*, src.name AS source_name, acc.name AS account_name,
        coalesce((SELECT array_agg(ct.name ORDER BY ct.name) FROM communication_types ct WHERE ct.id = ANY(c.communication_type_ids)), '{}') AS communication_types,
-       (SELECT count(*)::int FROM projects p WHERE p.client_id = c.id) AS project_count,
-       (SELECT count(*)::int FROM projects p WHERE p.client_id = c.id AND p.status = 'active') AS active_projects,
-       (SELECT coalesce(sum(e.minutes),0)::int FROM time_entries e JOIN projects p ON p.id = e.project_id WHERE p.client_id = c.id) AS logged_minutes,
-       (SELECT max(e.date) FROM time_entries e JOIN projects p ON p.id = e.project_id WHERE p.client_id = c.id) AS last_work_on
-       ${money ? `, (SELECT coalesce(sum(i.subtotal_minor),0) FROM invoices i WHERE i.client_id = c.id AND i.status IN ('unpaid','partially_paid','paid')) AS revenue_minor
-       , (SELECT coalesce(sum(i.total_minor - i.paid_minor),0) FROM invoices i WHERE i.client_id = c.id AND i.status IN ('unpaid','partially_paid')) AS outstanding_minor
-       , cr.rate_minor AS avg_rate_minor, cr.minutes AS approved_minutes
-       , coalesce((SELECT json_agg(json_build_object('c', x.c, 'm', x.m) ORDER BY x.c) FROM (SELECT i.currency AS c, sum(i.total_minor - i.paid_minor)::bigint AS m
-           FROM invoices i WHERE i.client_id = c.id AND i.status IN ('unpaid','partially_paid') GROUP BY 1 HAVING sum(i.total_minor - i.paid_minor) <> 0) x), '[]') AS outstanding
-       , coalesce((SELECT json_agg(json_build_object('c', x.c, 'm', x.m) ORDER BY x.c) FROM (SELECT coalesce(pp.currency, $1) AS c, round(sum(pr.revenue_minor) * 60.0 / sum(pr.minutes))::bigint AS m
-           FROM (${PROJECT_RATES_SQL}) pr JOIN projects pp ON pp.id = pr.project_id WHERE pr.client_id = c.id GROUP BY 1 HAVING sum(pr.minutes) > 0) x), '[]') AS avg_rates` : ""}
+       coalesce(pj.n, 0) AS project_count, coalesce(pj.active, 0) AS active_projects, coalesce(te.logged, 0) AS logged_minutes, te.last_on AS last_work_on
+       ${money ? `, coalesce(inv.revenue, 0) AS revenue_minor, coalesce(inv.outstanding, 0) AS outstanding_minor, cr.rate_minor AS avg_rate_minor, cr.minutes AS approved_minutes,
+         coalesce(owed.list, '[]') AS outstanding, coalesce(rates.list, '[]') AS avg_rates` : ""}
      FROM clients c LEFT JOIN project_sources src ON src.id = c.source_id LEFT JOIN project_accounts acc ON acc.id = c.account_id
-     ${money ? `LEFT JOIN (SELECT pr.client_id, sum(pr.minutes)::int AS minutes, CASE WHEN sum(pr.minutes) > 0 THEN round(sum(pr.revenue_minor) * 60.0 / sum(pr.minutes)) END::bigint AS rate_minor FROM (${PROJECT_RATES_SQL}) pr GROUP BY pr.client_id) cr ON cr.client_id = c.id` : ""}
+       LEFT JOIN pj ON pj.client_id = c.id LEFT JOIN te ON te.client_id = c.id
+       ${money ? "LEFT JOIN inv ON inv.client_id = c.id LEFT JOIN owed ON owed.client_id = c.id LEFT JOIN cr ON cr.client_id = c.id LEFT JOIN rates ON rates.client_id = c.id" : ""}
      WHERE NOT c.is_system ORDER BY c.name`, money ? [(await getSettings(db)).locale.currency] : [],
   )).rows;
 }));

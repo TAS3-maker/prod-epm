@@ -150,17 +150,27 @@ reportingRouter.get("/reporting/entries", h(async (req, db, res) => {
   // Expected hours, unfilled sheets and leave for the people in the filter (not narrowed by project, client or work type).
   const people = await timesheetStats(db, s, from, to, today, sc);
   const totals = sumStats(people);
-  const group = async (expr: string, label: string) => (await db.query(
-    `SELECT ${expr} AS key, ${label} AS label, sum(e.minutes)::int AS minutes,
-       sum(e.minutes) FILTER (WHERE s.status = 'approved' AND (CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END) = 'billable')::int AS billable
-     ${FROM} WHERE ${where} GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 25`, args)).rows;
+  // All six chart groupings in one pass over the entries (grouping sets) instead of six queries.
+  const KIND = "CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END";
+  const grouped = (await db.query(
+    `SELECT CASE WHEN GROUPING(u.id) = 0 THEN 'person' WHEN GROUPING(p.id) = 0 THEN 'project' WHEN GROUPING(c.id) = 0 THEN 'client'
+         WHEN GROUPING(t.id) = 0 THEN 'team' WHEN GROUPING(a.id) = 0 THEN 'activity' ELSE 'date' END AS g,
+       coalesce(u.id::text, p.id::text, c.id::text, CASE WHEN GROUPING(t.id) = 0 THEN coalesce(t.id::text, 'none') END,
+         CASE WHEN GROUPING(a.id) = 0 THEN coalesce(a.id::text, 'none') END) AS key,
+       coalesce(u.name, p.name, c.name, CASE WHEN GROUPING(t.id) = 0 THEN coalesce(t.name, 'No team') END,
+         CASE WHEN GROUPING(a.id) = 0 THEN coalesce(a.name, 'No work type') END) AS label,
+       e.date, sum(e.minutes)::int AS minutes,
+       sum(e.minutes) FILTER (WHERE s.status = 'approved' AND ${KIND} = 'billable')::int AS billable
+     ${FROM} WHERE ${where}
+     GROUP BY GROUPING SETS ((u.id, u.name), (p.id, p.name), (c.id, c.name), (t.id, t.name), (a.id, a.name), (e.date))`, args)).rows;
+  const top = (g: string) => grouped.filter((r: any) => r.g === g).sort((x: any, y: any) => y.minutes - x.minutes).slice(0, 25)
+    .map((r: any) => ({ key: r.key, label: r.label, minutes: r.minutes, billable: r.billable }));
   return {
     from, to, rows, total, page, size, truncated: false, sums,
     stats: { expected: (totals as any).expected ?? 0, unfilled_minutes: (totals as any).unfilled ?? 0, unfilled_sheets: totals.unfilled_sheets, leave: (totals as any).leave ?? 0, people: people.length, utilization: totals.utilization },
     groups: {
-      person: await group("u.id::text", "u.name"), project: await group("p.id::text", "p.name"), client: await group("c.id::text", "c.name"),
-      team: await group("coalesce(t.id::text, 'none')", "coalesce(t.name, 'No team')"), activity: await group("coalesce(a.id::text, 'none')", "coalesce(a.name, 'No work type')"),
-      date: (await db.query(`SELECT e.date AS key, e.date AS label, sum(e.minutes)::int AS minutes ${FROM} WHERE ${where} GROUP BY 1 ORDER BY 1`, args)).rows,
+      person: top("person"), project: top("project"), client: top("client"), team: top("team"), activity: top("activity"),
+      date: grouped.filter((r: any) => r.g === "date").sort((x: any, y: any) => (x.date < y.date ? -1 : 1)).map((r: any) => ({ key: r.date, label: r.date, minutes: r.minutes })),
     },
   };
 }));
