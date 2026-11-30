@@ -71,6 +71,8 @@ const dow = (iso) => new Date(`${iso}T00:00:00Z`).getUTCDay();
 const isWeekday = (iso) => dow(iso) >= 1 && dow(iso) <= 5;
 const weekday = (n, dir = -1) => { let d = day(n); while (!isWeekday(d)) d = addDays(d, dir); return d; };
 const at = (iso, hhmm = "10:00") => `${iso}T${hhmm}:00+05:30`;
+// The API only takes follow-ups in the future; one planned for earlier today moves to an hour from now.
+const future = (ts) => (new Date(ts).getTime() > Date.now() + 120_000 ? ts : new Date(Date.now() + 3_600_000).toISOString());
 
 // Small seeded random generator so every run produces the same story.
 let seedN = 20261110;
@@ -250,7 +252,7 @@ log("holidays, leave and WFH");
 const leads = [];
 // Every new lead waits for the Sales TL: most are approved straight away, a couple stay pending, one is rejected.
 async function lead(by, data, calls = [], createdDaysAgo = 30, review = "approve") {
-  const l = await call("POST", "/leads", tokens[by], { email: `${(data.contactName ?? "lead").split(" ")[0].toLowerCase()}@${(data.company ?? "example").toLowerCase().replace(/[^a-z0-9]/g, "")}.test`, ...data });
+  const l = await call("POST", "/leads", tokens[by], { budgetCurrency: data.estimatedValueMinor ? "INR" : undefined, email: `${(data.contactName ?? "lead").split(" ")[0].toLowerCase()}@${(data.company ?? "example").toLowerCase().replace(/[^a-z0-9]/g, "")}.test`, ...data });
   leads.push(l);
   if (review === "approve") await call("POST", `/leads/${l.id}/approve`, tokens.salestl, {});
   else if (review !== "pending") await call("POST", `/leads/${l.id}/reject`, tokens.salestl, { comment: review });
@@ -258,7 +260,7 @@ async function lead(by, data, calls = [], createdDaysAgo = 30, review = "approve
   let n = createdDaysAgo;
   for (const [who, outcome, notes, follow] of calls) {
     n = Math.max(0, n - (2 + Math.floor(rnd() * 4)));
-    await call("POST", `/leads/${l.id}/calls`, tokens[who], { outcome, notes, nextFollowUpAt: follow != null ? at(day(follow), "15:00") : null });
+    await call("POST", `/leads/${l.id}/calls`, tokens[who], { outcome, notes, nextFollowUpAt: follow != null ? future(at(day(follow), "15:00")) : null });
     await sql("UPDATE lead_calls SET called_at = $2 WHERE id = (SELECT id FROM lead_calls WHERE lead_id = $1 ORDER BY called_at DESC LIMIT 1)", [l.id, at(day(-n), `${10 + Math.floor(rnd() * 7)}:${pick(["05", "20", "35", "50"])}`)]);
     if (outcome === "converted") await sql("UPDATE leads SET converted_at = $2 WHERE id = $1", [l.id, at(day(-n), "17:00")]);
   }
@@ -456,6 +458,7 @@ async function fillDay(who, date, submit = true) {
     left -= m;
     return { key: k, minutes: m, act: a };
   }).filter((e) => e.minutes > 0);
+  let noTasks = false;
   const toBody = (es) => {
     const merged = new Map();
     for (const e of es) merged.set(`${e.key}|${e.act}`, { ...e, minutes: (merged.get(`${e.key}|${e.act}`)?.minutes ?? 0) + e.minutes });
@@ -466,16 +469,18 @@ async function fillDay(who, date, submit = true) {
       return {
         projectId: proj[e.key].id, minutes: e.minutes, description: pick(descs[e.key]), activityTypeId: act(e.act) ?? null,
         source: upwork ? "Upwork" : "eszy", trackerId: upwork ? (e.key === "bright" ? tr1.id : tr2.id) : null,
-        offline, offlineReason: offline ? "Call with the client on Zoom, not tracked in Upwork" : "", taskId: task && rnd() < 0.6 ? task.id : null,
+        offline, offlineReason: offline ? "Call with the client on Zoom, not tracked in Upwork" : "", taskId: task && !noTasks && rnd() < 0.6 ? task.id : null,
       };
     });
   };
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     try {
       await call("PUT", "/sheets/day", tokens[who], { date, entries: toBody(entries) }, { quiet: true });
       break;
     } catch (e) {
-      if (e.status !== 409 || attempt === 2) throw e;
+      if (e.status !== 409 || attempt === 3) throw e;
+      // A task out of hours: log the time against the project without a task.
+      if ((e.body?.error?.details?.problems ?? []).some((p) => p.startsWith("The task "))) { noTasks = true; continue; }
       // Over a cap: keep what fits, move the rest to internal time.
       const next = [];
       let moved = 0;
