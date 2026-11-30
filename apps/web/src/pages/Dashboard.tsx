@@ -175,7 +175,7 @@ export function Dashboard() {
 }
 const CardLink = ({ to, children }: { to: string; children: ReactNode }) => <Link to={to} className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]">{children}<ArrowRight className="size-3.5" /></Link>;
 const RANGE_WORD: Record<string, string> = { today: "today", week: "this week", last_week: "last week", month: "this month", last_month: "last month", quarter: "in the last 3 months", year: "this year" };
-const hrs2 = (m: number | null | undefined) => (m ? formatMinutes(m) : "0 h");
+const hrs2 = (m: number | null | undefined) => (m ? formatMinutes(m) : "0h");
 
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
 const hrs = (m: number) => `${Math.round(m / 6) / 10}h`;

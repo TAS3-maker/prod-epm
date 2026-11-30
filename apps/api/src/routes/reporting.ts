@@ -20,6 +20,7 @@ const filters = z.object({
   offline: z.enum(["1", "0"]).optional(), includeInactive: z.enum(["1"]).optional(),
   invoiceState: z.enum(["refunded", "cancelled", "invoiced", "not_invoiced"]).optional(),
   page: z.coerce.number().int().min(0).optional(), size: z.coerce.number().int().min(10).max(500).optional(),
+  group: z.enum(["day"]).optional(),
 });
 
 /** Who the signed-in person may report on: everyone (reports.view or approve_all), the people who report to them (TLs), or only themselves. */
@@ -116,12 +117,27 @@ reportingRouter.get("/reporting/entries", h(async (req, db, res) => {
   const FROM = `FROM time_entries e JOIN sheets s ON s.id = e.sheet_id JOIN users u ON u.id = e.user_id LEFT JOIN teams t ON t.id = u.team_id
     LEFT JOIN departments d ON d.id = u.department_id JOIN projects p ON p.id = e.project_id JOIN clients c ON c.id = p.client_id
     LEFT JOIN activity_types a ON a.id = e.activity_type_id LEFT JOIN tasks tk ON tk.id = e.task_id LEFT JOIN project_trackers tr ON tr.id = e.tracker_id`;
-  const rows = (await db.query(
-    `SELECT e.id, e.sheet_id, e.date, e.minutes, e.description, e.source, e.offline, e.offline_reason, s.status, s.submitted_at, s.decided_at, (SELECT name FROM users x WHERE x.id = s.decided_by) AS decided_by_name,
+  const SELECT = `SELECT e.id, e.sheet_id, e.date, e.minutes, e.description, e.source, e.offline, e.offline_reason, s.status, s.submitted_at, s.decided_at, (SELECT name FROM users x WHERE x.id = s.decided_by) AS decided_by_name,
        u.id AS user_id, u.name AS user_name, t.name AS team_name, d.name AS department_name, p.id AS project_id, p.name AS project_name, p.type AS project_type, p.status AS project_status,
        c.name AS client_name, a.name AS activity, CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END AS category, tk.title AS task, tr.label AS tracker,
-       (SELECT name FROM users x WHERE x.id = coalesce(u.reporting_manager_id, t.lead_user_id)) AS manager_name, ${INVOICE_STATE} AS invoice_state
-     ${FROM} WHERE ${where} ORDER BY e.date DESC, u.name, e.id LIMIT ${xlsx ? 100000 : size} OFFSET ${xlsx ? 0 : page * size}`, args)).rows;
+       (SELECT name FROM users x WHERE x.id = coalesce(u.reporting_manager_id, t.lead_user_id)) AS manager_name, ${INVOICE_STATE} AS invoice_state`;
+  // group=day pages by person and day (one sheet), so a day's entries are never split across pages.
+  const byDay = q.group === "day" && !xlsx;
+  let days: any[] | undefined, dayTotal: number | undefined, rows: any[];
+  if (byDay) {
+    days = (await db.query(
+      `SELECT e.sheet_id, e.date, u.id AS user_id, u.name AS user_name, coalesce(t.name, d.name) AS team_name, s.status, s.submitted_at, s.decided_at,
+         (SELECT name FROM users x WHERE x.id = s.decided_by) AS decided_by_name, sum(e.minutes)::int AS minutes, count(*)::int AS entries
+       ${FROM} WHERE ${where}
+       GROUP BY e.sheet_id, e.date, u.id, u.name, t.name, d.name, s.status, s.submitted_at, s.decided_at, s.decided_by
+       ORDER BY e.date DESC, u.name, e.sheet_id LIMIT ${size} OFFSET ${page * size}`, args)).rows;
+    dayTotal = (await db.query(`SELECT count(DISTINCT e.sheet_id)::int AS n ${FROM} WHERE ${where}`, args)).rows[0].n;
+    rows = days.length
+      ? (await db.query(`${SELECT} ${FROM} WHERE ${where} AND e.sheet_id = ANY($15::uuid[]) ORDER BY e.date DESC, u.name, e.created_at`, [...args, days.map((x) => x.sheet_id)])).rows
+      : [];
+  } else {
+    rows = (await db.query(`${SELECT} ${FROM} WHERE ${where} ORDER BY e.date DESC, u.name, e.id LIMIT ${xlsx ? 100000 : size} OFFSET ${xlsx ? 0 : page * size}`, args)).rows;
+  }
   const total = (await db.query(`SELECT count(*)::int AS n ${FROM} WHERE ${where}`, args)).rows[0].n as number;
   const sums = (await db.query(
     `SELECT CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END AS category, s.status, sum(e.minutes)::int AS minutes, count(*)::int AS entries,
@@ -166,7 +182,7 @@ reportingRouter.get("/reporting/entries", h(async (req, db, res) => {
   const top = (g: string) => grouped.filter((r: any) => r.g === g).sort((x: any, y: any) => y.minutes - x.minutes).slice(0, 25)
     .map((r: any) => ({ key: r.key, label: r.label, minutes: r.minutes, billable: r.billable }));
   return {
-    from, to, rows, total, page, size, truncated: false, sums,
+    from, to, rows, total, page, size, truncated: false, sums, days, day_total: dayTotal,
     stats: { expected: (totals as any).expected ?? 0, unfilled_minutes: (totals as any).unfilled ?? 0, unfilled_sheets: totals.unfilled_sheets, leave: (totals as any).leave ?? 0, people: people.length, utilization: totals.utilization },
     groups: {
       person: top("person"), project: top("project"), client: top("client"), team: top("team"), activity: top("activity"),

@@ -349,13 +349,27 @@ export function Floating({ anchor, pop, children, align = "left", match, minWidt
 }
 
 export function InfoTip({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  // Drawn in a portal at a fixed position so a card's rounded, clipped edges never cut it off; kept inside the window.
+  const show = () => {
+    const r = btn.current?.getBoundingClientRect();
+    if (!r) return;
+    const w = 256, gap = 8;
+    const left = Math.min(Math.max(gap, r.left + r.width / 2 - w / 2), window.innerWidth - w - gap);
+    const below = r.bottom + 8;
+    setPos({ left, top: below + 90 > window.innerHeight ? r.top - 8 : below });
+  };
+  const hide = () => setPos(null);
   return (
-    <span className="relative inline-flex" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
-      <button type="button" aria-label={text} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onClick={(e) => { e.preventDefault(); setOpen((o) => !o); }} className="text-[var(--muted)] hover:text-[var(--text)]">
+    <span className="relative inline-flex" onMouseEnter={show} onMouseLeave={hide}>
+      <button ref={btn} type="button" aria-label={text} onFocus={show} onBlur={hide} onClick={(e) => { e.preventDefault(); e.stopPropagation(); pos ? hide() : show(); }} className="text-[var(--muted)] hover:text-[var(--text)]">
         <Info className="size-3.5" />
       </button>
-      {open && <span role="tooltip" className="absolute left-1/2 top-5 z-50 w-64 -translate-x-1/2 rounded-lg bg-[#12201c] p-3 text-[12.5px] font-normal leading-snug text-white shadow-xl">{text}</span>}
+      {pos && createPortal(
+        <span role="tooltip" style={{ left: pos.left, top: pos.top, transform: pos.top < (btn.current?.getBoundingClientRect().top ?? 0) ? "translateY(-100%)" : undefined }}
+          className="pointer-events-none fixed z-[100] w-64 rounded-lg bg-[#12201c] p-3 text-[12.5px] font-normal leading-snug text-white shadow-xl">{text}</span>,
+        document.body)}
     </span>
   );
 }
@@ -1172,8 +1186,8 @@ export function ErrorNote({ error }: { error: unknown }) {
     </div>
   );
 }
-export const Hours = ({ m, zero = "0 h" }: { m: number | null | undefined; zero?: string }) => <span className="tabnum">{m == null ? "—" : m === 0 ? zero : formatMinutes(m)}</span>;
-export const hrs = (m: number | null | undefined) => (m == null ? "—" : m === 0 ? "0 h" : formatMinutes(m));
+export const Hours = ({ m, zero = "0h" }: { m: number | null | undefined; zero?: string }) => <span className="tabnum">{m == null ? "—" : m === 0 ? zero : formatMinutes(m)}</span>;
+export const hrs = (m: number | null | undefined) => (m == null ? "—" : m === 0 ? "0h" : formatMinutes(m));
 
 /** Capacity bar: amber while within the cap, red when full. */
 export function CapBar({ used, cap, label }: { used: number; cap: number | null; label?: string }) {

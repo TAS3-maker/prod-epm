@@ -8,7 +8,7 @@ import { ThemeChoices, ThemeToggle } from "./ThemeToggle";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bell, BarChart3, CalendarDays, Laptop, MessageSquare, Briefcase, CalendarCheck, CheckSquare, ClipboardList, Gauge, Home, LogOut, Menu, PhoneCall,
-  Receipt, Settings, Users, Wallet, X, Building2, Percent, Network, StickyNote, ChevronsUpDown, CalendarRange, Activity, Sheet, PanelLeftClose, PanelLeftOpen, Timer, Workflow, ListTree, KeyRound, UserRound, History, Radar, IdCard, MessagesSquare, Columns3,
+  Receipt, Settings, Users, Wallet, X, Building2, Percent, Network, StickyNote, ChevronsUpDown, CalendarRange, Activity, Sheet, PanelLeftClose, PanelLeftOpen, Workflow, ListTree, KeyRound, UserRound, History, Radar, IdCard, MessagesSquare, Columns3,
   ArrowLeftRight,
   Coffee, Factory, Package, ThumbsDown,
   FolderOpen, MessageCircle, ChevronDown,
@@ -194,7 +194,6 @@ export function Layout() {
           <button className="rounded-lg p-2 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><Menu /></button>
           <StatusBanner />
           <div className="ml-auto flex items-center gap-2">
-            {can("time.own") && loc.pathname !== "/sheet" && <NavLink to="/sheet" className="hidden h-9 items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 text-[13px] font-semibold transition hover:border-[var(--brand-2)]/60 hover:shadow-[0_0_0_3px_rgb(168_85_247/.12)] sm:inline-flex"><Timer className="size-4" />Fill today's sheet</NavLink>}
             {info.data?.enabled && <AstraButton info={info.data} onClick={() => setAstra(true)} />}
             <ThemeToggle />
             <Notifications />
