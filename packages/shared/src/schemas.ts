@@ -1,3 +1,4 @@
+import { isFrequency } from "./schedule";
 import { z } from "zod";
 
 const id = z.string().uuid();
@@ -167,7 +168,7 @@ export const projectInputSchema = z.object({
   billingPeriod: z.enum(["week", "month"]).nullable().optional(),
   billingDate: date.nullable().optional(),
   /** Recurring invoice schedule (hourly, recurring): how often and on which day invoices are created. */
-  invoiceFrequency: z.enum(["week", "two_weeks", "month", "quarter", "half_year", "year"]).nullable().optional(),
+  invoiceFrequency: z.string().refine(isFrequency, "Pick how often invoices are created").nullable().optional(),
   invoiceWeekday: z.number().int().min(0).max(6).nullable().optional(),
   invoiceMonthDay: z.number().int().min(0).max(28).nullable().optional(),
   invoiceStartsOn: date.nullable().optional(),
@@ -257,12 +258,13 @@ export const projectSetupSchema = z.object({
   invoiceMode: z.enum(["auto", "manual"]).default("auto"),
   dueDays: z.number().int().min(0).max(365).default(7),
   hourlyRateMinor: money.nullable().optional(),
-  cycle: z.enum(["week", "month"]).default("week"),
+  /** How often hourly work is invoiced: a preset ("week", "month", "quarter"…) or any "<n>_<day|week|month>". */
+  cycle: z.string().refine(isFrequency, "Pick a billing cycle: every 1–365 days, 1–52 weeks or 1–24 months").default("week"),
   clientCapMinutes: z.number().int().min(15).nullable().optional(),
   milestones: z.array(milestoneSchema).default([]),
   retainerKind: z.enum(["hours", "flat"]).default("hours"),
   feeMinor: money.nullable().optional(),
-  retainerPeriod: z.enum(["week", "month", "quarter", "year"]).default("month"),
+  retainerPeriod: z.string().refine(isFrequency, "Pick how often the fee is billed: every 1–365 days, 1–52 weeks or 1–24 months").default("month"),
   firstInvoiceOn: date.nullable().optional(),
   retainerMinutes: z.number().int().min(15).nullable().optional(),
   // employee hour authorization

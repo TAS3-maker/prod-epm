@@ -1,14 +1,14 @@
 import { ActivityLog } from "../components/ActivityLog";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Plus, X } from "lucide-react";
-import { CURRENCIES, LEAD_CLOSED, LEAD_MANUAL_STAGES, LEAD_STATUS_LABEL, countryCurrency, countryName, formatMoney, onboardingState } from "@eszy/shared";
+import { Check, Globe, Mail, Pencil, Phone, Plus, User, X } from "lucide-react";
+import { validateCall, validateLead, LEAD_CLOSED, LEAD_MANUAL_STAGES, LEAD_STATUS_LABEL, countryCurrency, countryName, formatMoney, onboardingState } from "@eszy/shared";
 import { get, post, put, qs } from "../lib/api";
 import { useSession } from "../lib/session";
-import { CountrySelect, IndustryPicker, LostReasonPicker, ServicePicker, SourcePicker } from "../components/Masters";
+import { CountrySelect, CurrencyPicker, IndustryPicker, LostReasonPicker, ServicePicker, SourcePicker, UserPicker } from "../components/Masters";
 import {
-  Button, Card, Checkbox, Combobox, cx, DataTable, ErrorNote, Field, Input, Modal, MoneyInput, PageHeader, Pill, Segmented, Select, Spinner, Tabs, Textarea,
+  asFieldErrors, focusFirstError, Choose, Button, Card, Checkbox, Combobox, cx, DataTable, ErrorNote, Field, Input, Modal, MoneyInput, PageHeader, Pill, Segmented, Select, Spinner, Tabs, Textarea,
   fmtDate, fmtDateTime, useToast, RichText, type Column,
 } from "../components/ui";
 
@@ -123,7 +123,6 @@ function LeadBoard({ leads, currency }: { leads: any[]; currency: string }) {
 function ReviewModal({ review, onClose }: { review: { lead: any; kind: "approve" | "reject" } | null; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const users = useQuery({ queryKey: ["users"], queryFn: () => get<any[]>("/users"), enabled: !!review });
   const [caller, setCaller] = useState<string | null | undefined>(undefined);
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
@@ -149,9 +148,7 @@ function ReviewModal({ review, onClose }: { review: { lead: any; kind: "approve"
         <p className="text-[14px]"><b>{[l.contact_name, l.company].filter(Boolean).join(", ")}</b><span className="text-[var(--muted)]"> · {[l.email, l.phone, l.source_name].filter(Boolean).join(" · ")}</span></p>
         {approve ? (
           <Field label="Caller" hint="Who makes the calls. They're told once you approve. Leave as is to keep what the bringer picked.">
-            <Select value={caller === undefined ? l.caller_id ?? "" : caller ?? ""} onChange={(e) => setCaller(e.target.value || null)}>
-              <option value="">Not assigned (the bringer calls)</option>{(users.data ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-            </Select>
+            <UserPicker value={caller === undefined ? l.caller_id ?? null : caller} onChange={(x) => setCaller(x)} empty="Not assigned (the bringer calls)" />
           </Field>
         ) : (
           <Field label="Why isn't it genuine?" required hint="The person who added the lead sees this comment. A rejected lead can't be reopened.">
@@ -186,7 +183,6 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
   const toast = useToast();
   const { me } = useSession();
   const cur = me!.settings.locale.currency;
-  const users = useQuery({ queryKey: ["users"], queryFn: () => get<any[]>("/users"), enabled: open });
   const [f, setF] = useState<LeadDraft | null>(null);
   const [dups, setDups] = useState<{ leads: any[]; clients: any[] } | null>(null);
   const dupRef = useRef<HTMLDivElement>(null);
@@ -195,14 +191,18 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
   const [busy, setBusy] = useState(false);
   const v = f ?? draftOf(lead, cur);
   const set = (p: Partial<LeadDraft>) => { setF({ ...v, ...p }); setDups(null); };
-  const close = () => { setF(null); setDups(null); setErr(null); onClose(); };
-  const fe = (err as any)?.fields ?? (err as any)?.body?.error?.fields ?? {};
+  const close = () => { setF(null); setDups(null); setErr(null); setTried(false); onClose(); };
+  const [tried, setTried] = useState(false);
+  const checks = validateLead({ ...v, budgetCurrency: v.budgetCurrency || cur }, { isNew: !lead });
+  const fe: Record<string, string[] | undefined> = { ...((err as any)?.fields ?? (err as any)?.body?.error?.fields ?? {}), ...(tried ? asFieldErrors(checks) : {}) };
   const body = () => ({ ...v, country: v.country, callerId: v.callerId || null, nextFollowUpAt: v.nextFollowUpAt ? new Date(v.nextFollowUpAt).toISOString() : null, budgetCurrency: v.budgetCurrency === cur ? "" : v.budgetCurrency });
   const enquiry = { contactName: v.contactName, company: v.company, email: v.email, phone: v.phone, notes: v.notes };
   const done = () => { qc.invalidateQueries({ queryKey: ["leads"] }); close(); };
 
   const save = async (force = false) => {
-    setErr(null); setBusy(true);
+    setErr(null); setTried(true);
+    if (Object.keys(checks).length) { focusFirstError(); return; }
+    setBusy(true);
     try {
       if (lead) {
         await put(`/leads/${lead.id}`, body()); toast("Lead saved"); qc.invalidateQueries({ queryKey: ["lead", lead.id] }); done(); return;
@@ -252,12 +252,12 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
         {!lead && <p className="text-[13px] text-[var(--muted)]">Only three things are required: a name, one contact detail and the source. New leads go to the Sales TL for approval.</p>}
         <section className="grid gap-4 sm:grid-cols-2">
           <Field label="Contact name" required error={fe.contactName?.[0]}><Input value={v.contactName} onChange={(e) => set({ contactName: e.target.value })} placeholder="Full name" /></Field>
-          <Field label="Company"><Input value={v.company} onChange={(e) => set({ company: e.target.value })} /></Field>
-          <Field label="Email" error={fe.email?.[0]} hint="An email or a phone number is required."><Input type="email" value={v.email} onChange={(e) => set({ email: e.target.value })} /></Field>
+          <Field label="Company" error={fe.company?.[0]}><Input value={v.company} onChange={(e) => set({ company: e.target.value })} /></Field>
+          <Field label="Email" required error={fe.email?.[0]} hint="An email or a phone number is required."><Input type="email" value={v.email} onChange={(e) => set({ email: e.target.value })} /></Field>
           <Field label="Phone with country code" error={fe.phone?.[0]}><Input value={v.phone} onChange={(e) => set({ phone: e.target.value })} placeholder="+44 20 7946 0000" /></Field>
           <Field label="Source" required error={fe.sourceId?.[0]} hint="Leads and projects share this list. Not there? Type it and choose Add."><SourcePicker value={v.sourceId} onChange={(x) => set({ sourceId: x })} /></Field>
           <Field label="Source detail"><Input value={v.sourceDetail} onChange={(e) => set({ sourceDetail: e.target.value })} placeholder="Campaign, job post or who referred them" /></Field>
-          <Field label="Direction"><Select value={v.direction} onChange={(e) => set({ direction: e.target.value })}><option value="inbound">Inbound: they contacted us</option><option value="outbound">Outbound: we reached out</option></Select></Field>
+          <Field label="Direction"><Choose value={v.direction} onChange={(x) => set({ direction: x })} options={[["inbound", "Inbound: they contacted us"], ["outbound", "Outbound: we reached out"]]} /></Field>
           <Field label="ID or profile link" hint="On the platform it came from, e.g. the Upwork job or LinkedIn profile."><Input value={v.externalRef} onChange={(e) => set({ externalRef: e.target.value })} /></Field>
         </section>
         <section className="grid gap-4 sm:grid-cols-2">
@@ -266,20 +266,20 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
           <Field label="Website" error={fe.website?.[0]}><Input value={v.website} onChange={(e) => set({ website: e.target.value })} placeholder="company.com" /></Field>
           <Field label="Industry"><IndustryPicker value={v.industryId} onChange={(x) => set({ industryId: x })} /></Field>
           <Field label="Services interested in"><ServicePicker value={v.serviceIds} onChange={(x) => set({ serviceIds: x })} /></Field>
-          <Field label="Budget">
-            <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-2">
+          <Field label="Budget" error={fe.estimatedValueMinor?.[0]}>
+            <div className="grid grid-cols-[minmax(0,1fr)_110px] gap-2">
               <MoneyInput currency={v.budgetCurrency} value={v.estimatedValueMinor} onChange={(m) => set({ estimatedValueMinor: m })} />
-              <Select aria-label="Currency" value={v.budgetCurrency} onChange={(e) => set({ budgetCurrency: e.target.value })}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select>
+              <CurrencyPicker aria-label="Budget currency" value={v.budgetCurrency} onChange={(c) => set({ budgetCurrency: c })} />
             </div>
           </Field>
-          <Field label="Priority"><Select value={v.priority} onChange={(e) => set({ priority: e.target.value })}><option value="normal">Normal</option><option value="high">High</option><option value="low">Low</option></Select></Field>
-          <Field label="Next follow-up"><Input type="datetime-local" value={v.nextFollowUpAt} onChange={(e) => set({ nextFollowUpAt: e.target.value })} /></Field>
+          <Field label="Priority"><Choose value={v.priority} onChange={(x) => set({ priority: x })} options={[["high", "High"], ["normal", "Normal"], ["low", "Low"]]} /></Field>
+          <Field label="Next follow-up" error={fe.nextFollowUpAt?.[0]}><Input type="datetime-local" value={v.nextFollowUpAt} onChange={(e) => set({ nextFollowUpAt: e.target.value })} /></Field>
           {!lead && (
             <Field label="Caller" hint="Who makes the calls: you or anyone else. They're told once the lead is approved.">
-              <Select value={v.callerId} onChange={(e) => set({ callerId: e.target.value })}><option value="">Me / decide later</option>{(users.data ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select>
+              <UserPicker value={v.callerId || null} onChange={(x) => set({ callerId: x ?? "" })} empty="Me / decide later" />
             </Field>
           )}
-          <Field label="Title" hint="A short name for the opportunity. Left empty: “Company · Service”." className={lead ? "" : "sm:col-span-2"}><Input value={v.title} onChange={(e) => set({ title: e.target.value })} placeholder="e.g. Shopify store rebuild" /></Field>
+          <Field label="Title" error={fe.title?.[0]} hint="A short name for the opportunity. Left empty: “Company · Service”." className={lead ? "" : "sm:col-span-2"}><Input value={v.title} onChange={(e) => set({ title: e.target.value })} placeholder="e.g. Shopify store rebuild" /></Field>
           <Field label="Notes" className="sm:col-span-2"><Textarea value={v.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
           <div className="sm:col-span-2"><Checkbox label="Consent to contact given" hint="The date is saved with it (GDPR)." checked={v.consent} onChange={(x) => set({ consent: x })} /></div>
         </section>
@@ -289,14 +289,39 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
   );
 }
 
+const OUTCOMES = [
+  ["interested", "Interested"], ["follow_up", "Call back later"], ["no_answer", "No answer"], ["not_interested", "Not interested"], ["converted", "Said yes"],
+] as const;
+const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
+function Person({ name, role, children }: { name: string | null; role: string; children?: ReactNode }) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className={cx("grid size-9 shrink-0 place-items-center rounded-full text-[12.5px] font-bold", name ? "bg-[var(--brand-soft)] text-[var(--brand)] dark:text-white" : "bg-[var(--bg)] text-[var(--muted)] ring-1 ring-[var(--line)]")}>{name ? initials(name) : "–"}</span>
+      <div className="min-w-0 flex-1">
+        <div className="text-[12px] font-medium uppercase tracking-wide text-[var(--muted)]">{role}</div>
+        {children ?? <div className={cx("truncate text-[14px] font-semibold", !name && "font-normal text-[var(--muted)]")}>{name ?? "Not yet"}</div>}
+      </div>
+    </div>
+  );
+}
+function Fact({ label: l, children, tone }: { label: string; children: ReactNode; tone?: "warn" | "late" }) {
+  return (
+    <div className="min-w-0 rounded-xl bg-[var(--bg)] px-3.5 py-2.5 dark:bg-white/[.03]">
+      <div className="text-[12px] font-medium text-[var(--muted)]">{l}</div>
+      <div className={cx("mt-0.5 truncate text-[15px] font-semibold", tone === "late" && "text-[#b4441f]", tone === "warn" && "text-[#8a5300] dark:text-[#f0a531]")}>{children}</div>
+    </div>
+  );
+}
+
 export function LeadDetail() {
   const { id } = useParams();
   const { me, can } = useSession();
   const qc = useQueryClient();
   const toast = useToast();
   const q = useQuery({ queryKey: ["lead", id], queryFn: () => get(`/leads/${id}`) });
-  const users = useQuery({ queryKey: ["users"], queryFn: () => get<any[]>("/users") });
-  const [call, setCall] = useState({ outcome: "interested", notes: "", nextFollowUpAt: "" });
+  const blankCall = { outcome: "interested", notes: "", nextFollowUpAt: "" };
+  const [call, setCall] = useState(blankCall);
+  const [callTried, setCallTried] = useState(false);
   const [modal, setModal] = useState<null | "edit" | "won" | "lost" | "approve" | "reject">(null);
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -311,32 +336,45 @@ export function LeadDetail() {
   const canAssign = (isBringer || can("leads.assign")) && !["converted", "onboarded", "rejected"].includes(l.status);
   const canCall = (l.caller_id === uid || isBringer || can("leads.manage")) && !closed && !pending;
   const canStage = canEdit && !closed && !pending;
-  const name = (x: string | null) => l.people.find((p: any) => p.id === x)?.name ?? "—";
+  const name = (x: string | null) => l.people.find((p: any) => p.id === x)?.name ?? null;
   const refresh = () => { qc.invalidateQueries({ queryKey: ["lead", id] }); qc.invalidateQueries({ queryKey: ["leads"] }); };
   const run = async (fn: () => Promise<any>, msg: string) => { setBusy(true); setErr(null); try { await fn(); toast(msg); refresh(); } catch (e) { setErr(e); } finally { setBusy(false); } };
   const at = barIndex(l.status);
-  const dl = (k: string, v: any) => <div><dt className="text-[var(--muted)]">{k}</dt><dd>{v || v === 0 ? v : "—"}</dd></div>;
+  const callChecks = validateCall(call);
+  const callFe: Record<string, string | undefined> = { ...Object.fromEntries(Object.entries((err as any)?.fields ?? {}).map(([k, v]: any) => [k, v?.[0]])), ...(callTried ? callChecks : {}) };
+  const saveCall = () => {
+    setCallTried(true);
+    if (Object.keys(callChecks).length) return;
+    run(() => post(`/leads/${l.id}/calls`, { ...call, nextFollowUpAt: call.nextFollowUpAt ? new Date(call.nextFollowUpAt).toISOString() : null }).then(() => { setCall(blankCall); setCallTried(false); }), "Call logged");
+  };
+  const followUp = l.next_follow_up_at ? new Date(l.next_follow_up_at) : null;
+  const overdue = !!followUp && followUp.getTime() < Date.now() && !closed;
+  const ageDays = Math.max(0, Math.floor((Date.now() - new Date(l.created_at).getTime()) / 86_400_000));
+  const link = (href: string, text: ReactNode) => <a href={href} target="_blank" rel="noreferrer" className="font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]">{text}</a>;
+  const site = l.website ? (/^https?:\/\//.test(l.website) ? l.website : `https://${l.website}`) : null;
+  const details: [string, ReactNode][] = [
+    ["Source", l.source_name], ["Source detail", l.source_detail], ["Direction", l.direction === "outbound" ? "Outbound: we reached out" : "Inbound: they contacted us"],
+    ["ID or profile", l.external_ref && (/^https?:\/\//.test(l.external_ref) ? link(l.external_ref, "Open link") : l.external_ref)],
+    ["Country", l.country ? countryName(l.country) : null], ["Industry", l.industry_name],
+    ["Services", l.service_names?.length ? <span className="flex flex-wrap gap-1">{l.service_names.map((n: string) => <span key={n} className="rounded-md bg-[var(--bg)] px-2 py-0.5 text-[12.5px] font-semibold ring-1 ring-[var(--line)]">{n}</span>)}</span> : null],
+    ["Consent to contact", l.consent ? `Yes${l.consent_at ? `, ${fmtDate(l.consent_at)}` : ""}` : "No"],
+    ["Added", fmtDateTime(l.created_at)],
+  ];
 
   return (
     <>
-      <PageHeader back={{ to: "/leads", label: "Leads" }} title={l.title} sub={[l.contact_name, l.company, l.email, l.phone].filter(Boolean).join(" · ")}
-        actions={<>{canEdit && <Button variant="outline" onClick={() => setModal("edit")}>Edit</Button>}<Pill status={l.status}>{label(l.status)}</Pill></>} />
-      {/* Where the lead is: approval, the pipeline, then won and onboarded. */}
-      <ol className="mb-5 flex flex-wrap gap-y-1 text-[12.5px] font-semibold">
-        {rejected ? <>
-          <li className="rounded-l-lg bg-[var(--brand-soft)] px-3 py-1.5 text-[var(--brand)] dark:text-white">Pending approval</li>
-          <li className="rounded-r-lg bg-[#fde8e4] px-3 py-1.5 text-[#a1301b]">Rejected</li>
-        </> : BAR.map((s, i) => (
-          <li key={s} className={cx("px-3 py-1.5 first:rounded-l-lg last:rounded-r-lg", l.status === "lost" ? "bg-[var(--bg)] text-[var(--muted)]" : i === at ? "bg-brand-gradient text-white" : i < at ? "bg-[var(--brand-soft)] text-[var(--brand)] dark:text-white" : "bg-[var(--bg)] text-[var(--muted)] ring-1 ring-inset ring-[var(--line)]")}>
-            {s === "contacted" && l.status === "follow_up" ? "Contacted · follow-up" : label(s)}
-          </li>
-        ))}
-        {l.status === "lost" && <li className="ml-1 rounded-lg bg-[#fde8e4] px-3 py-1.5 text-[#a1301b]">Lost{l.lost_reason_name ? `: ${l.lost_reason_name}` : ""}</li>}
-      </ol>
+      <PageHeader back={{ to: "/leads", label: "Leads" }} title={l.title}
+        sub={<span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          {(l.contact_name || l.company) && <span className="inline-flex items-center gap-1.5"><User className="size-3.5" />{[l.contact_name, l.company].filter(Boolean).join(" · ")}</span>}
+          {l.email && <a href={`mailto:${l.email}`} className="inline-flex items-center gap-1.5 hover:text-[var(--text)]"><Mail className="size-3.5" />{l.email}</a>}
+          {l.phone && <a href={`tel:${l.phone.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-1.5 hover:text-[var(--text)]"><Phone className="size-3.5" />{l.phone}</a>}
+          {site && <a href={site} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-[var(--text)]"><Globe className="size-3.5" />{l.website}</a>}
+        </span>}
+        actions={<><Pill status={l.status}>{label(l.status)}</Pill>{canEdit && <Button variant="outline" onClick={() => setModal("edit")}><Pencil />Edit</Button>}</>} />
       <ErrorNote error={err} />
       {pending && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f0c36d]/60 bg-[#fff7e6] px-4 py-3 text-[14px] text-[#7a4b00] dark:bg-[#7a4b00]/20 dark:text-[#f5d08a]">
-          <span>Waiting for the Sales TL. Nobody works on this lead until it's approved.</span>
+          <span><b>Waiting for approval.</b> Nobody works on this lead until the Sales TL approves it.</span>
           {can("leads.approve") && <span className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => setModal("reject")}><X />Reject</Button><Button size="sm" onClick={() => setModal("approve")}><Check />Approve</Button></span>}
         </div>
       )}
@@ -345,86 +383,109 @@ export function LeadDetail() {
           <b>Rejected</b> by {l.reviewer_name ?? "the Sales TL"}{l.reviewed_at ? ` on ${fmtDate(l.reviewed_at)}` : ""}: “{l.rejection_comment}”. A rejected lead is kept with its comment and can't be reopened.
         </div>
       )}
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+
+      {/* The pipeline in one place: where the lead is, moving it, and closing it. */}
+      <Card className="mb-5">
+        <ol className="grid" style={{ gridTemplateColumns: `repeat(${rejected ? 2 : BAR.length}, minmax(0, 1fr))` }} aria-label="Lead stage">
+          {(rejected ? ["pending_approval", "rejected"] : BAR).map((s, i, all) => {
+            const done = rejected ? i === 0 : l.status !== "lost" && i < at;
+            const now = rejected ? i === 1 : l.status !== "lost" && i === at;
+            const clickable = canStage && (LEAD_MANUAL_STAGES as readonly string[]).includes(s) && !now && !busy;
+            const text = s === "contacted" && l.status === "follow_up" ? "Follow-up" : label(s);
+            return (
+              <li key={s} className="relative flex flex-col items-center">
+                {i > 0 && <span className={cx("absolute right-1/2 top-[13px] h-0.5 w-full", done || now ? "bg-[var(--brand-2)]/60" : "bg-[var(--line)]")} />}
+                <button type="button" disabled={!clickable} title={clickable ? `Move to ${label(s)}` : undefined}
+                  onClick={() => run(() => put(`/leads/${l.id}`, { status: s }), `Moved to ${label(s)}`)}
+                  className={cx("group relative z-[1] flex flex-col items-center gap-1.5 rounded-lg px-1 text-center", clickable && "cursor-pointer")}>
+                  <span className={cx("grid size-7 place-items-center rounded-full text-[12px] font-bold ring-4 ring-[var(--card)] transition",
+                    now ? (s === "rejected" ? "bg-[#fde8e4] text-[#a1301b]" : "bg-brand-gradient text-white shadow") : done ? "bg-[#e2f3ea] text-[#17623f] dark:bg-[#17623f]/40 dark:text-[#8fd8b2]" : "bg-[var(--bg)] text-[var(--muted)] ring-[var(--card)]",
+                    clickable && "group-hover:bg-[var(--brand-soft)] group-hover:text-[var(--brand)]")}>{done ? <Check className="size-3.5" /> : i + 1}</span>
+                  <span className={cx("text-[12.5px] font-semibold leading-tight", now ? "text-[var(--text)]" : done ? "text-[var(--text)]/80" : "text-[var(--muted)]", clickable && "group-hover:text-[var(--brand)]")}>{text}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[12.5px] text-[var(--muted)]">{canStage ? "Calls move a new lead to Contacted or Follow-up. Click a stage to move it by hand." : closed ? "This lead is closed." : pending ? "The pipeline starts once the lead is approved." : ""}</p>
+          {canStage && (
+            <div className="flex flex-wrap gap-2">
+              {["contacted", "follow_up"].includes(l.status) && <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => put(`/leads/${l.id}`, { status: l.status === "follow_up" ? "contacted" : "follow_up" }), l.status === "follow_up" ? "Follow-up done" : "Marked for follow-up")}>{l.status === "follow_up" ? "Follow-up done" : "Needs follow-up"}</Button>}
+              <Button size="sm" variant="secondary" onClick={() => setModal("lost")}>Mark as lost</Button>
+              {canCall && <Button size="sm" onClick={() => setModal("won")}><Check />Mark won</Button>}
+            </div>
+          )}
+        </div>
+        {l.status === "lost" && <p className="mt-3 rounded-lg bg-[#fde8e4] px-3 py-2 text-[13.5px] text-[#a1301b]"><b>Lost</b>{l.lost_reason_name ? `: ${l.lost_reason_name}` : ""}{l.lost_note ? `. ${l.lost_note}` : ""}</p>}
+        <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-[var(--line)] pt-4 sm:grid-cols-4">
+          <Fact label="Budget">{budget(l, cur) ?? <span className="font-normal text-[var(--muted)]">Not given</span>}</Fact>
+          <Fact label="Priority" tone={l.priority === "high" ? "warn" : undefined}>{l.priority === "high" ? "High" : l.priority === "low" ? "Low" : "Normal"}</Fact>
+          <Fact label="Next follow-up" tone={overdue ? "late" : undefined}>{followUp ? <>{fmtDateTime(l.next_follow_up_at)}{overdue && " · overdue"}</> : <span className="font-normal text-[var(--muted)]">None set</span>}</Fact>
+          <Fact label="Calls">{l.calls.length} <span className="text-[13px] font-normal text-[var(--muted)]">· {ageDays === 0 ? "added today" : `${ageDays} day${ageDays > 1 ? "s" : ""} old`}</span></Fact>
+        </div>
+      </Card>
+
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid content-start gap-5">
           {["converted", "onboarded"].includes(l.status) && <OnboardingCard lead={l} canAct={isBringer || can("clients.manage")} onChange={refresh} />}
-          {canStage && (
-            <Card title="Stage" sub="Calls move a new lead to Contacted or Follow-up. Set Qualified, Proposal sent and Negotiation here.">
-              <div className="flex flex-wrap gap-1.5">
-                {LEAD_MANUAL_STAGES.map((s) => (
-                  <button key={s} disabled={busy || s === l.status} onClick={() => run(() => put(`/leads/${l.id}`, { status: s }), `Moved to ${label(s)}`)}
-                    className={cx("rounded-lg px-3 py-1.5 text-[13px] font-semibold ring-1 transition", s === l.status ? "bg-[var(--brand-soft)] text-[var(--brand)] ring-[var(--brand-2)]/50 dark:text-white" : "text-[var(--muted)] ring-[var(--line)] hover:text-[var(--text)]")}>{label(s)}</button>
-                ))}
+          <Card title="Calls" sub={canCall ? "Log each call. The outcome moves the lead along." : undefined}>
+            {canCall && (
+              <div className="mb-5 grid gap-3 rounded-xl border border-[var(--line)] bg-[var(--bg)]/50 p-4">
+                <div role="radiogroup" aria-label="Outcome" className="flex flex-wrap gap-1.5">
+                  {OUTCOMES.map(([v, t]) => (
+                    <button key={v} type="button" role="radio" aria-checked={call.outcome === v} onClick={() => setCall({ ...call, outcome: v })}
+                      className={cx("rounded-full px-3 py-1.5 text-[13px] font-semibold ring-1 transition", call.outcome === v ? "bg-[var(--brand-soft)] text-[var(--brand)] ring-[var(--brand-2)]/50 dark:text-white" : "bg-[var(--card)] text-[var(--muted)] ring-[var(--line)] hover:text-[var(--text)]")}>{t}</button>
+                  ))}
+                </div>
+                <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_230px]">
+                  <Field label="Notes" required={call.outcome === "not_interested"} error={callFe.notes}><Textarea value={call.notes} onChange={(e) => setCall({ ...call, notes: e.target.value })} /></Field>
+                  <Field label="Next follow-up" required={call.outcome === "follow_up"} error={callFe.nextFollowUpAt}><Input type="datetime-local" value={call.nextFollowUpAt} onChange={(e) => setCall({ ...call, nextFollowUpAt: e.target.value })} /></Field>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button busy={busy} onClick={saveCall}>Save call</Button>
+                  {call.outcome === "converted" && <span className="text-[13px] text-[var(--muted)]">The lead is marked won and you're recorded as the person who converted it.</span>}
+                </div>
               </div>
-              <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--line)] pt-4">
-                {canCall && <Button onClick={() => setModal("won")}><Check />Proposal signed · Mark won</Button>}
-                <Button variant="secondary" onClick={() => setModal("lost")}>Mark as lost</Button>
-              </div>
-            </Card>
-          )}
-          {canCall && (
-            <Card title="Log a call">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Outcome"><Select value={call.outcome} onChange={(e) => setCall({ ...call, outcome: e.target.value })}>
-                  <option value="no_answer">No answer</option><option value="interested">Interested</option><option value="follow_up">Call back later</option><option value="not_interested">Not interested</option><option value="converted">Converted: they said yes</option>
-                </Select></Field>
-                <Field label="Next follow-up"><Input type="datetime-local" value={call.nextFollowUpAt} onChange={(e) => setCall({ ...call, nextFollowUpAt: e.target.value })} /></Field>
-                <Field label="Notes" className="sm:col-span-2"><Textarea value={call.notes} onChange={(e) => setCall({ ...call, notes: e.target.value })} /></Field>
-              </div>
-              <Button className="mt-3" busy={busy} onClick={() => run(() => post(`/leads/${l.id}/calls`, { ...call, nextFollowUpAt: call.nextFollowUpAt ? new Date(call.nextFollowUpAt).toISOString() : null }).then(() => setCall({ outcome: "interested", notes: "", nextFollowUpAt: "" })), "Call logged")}>Save call</Button>
-              {call.outcome === "converted" && <p className="mt-2 text-sm text-[var(--muted)]">You'll be recorded as the person who converted this lead.</p>}
-            </Card>
-          )}
-          <Card title="Call history">
-            {l.calls.length === 0 ? <p className="text-[var(--muted)]">No calls yet.</p> : (
-              <ol className="grid gap-3">
+            )}
+            {l.calls.length === 0 ? <p className="text-[14px] text-[var(--muted)]">No calls yet.</p> : (
+              <ol className="relative grid gap-4 border-l border-[var(--line)] pl-5">
                 {l.calls.map((c: any) => (
-                  <li key={c.id} className="rounded-xl border border-[var(--line)] p-3">
-                    <div className="flex flex-wrap justify-between gap-2"><span><b>{c.caller_name}</b> · {new Date(c.called_at).toLocaleString()}</span><Pill status={c.outcome === "no_answer" ? "draft" : c.outcome === "not_interested" ? "lost" : c.outcome}>{c.outcome.replace(/_/g, " ")}</Pill></div>
+                  <li key={c.id} className="relative">
+                    <span className="absolute -left-[26.5px] top-1.5 size-3 rounded-full border-2 border-[var(--card)] bg-[var(--brand-2)]" />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[14px]"><b>{c.caller_name}</b> <span className="text-[var(--muted)]">· {fmtDateTime(c.called_at)}</span></span>
+                      <Pill status={c.outcome === "no_answer" ? "draft" : c.outcome === "not_interested" ? "lost" : c.outcome}>{OUTCOMES.find(([v]) => v === c.outcome)?.[1] ?? c.outcome.replace(/_/g, " ")}</Pill>
+                    </div>
                     {c.notes && <RichText className="mt-1 text-[14px]" text={c.notes} />}
                   </li>
                 ))}
               </ol>
             )}
           </Card>
+          {l.notes && <Card title="Notes"><RichText className="text-[14px]" text={l.notes} /></Card>}
+          <Card title="Activity" sub="Approval, calls, assignments and changes to this lead."><ActivityLog entity="lead" id={l.id} compact /></Card>
         </div>
-        <div className="grid content-start gap-5">
+        <div className="grid content-start gap-5 lg:sticky lg:top-4">
           <Card title="People">
-            <dl className="grid gap-3 text-[14.5px]">
-              <div><dt className="text-[var(--muted)]">Brought by</dt><dd className="font-semibold">{name(l.bringer_id)}</dd></div>
-              <div>
-                <dt className="text-[var(--muted)]">Caller</dt>
-                {canAssign ? (
-                  <Select className="mt-1" value={l.caller_id ?? ""} onChange={(e) => run(() => post(`/leads/${l.id}/assign`, { callerId: e.target.value || null }), "Caller assigned")}>
-                    <option value="">Not assigned</option>{(users.data ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                  </Select>
-                ) : <dd className="font-semibold">{name(l.caller_id)}</dd>}
-              </div>
-              <div><dt className="text-[var(--muted)]">Converted by</dt><dd className="font-semibold">{name(l.converter_id)}</dd></div>
-              {l.reviewed_by && !rejected && <div><dt className="text-[var(--muted)]">Approved by</dt><dd className="font-semibold">{l.reviewer_name}{l.reviewed_at && <span className="font-normal text-[var(--muted)]">, {fmtDate(l.reviewed_at)}</span>}</dd></div>}
-            </dl>
+            <div className="grid gap-4">
+              <Person name={name(l.bringer_id)} role="Brought by" />
+              <Person name={name(l.caller_id)} role="Caller">
+                {canAssign ? <div className="mt-1"><UserPicker value={l.caller_id} empty="Not assigned" onChange={(x) => run(() => post(`/leads/${l.id}/assign`, { callerId: x }), "Caller assigned")} /></div> : undefined}
+              </Person>
+              <Person name={name(l.converter_id)} role="Converted by" />
+              {l.reviewed_by && !rejected && <Person name={l.reviewer_name} role={`Approved${l.reviewed_at ? ` · ${fmtDate(l.reviewed_at)}` : ""}`} />}
+            </div>
           </Card>
-          <Card title="Source">
-            <dl className="grid gap-2 text-[14.5px]">
-              {dl("Source", l.source_name)}{dl("Source detail", l.source_detail)}{dl("Direction", l.direction === "outbound" ? "Outbound" : "Inbound")}
-              {dl("ID or profile link", l.external_ref && (/^https?:\/\//.test(l.external_ref) ? <a className="text-[var(--brand)] underline" href={l.external_ref} target="_blank" rel="noreferrer">Open</a> : l.external_ref))}
-              {dl("Added", fmtDateTime(l.created_at))}
-              {dl("Consent to contact", l.consent ? `Yes${l.consent_at ? `, ${fmtDate(l.consent_at)}` : ""}` : "No")}
-            </dl>
-          </Card>
-          <Card title="Interest">
-            <dl className="grid gap-2 text-[14.5px]">
-              {dl("Country", countryName(l.country))}{dl("Website", l.website)}{dl("Industry", l.industry_name)}{dl("Services", l.service_names?.join(", "))}
-              {l.estimated_value_minor != null && dl("Budget", budget(l, cur))}
-              {dl("Priority", l.priority === "high" ? "High" : l.priority === "low" ? "Low" : "Normal")}
-              {dl("Next follow-up", l.next_follow_up_at && fmtDateTime(l.next_follow_up_at))}
-              {l.status === "lost" && dl("Lost reason", [l.lost_reason_name, l.lost_note].filter(Boolean).join(": "))}
-              {l.notes && <div><dt className="text-[var(--muted)]">Notes</dt><dd><RichText text={l.notes} /></dd></div>}
+          <Card title="Details" actions={canEdit ? <Button size="sm" variant="ghost" onClick={() => setModal("edit")}>Edit</Button> : undefined}>
+            <dl className="grid grid-cols-[118px_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-[14px]">
+              {details.map(([k, v]) => (
+                <Fragment key={k}><dt className="text-[var(--muted)]">{k}</dt><dd className={cx("min-w-0 break-words", v == null || v === "" ? "text-[var(--muted)]" : "font-medium")}>{v == null || v === "" ? "—" : v}</dd></Fragment>
+              ))}
             </dl>
           </Card>
         </div>
       </div>
-      <Card className="mt-5" title="Activity" sub="Approval, calls, assignments and changes to this lead."><ActivityLog entity="lead" id={l.id} compact /></Card>
       <LeadForm open={modal === "edit"} onClose={() => setModal(null)} lead={l} />
       <ReviewModal review={modal === "approve" || modal === "reject" ? { lead: { ...l, source_name: l.source_name }, kind: modal } : null} onClose={() => setModal(null)} />
       <WonModal open={modal === "won"} lead={l} onClose={() => setModal(null)} onDone={refresh} />

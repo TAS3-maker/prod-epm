@@ -1,7 +1,11 @@
 import { useSession } from "../lib/session";
 import { opts, useAddToList, useList } from "../lib/hooks";
-import { COUNTRIES } from "@eszy/shared";
-import { Combobox, MultiSelect, Select } from "./ui";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { COUNTRIES, CURRENCIES, countryName } from "@eszy/shared";
+import { get } from "../lib/api";
+import { ClientForm } from "../pages/Clients";
+import { Choose, Combobox, MultiSelect } from "./ui";
 
 /**
  * Pickers for the company's onboarding masters. Type a name that isn't there yet and choose "Add" to create it on the spot,
@@ -65,11 +69,59 @@ export function LostReasonPicker({ value, onChange }: { value: string | null; on
 /** Country by name; stores the two-letter code. A code that isn't in the list (old data) still shows. */
 export function CountrySelect({ value, onChange, allowEmpty, ...rest }: { value: string; onChange: (code: string) => void; allowEmpty?: boolean; "aria-label"?: string }) {
   const known = COUNTRIES.some((c) => c.code === value);
+  const options = [...(!known && value ? [{ value, label: value }] : []), ...COUNTRIES.map((c) => ({ value: c.code, label: c.name, sub: `${c.code} · ${c.currency}` }))];
+  return <Combobox value={value || null} onChange={(c) => onChange(c ?? "")} options={options} clearable={!!allowEmpty} placeholder="Choose a country" searchPlaceholder="Search countries or codes" aria-label={rest["aria-label"]} />;
+}
+
+const currencyName = (() => {
+  let dn: Intl.DisplayNames | null = null;
+  try { dn = new Intl.DisplayNames(["en"], { type: "currency" }); } catch { /* older browsers */ }
+  return (c: string) => { try { return dn?.of(c) ?? ""; } catch { return ""; } };
+})();
+/** Any currency, searchable by code or name ("rupee", "INR"). */
+export function CurrencyPicker({ value, onChange, "aria-label": ariaLabel }: { value: string; onChange: (c: string) => void; "aria-label"?: string }) {
+  const list = CURRENCIES.includes(value) || !value ? CURRENCIES : [value, ...CURRENCIES];
+  return <Choose value={value} onChange={onChange} aria-label={ariaLabel} searchPlaceholder="Search currencies" options={list.map((c) => ({ value: c, label: c, sub: currencyName(c) }))} />;
+}
+
+/** A person in the company. `empty` adds a first choice for "nobody" (e.g. "Me / decide later"). */
+export function UserPicker({ value, onChange, empty, placeholder = "Choose a person", disabled }: { value: string | null; onChange: (v: string | null) => void; empty?: string; placeholder?: string; disabled?: boolean }) {
+  const users = useQuery({ queryKey: ["users"], queryFn: () => get<any[]>("/users") });
+  const options = [...(empty ? [{ value: "", label: empty }] : []), ...(users.data ?? []).filter((u) => u.active !== false || u.id === value).map((u) => ({ value: u.id, label: u.name, sub: [u.role_name ?? u.role, u.email].filter(Boolean).join(" · ") }))];
+  return <Combobox value={value ?? (empty ? "" : null)} onChange={(v) => onChange(v || null)} options={options} clearable={false} disabled={disabled} placeholder={placeholder} searchPlaceholder="Search by name or email" />;
+}
+
+/**
+ * The client, searchable. "+ New client" (or typing a name that isn't there and choosing Add) opens the New client form
+ * right here, and the new client is picked once it's saved.
+ */
+export function ClientPicker({ value, onChange, placeholder = "Choose a client" }: { value: string | null; onChange: (v: string | null) => void; placeholder?: string }) {
+  const { can } = useSession();
+  const clients = useQuery({ queryKey: ["clients"], queryFn: () => get<any[]>("/clients") });
+  const [draft, setDraft] = useState<{ name: string; done: (id: string | null) => void } | null>(null);
+  const canAdd = can("clients.manage");
+  const open = (name: string) => new Promise<string | null>((done) => setDraft({ name, done }));
+  const options = (clients.data ?? []).map((c) => ({ value: c.id, label: c.name, sub: [c.contact_name, countryName(c.country)].filter(Boolean).join(" · ") }));
   return (
-    <Select value={value} onChange={(e) => onChange(e.target.value)} {...rest}>
-      {allowEmpty && <option value="">Choose a country</option>}
-      {!known && value && <option value={value}>{value}</option>}
-      {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
-    </Select>
+    <>
+      <Combobox value={value} onChange={onChange} options={options} clearable={false} placeholder={placeholder} searchPlaceholder="Search clients"
+        onCreate={canAdd ? open : undefined} createLabel={(q) => <>New client “{q}”…</>}
+        addAction={canAdd ? { label: "New client", onClick: (q) => { void open(q).then((id) => id && onChange(id)); } } : undefined} />
+      <ClientForm client={draft ? { name: draft.name } : null} onClose={() => { draft?.done(null); setDraft(null); }}
+        onCreated={(c) => { draft?.done(c.id); setDraft(null); onChange(c.id); }} />
+    </>
+  );
+}
+
+const DUE_PRESETS = [0, 7, 15, 30, 45, 60, 90];
+const dueLabel = (d: number, short?: boolean) => (d === 0 ? "Due on receipt" : short ? `${d} days` : `Net ${d} days`);
+/** Payment terms: the usual ones, or type any number of days (0–365). */
+export function DueDaysPicker({ value, onChange, short }: { value: number; onChange: (d: number) => void; short?: boolean }) {
+  const list = DUE_PRESETS.includes(value) ? DUE_PRESETS : [...DUE_PRESETS, value].sort((a, b) => a - b);
+  const parse = (q: string) => { const n = Number(q.replace(/[^\d]/g, "")); return q.match(/\d/) && Number.isInteger(n) && n >= 0 && n <= 365 ? n : null; };
+  return (
+    <Choose value={value} onChange={(v) => onChange(Number(v))} options={list.map((d) => [d, dueLabel(d, short)] as const)} searchPlaceholder="Search, or type a number of days"
+      onCreate={async (q) => { const n = parse(q); if (n == null) return null; onChange(n); return String(n); }}
+      createLabel={(q) => (parse(q) == null ? "Type 0 to 365 days" : <>Use {dueLabel(parse(q)!, short)}</>)} />
   );
 }

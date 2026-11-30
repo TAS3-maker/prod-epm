@@ -14,7 +14,7 @@ import { BarChart, CATS, RankList, SplitBar } from "../components/Charts";
 import { Person } from "../components/Avatar";
 import {
   Button, Card, CapBar, Checkbox, Combobox, DataTable, DetailList, Drawer, Empty, ErrorNote, Field, HoursInput, Input, LinkButton, Modal, MoneyInput, MultiSelect,
-  PageHeader, Pill, Progress, Segmented, Select, Spinner, Stat, StatGrid, Table, Tabs, Textarea, cx, fmtDate, fmtDateTime, hrs, useConfirm, useToast, type Column,
+  Choose, PageHeader, Pill, Progress, Segmented, Select, Spinner, Stat, StatGrid, Table, Tabs, Textarea, cx, fmtDate, fmtDateTime, hrs, useConfirm, useToast, type Column,
 } from "../components/ui";
 import { ImportModal } from "./People";
 import { ServicePicker } from "../components/Masters";
@@ -182,9 +182,8 @@ export function ProjectDetail() {
                 {amPm && <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[var(--muted)]">Stage <StageSelect project={p} onChange={refresh} /></label>}
                 {can("projects.manage") && (
                   <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[var(--muted)]">Status
-                    <Select value={p.status} onChange={(e) => run(() => post(`/projects/${p.id}/status`, { status: e.target.value }), "Status changed")} className="h-9 w-44 text-[13.5px] font-normal text-[var(--text)]" aria-label="Project status">
-                      {p.status === "awaiting_payment" && <option value="awaiting_payment">Awaiting payment</option>}<option value="active">Active</option><option value="paused">Paused</option><option value="ended">Ended</option>
-                    </Select>
+                    <div className="w-44 text-[13.5px] font-normal text-[var(--text)]"><Choose aria-label="Project status" value={p.status} onChange={(x) => run(() => post(`/projects/${p.id}/status`, { status: x }), "Status changed")}
+                      options={[...(p.status === "awaiting_payment" ? [["awaiting_payment", "Awaiting payment"] as const] : []), ["active", "Active"], ["paused", "Paused"], ["ended", "Ended"]]} /></div>
                   </label>
                 )}
               </div>
@@ -543,8 +542,8 @@ function TaskDrawer({ task, project, onClose, onDone }: { task: any; project: an
         <Field label="Details"><Textarea value={v.description} onChange={(e) => setF({ ...v, description: e.target.value })} className="min-h-32" placeholder="Steps, acceptance criteria, links" /></Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Assignee"><Combobox value={v.assigneeId} onChange={(x) => setF({ ...v, assigneeId: x })} options={project.members.map((m: any) => ({ value: m.id, label: m.name }))} placeholder="Unassigned" /></Field>
-          <Field label="Status"><Select value={v.status} onChange={(e) => setF({ ...v, status: e.target.value })}>{COLS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</Select></Field>
-          <Field label="Priority"><Select value={v.priority} onChange={(e) => setF({ ...v, priority: e.target.value })}><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></Select></Field>
+          <Field label="Status"><Choose value={v.status} onChange={(x) => setF({ ...v, status: x })} options={COLS.map((c) => [c.id, c.label] as const)} /></Field>
+          <Field label="Priority"><Choose value={v.priority} onChange={(x) => setF({ ...v, priority: x })} options={[["high", "High"], ["medium", "Medium"], ["low", "Low"]]} /></Field>
           <Field label="Due date"><Input type="date" value={v.dueDate} onChange={(e) => setF({ ...v, dueDate: e.target.value })} /></Field>
           <Field label="Hours for this task" required
             hint={budget.data?.cap != null ? `${hrs(budget.data.available)} of the project's ${hrs(budget.data.cap)} left to give out` : "Set the project's hours first; tasks share them out."}>
@@ -676,7 +675,7 @@ function BillingSettingsModal({ open, onClose, project: p, currency, onDone }: {
         {p.type === "hourly" && <Field label="Hourly rate"><MoneyInput currency={currency} value={v.hourlyRateMinor} onChange={(m) => setF({ ...v, hourlyRateMinor: m })} /></Field>}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Billing cap"><HoursInput value={v.billingCapMinutes} onChange={(m) => setF({ ...v, billingCapMinutes: m })} /></Field>
-          <Field label="Per"><Select value={v.billingPeriod} onChange={(e) => setF({ ...v, billingPeriod: e.target.value })}><option value="week">Week</option><option value="month">Month</option></Select></Field>
+          <Field label="Per"><Choose value={v.billingPeriod} onChange={(x) => setF({ ...v, billingPeriod: x })} options={[["week", "Week"], ["month", "Month"]]} /></Field>
           <Field label="Due days"><Input type="number" value={v.dueDays ?? ""} onChange={(e) => setF({ ...v, dueDays: e.target.value === "" ? null : Number(e.target.value) })} /></Field>
           <Field label="Due soon (days before)" hint="Blank = company setting"><Input type="number" value={v.dueSoonDays ?? ""} onChange={(e) => setF({ ...v, dueSoonDays: e.target.value === "" ? null : Number(e.target.value) })} /></Field>
         </div>
@@ -684,13 +683,13 @@ function BillingSettingsModal({ open, onClose, project: p, currency, onDone }: {
           <div className="rounded-2xl border border-[var(--line)] p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div><h3 className="text-[14.5px] font-bold">Invoicing</h3><p className="text-[12.5px] text-[var(--muted)]">{p.billing_type === "prepaid" ? "Prepaid hours are invoiced at the start of each period." : "Approved hours are invoiced after each period."}</p></div>
-              <Select value={v.invoicing} onChange={(e) => setF({ ...v, invoicing: e.target.value })} className="w-48" aria-label="Invoicing"><option value="one_time">One-time</option><option value="recurring">Recurring</option></Select>
+              <div className="w-48"><Choose aria-label="Invoicing" value={v.invoicing} onChange={(x) => setF({ ...v, invoicing: x })} options={[["one_time", "One-time"], ["recurring", "Recurring"]]} /></div>
             </div>
             {recurring ? <InvoiceScheduleFields value={schedule} onChange={setSch} capPeriod={v.billingPeriod} prepaid={p.billing_type === "prepaid"} />
               : <p className="text-[13px] text-[var(--muted)]">{p.billing_type === "prepaid" ? "Invoices go out for each billing line on its date." : "One invoice for all approved hours when the project ends."} Switch to Recurring to invoice on a schedule.</p>}
           </div>
         )}
-        <Field label="Client reminder email when due soon"><Select value={v.dueSoonClientEmail === null ? "" : String(v.dueSoonClientEmail)} onChange={(e) => setF({ ...v, dueSoonClientEmail: e.target.value === "" ? null : e.target.value === "true" })}><option value="">Use company setting</option><option value="true">Send</option><option value="false">Don't send</option></Select></Field>
+        <Field label="Client reminder email when due soon"><Choose value={v.dueSoonClientEmail === null ? "" : String(v.dueSoonClientEmail)} onChange={(x) => setF({ ...v, dueSoonClientEmail: x === "" ? null : x === "true" })} options={[["", "Use company setting"], ["true", "Send"], ["false", "Don't send"]]} /></Field>
         <ErrorNote error={err} />
         <Button onClick={async () => { setErr(null); try { const b: any = { ...v, ...(recurring ? scheduleBody(schedule) : { invoiceFrequency: null }) }; if (p.type !== "hourly") { delete b.hourlyRateMinor; delete b.invoicing; delete b.invoiceFrequency; } await put(`/projects/${p.id}`, b); onDone(); setF(null); setSch(null); onClose(); } catch (e) { setErr(e); } }}>Save</Button>
       </div>

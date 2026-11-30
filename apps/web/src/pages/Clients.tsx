@@ -4,16 +4,16 @@ import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Globe, Mail, Pencil, Phone, Plus, Upload } from "lucide-react";
-import { TAX_ID, countryName, formatMinutes, taxIdInfo, taxIdWarning } from "@eszy/shared";
+import { TAX_ID, countryName, formatMinutes, taxIdInfo, taxIdWarning, validateClient } from "@eszy/shared";
 import { get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
 import { useAction, useClients } from "../lib/hooks";
 import { BarChart, RankList } from "../components/Charts";
 import {
-  Button, Card, Checkbox, DataTable, DetailList, Empty, ErrorNote, Field, Input, LinkButton, Modal, PageHeader, Pill, Select, Spinner, Stat, StatGrid,
+  focusFirstError, Button, Card, Checkbox, DataTable, DetailList, Empty, ErrorNote, Field, Input, LinkButton, Modal, PageHeader, Pill, Select, Spinner, Stat, StatGrid,
   Tabs, Textarea, fmtDate, fmtDateTime, hrs, useToast, type Column, RichText } from "../components/ui";
 import { ImportModal } from "./People";
-import { CountrySelect } from "../components/Masters";
+import { CountrySelect, DueDaysPicker } from "../components/Masters";
 import { fmtAmounts, sumAmounts, amountsSort } from "../lib/money";
 
 
@@ -54,14 +54,17 @@ export function Clients() {
   );
 }
 
-const DUE_OPTIONS = [0, 7, 15, 30, 45, 60];
 /** The company's home country, from its currency, as the default for new clients. */
 const countryOf = (cur?: string) => (cur === "INR" ? "IN" : cur === "USD" ? "US" : cur === "GBP" ? "GB" : cur === "AED" ? "AE" : cur === "AUD" ? "AU" : cur === "CAD" ? "CA" : null);
 /**
  * New client, as in the Lead to Payment guide: created directly, without the lead process. Only the name matters; the
  * rest can be added later. How the client pays and contracts are set on each project. The country sets the tax ID type.
  */
-export function ClientForm({ client, onClose }: { client: any; onClose: () => void }) {
+/**
+ * New or edit client. `client` with no id opens it empty (or with a typed name). With `onCreated`, a new client is handed
+ * back to the caller (e.g. the client picker on the project form) instead of opening its page.
+ */
+export function ClientForm({ client, onClose, onCreated }: { client: any; onClose: () => void; onCreated?: (c: any) => void }) {
   const open = !!client;
   const qc = useQueryClient();
   const toast = useToast();
@@ -77,17 +80,24 @@ export function ClientForm({ client, onClose }: { client: any; onClose: () => vo
     taxId: client?.tax_id ?? "", taxNotRegistered: !!client?.tax_not_registered, dueDays: client?.due_days ?? 7, address: client?.address ?? "",
   };
   const set = (p: any) => setF({ ...v, ...p });
-  const close = () => { setF(null); setErr(null); onClose(); };
+  const close = () => { setF(null); setErr(null); setTried(false); onClose(); };
   const tax = taxIdInfo(v.country);
-  const taxWarn = v.taxNotRegistered ? null : taxIdWarning(v.country, v.taxId);
-  const fe = (err as any)?.fields ?? {};
+  const [tried, setTried] = useState(false);
+  const checks = validateClient({ ...v, dueDays: Number(v.dueDays) });
+  const serverFe = (err as any)?.fields ?? {};
+  const fe: Record<string, string[] | undefined> = { ...serverFe, ...(tried ? Object.fromEntries(Object.entries(checks).map(([k, m]) => [k, [m]])) : {}) };
   const save = async (thenProject: boolean) => {
-    setErr(null); setBusy(thenProject ? "project" : "save");
+    setErr(null); setTried(true);
+    if (Object.keys(checks).length) { focusFirstError(); return; }
+    setBusy(thenProject ? "project" : "save");
     try {
-      const body = { ...v, name: v.name.trim() || "New client", taxId: v.taxNotRegistered ? "" : v.taxId, dueDays: Number(v.dueDays) };
+      const body = { ...v, name: v.name.trim(), taxId: v.taxNotRegistered ? "" : v.taxId.trim().toUpperCase(), dueDays: Number(v.dueDays) };
       if (isNew) {
         const c = await post("/clients", body);
-        toast(`${c.name} created`); qc.invalidateQueries({ queryKey: ["clients"] }); close();
+        toast(`${c.name} created`); qc.invalidateQueries({ queryKey: ["clients"] });
+        setF(null); setTried(false);
+        if (onCreated) { onCreated(c); return; }
+        close();
         nav(thenProject ? `/projects/new?clientId=${c.id}` : `/clients/${c.id}`);
         return;
       }
@@ -99,26 +109,25 @@ export function ClientForm({ client, onClose }: { client: any; onClose: () => vo
     <Modal open={open} onClose={close} title={isNew ? "New client" : `Edit client · ${client?.name}`} wide
       footer={<>
         <Button variant="secondary" onClick={close}>Cancel</Button>
-        <Button variant={isNew && can("projects.manage", "projects.billing") ? "secondary" : "primary"} busy={busy === "save"} onClick={() => save(false)}>{isNew ? "Save client" : "Save"}</Button>
-        {isNew && can("projects.manage", "projects.billing") && <Button busy={busy === "project"} onClick={() => save(true)}>Save &amp; set up project →</Button>}
+        <Button variant={isNew && !onCreated && can("projects.manage", "projects.billing") ? "secondary" : "primary"} busy={busy === "save"} onClick={() => save(false)}>{isNew ? "Save client" : "Save"}</Button>
+        {isNew && !onCreated && can("projects.manage", "projects.billing") && <Button busy={busy === "project"} onClick={() => save(true)}>Save &amp; set up project →</Button>}
       </>}>
       <div className="grid gap-5">
         {isNew && <p className="rounded-xl border border-[var(--brand-2)]/30 bg-[var(--brand-soft)]/60 px-4 py-3 text-[14px] text-[var(--brand)] dark:text-white">Created directly, without the lead process. Only the name matters; the rest can be added later. How the client pays and contracts are set on each project.</p>}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Client name" error={fe.name?.[0]}><Input autoFocus value={v.name} onChange={(e) => set({ name: e.target.value })} placeholder="Company or person" /></Field>
-          <Field label="Country" hint="Sets currency, tax ID type and invoice template."><CountrySelect value={v.country} onChange={(c) => set({ country: c })} /></Field>
+          <Field label="Client name" required error={fe.name?.[0]}><Input autoFocus value={v.name} onChange={(e) => set({ name: e.target.value })} placeholder="Company or person" /></Field>
+          <Field label="Country" required error={fe.country?.[0]} hint="Sets currency, tax ID type and invoice template."><CountrySelect value={v.country} onChange={(c) => set({ country: c })} /></Field>
           <Field label="Main contact"><Input value={v.contactName} onChange={(e) => set({ contactName: e.target.value })} placeholder="Full name" /></Field>
           <Field label="Contact email" error={fe.email?.[0]}><Input type="email" value={v.email} onChange={(e) => set({ email: e.target.value })} /></Field>
-          <Field label="Legal name"><Input value={v.legalName} onChange={(e) => set({ legalName: e.target.value })} /></Field>
-          <Field label={tax.label}>
+          <Field label="Legal name" error={fe.legalName?.[0]}><Input value={v.legalName} onChange={(e) => set({ legalName: e.target.value })} /></Field>
+          <Field label={tax.label} error={fe.taxId?.[0]}>
             <Input value={v.taxNotRegistered ? "" : v.taxId} disabled={v.taxNotRegistered} placeholder={tax.example ? `e.g. ${tax.example}` : ""} onChange={(e) => set({ taxId: e.target.value })} />
             <p className="mt-1.5 text-[12.5px] text-[var(--muted)]">{v.country in TAX_ID ? `The client's ${tax.tax} number in ${countryName(v.country)}.` : "The client's tax registration number, if they have one."}</p>
-            {taxWarn && <p className="mt-1 text-[12.5px] text-[#8a5300] dark:text-[#f0a531]">{taxWarn}</p>}
             <div className="mt-2.5"><Checkbox label="Not registered for tax" checked={v.taxNotRegistered} onChange={(x) => set({ taxNotRegistered: x, ...(x ? { taxId: "" } : {}) })} /></div>
           </Field>
           {!isNew && <Field label="Address" className="sm:col-span-2"><Input value={v.address} onChange={(e) => set({ address: e.target.value })} /></Field>}
-          <Field label="Default due days">
-            <Select value={String(v.dueDays)} onChange={(e) => set({ dueDays: Number(e.target.value) })}>{DUE_OPTIONS.map((d) => <option key={d} value={d}>{d}</option>)}</Select>
+          <Field label="Default due days" error={fe.dueDays?.[0]} hint="Payment terms for this client's invoices. Type a number for other terms.">
+            <DueDaysPicker value={Number(v.dueDays)} onChange={(d) => set({ dueDays: d })} short />
           </Field>
         </div>
         <ErrorNote error={err} />
