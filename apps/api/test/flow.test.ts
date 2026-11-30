@@ -154,7 +154,7 @@ describe("time: caps, daily minimum and TL approval", () => {
     await api("put", "/sheets/day", emp).send({ date: today, entries: [{ projectId: ids.project, minutes: 510, description: "Build" }] });
     const sub = await api("post", "/sheets/day/submit", emp).send({ date: today });
     expect(sub.status).toBe(400);
-    expect(sub.body.error.message).toMatch(/10 h/);
+    expect(sub.body.error.message).toMatch(/10h/);
   });
 
   it("lets only the employee's own TL approve, once", async () => {

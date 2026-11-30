@@ -298,8 +298,10 @@ async function main() {
         const actName = String(e.activity_type ?? "").trim();
         const activity = actName ? await lookup("activity_types", actName, { category: catFor(actName) }) : null;
         await pgc.query(
-          "INSERT INTO time_entries (tenant_id, sheet_id, user_id, project_id, task_id, date, minutes, description, source, activity_type_id, offline, offline_reason) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
-          [tid, sh.id, uid, pid, taskMap.get(Number(e.task_id)) ?? null, date, minutes, String(e.narration ?? ""), tracked ? "Upwork" : "eszy", activity, !!offlineReason, offlineReason],
+          "INSERT INTO time_entries (tenant_id, sheet_id, user_id, project_id, task_id, date, minutes, description, source, activity_type_id, offline, offline_reason, category) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
+          // "No Work" stays no work even on an internal project (which would otherwise make it in-house).
+          [tid, sh.id, uid, pid, taskMap.get(Number(e.task_id)) ?? null, date, minutes, String(e.narration ?? ""), tracked ? "Upwork" : "eszy", activity, !!offlineReason, offlineReason,
+            actName && catFor(actName) === "no_work" ? "no_work" : null],
         );
         count("sheet entries");
       }
