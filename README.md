@@ -15,7 +15,7 @@ The eszy owner runs everything from the platform console at `admin.eszy.com`.
 
 ## What's new in this version (round 17)
 
-- **Masters in the sidebar.** A **Masters** section right below Sales and clients (fold it with its arrow) holds every list you can add to: Onboarding sources, Source accounts, Communication types, Industries, Services, Lost reasons, Project stages, Work types and Non-project activities.
+- **Masters in the sidebar.** A **Masters** section right below Sales and clients holds every list you can add to: Onboarding sources, Source accounts, Communication types, Industries, Services, Lost reasons, Project stages, Work types and Non-project activities.
 - **Source account on the project.** When the project's source isn't Direct (Etsy, Upwork, Fiverr…), the form asks which account on that source the work came through. Accounts show as **"ID: 1046 (creative studio 99)"**. Typing "1046 creative studio 99" and choosing Add saves the ID and the name. Each account's ID is set on the Source accounts page. Migration **020_account_ref.sql** adds the ID.
 - **Communication types on the project**: a searchable multi-select with the picked ones shown as chips (WhatsApp, Email, Slack…), and Add for a new one.
 
@@ -361,7 +361,7 @@ pnpm migrate:tas --slug techarchsoftwares --name "Tech Arch Softwares" --owner <
 
 - **Owner:** the owner is the old superadmin. `--owner-password` gives them a new password; everyone else signs in with their current password.
 - **People:** inactive people (`is_active = 0`) are switched off. Teams, roles, reporting managers and employee IDs come across.
-- **Projects:** tagged In-House, Product-Lab or No Work become internal projects; the rest are client projects (hourly postpaid with an "Imported budget" line, in USD). Review each client project's billing afterwards. Sources, accounts (tracking IDs), communication types, sales, estimation and call people, and assignees come across.
+- **Projects:** tagged In-House, Product-Lab or No Work become internal projects; the rest are client projects (hourly postpaid in USD, manual invoicing, the old project hours kept as the client hour cap). Review each client project's billing afterwards. Sources, accounts (tracking IDs), communication types, sales, estimation and call people, and assignees come across.
 - **Timesheets:** each person's day becomes one sheet with its entries, work type (Billable, In-House, No Work, Non-Billable) and offline reason. Entries on projects deleted in the old system are skipped.
 - **Leave:** leave and WFH requests, leave credits, holidays and backdated sheet requests come across.
 

@@ -11,7 +11,7 @@
  * project members, tasks, daily sheets with work types and offline hours, backdated sheet requests,
  * leave and WFH requests, leave credits, holidays and events.
  * Passwords move as they are (Laravel bcrypt), so people keep signing in with the same password.
- * Projects come in as hourly postpaid with one "Imported budget" line; the Billing Manager reviews
+ * Projects come in as hourly postpaid with manual invoicing, the old project hours as the client hour cap; the Billing Manager reviews
  * each project's billing set-up afterwards (the old system had no billing model to copy).
  * Run on an empty company. --dry-run reads everything and reports counts without writing.
  * All writes run as eszy_app inside one transaction, so row-level security keeps them to this company.
@@ -225,9 +225,10 @@ async function main() {
         [tid, clientId, p.project_name ?? `Project ${p.id}`, internal ? 0 : rate, status, userMap.get(Number(rel?.sales_person_id ?? p.sales_team_id)) ?? null, p.created_at ?? null,
           String(p.project_description ?? ""), internal, internal ? tag : "", userMap.get(Number(rel?.project_estimation_by)) ?? null, userMap.get(Number(rel?.project_call_by)) ?? null],
       )).rows[0].id;
-      if (hours > 0) {
-        await pgc.query("INSERT INTO billing_lines (tenant_id, project_id, position, label, minutes, amount_minor, kind) VALUES ($1,$2,0,'Imported budget',$3,$4,'plan')", [tid, id, Math.round(hours * 60), budget]);
-      }
+      // The old "project hours" were a budget, not a hard stop: keep them as the client hour cap (hours past it are
+      // non-billable) so nobody is blocked from logging on long-running projects. Invoicing is manual until reviewed.
+      await pgc.query("UPDATE projects SET client_cap_minutes = $2, invoice_mode = 'manual', start_date = coalesce(start_date, $3::date) WHERE id = $1",
+        [id, !internal && hours > 0 ? Math.round(hours * 60) : null, p.created_at ? day(p.created_at) : null]);
       projectMap.set(Number(p.id), id);
       count("projects");
       const comm = [...new Set(ids(rel?.communication_id).map((c) => commMap.get(c)).filter(Boolean))];
@@ -303,7 +304,7 @@ async function main() {
         count("sheet entries");
       }
     }
-    // Spread approved hours over each project's billing line, in date order.
+    // Spread approved hours over each project's billing lines (there are none for imported hourly projects).
     await pgc.query(
       `INSERT INTO time_allocations (tenant_id, entry_id, billing_line_id, minutes)
        SELECT e.tenant_id, e.id, bl.id, e.minutes FROM time_entries e JOIN sheets s ON s.id = e.sheet_id AND s.status = 'approved'

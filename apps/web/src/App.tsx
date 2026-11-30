@@ -77,6 +77,7 @@ function CompanyRoutes() {
         <Route path="projects" element={<Projects />} />
         <Route path="projects/new" element={<NewProject />} />
         <Route path="projects/:id" element={<ProjectDetail />} />
+        <Route path="projects/:id/edit" element={<NewProject />} />
         <Route path="invoices" element={<Invoices />} />
         <Route path="invoices/new" element={<NewInvoice />} />
         <Route path="invoices/:id" element={<InvoiceDetail />} />

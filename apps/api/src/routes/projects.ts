@@ -13,7 +13,7 @@ import { syncRoleHistory } from "../services/handover";
 import { projectCap, projectRemaining, taskBudget } from "../services/time";
 import { PROJECT_RATES_SQL } from "../services/rates";
 import { invoiceBillingLine, invoiceRetainerPeriod, recordPayment, runProjectBilling } from "../services/invoices";
-import { setupProject } from "../services/setup";
+import { setupProject, updateProjectSetup } from "../services/setup";
 import { formatMinutes, frequencyLabel, isDaily, isFrequency, capPeriodsPerInvoice, isWeekly, upcomingRuns } from "@eszy/shared";
 
 export const projectsRouter = Router();
@@ -159,6 +159,18 @@ projectsRouter.post("/projects/setup", requirePerm("projects.manage", "projects.
   const s = await getSettings(db);
   const out = await setupProject(db, req.tenant!.id, s, b, userId(req), todayIn(s.locale.timezone), req.tenant!.maxProjects);
   await audit(db, req, "project.create", "project", out.project.id, { name: out.project.name, type: out.project.type });
+  return { project: strip(req, out.project), invoices: can(req, "invoices.view") ? out.invoices : [] };
+}));
+
+/** The Edit project page: the same form as New project, filled in. */
+projectsRouter.put("/projects/:id/setup", requirePerm("projects.manage", "projects.billing"), h(async (req, db) => {
+  const p = await loadProject(req, db, uuid.parse(req.params.id));
+  const b = projectSetupSchema.parse(req.body);
+  check(validateProjectSetup({ ...b, capOn: b.clientCapMinutes != null }));
+  if (b.kind === "client" && !can(req, "projects.billing") && !can(req, "projects.manage")) throw forbidden();
+  const s = await getSettings(db);
+  const out = await updateProjectSetup(db, s, p, b, userId(req), todayIn(s.locale.timezone));
+  await audit(db, req, "project.update", "project", p.id, { name: out.project.name });
   return { project: strip(req, out.project), invoices: can(req, "invoices.view") ? out.invoices : [] };
 }));
 
