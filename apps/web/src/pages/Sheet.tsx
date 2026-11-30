@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Briefcase, Building2, Check, ChevronLeft, ChevronRight, Clock3, FileText, Folder, Link2, ListChecks, Pin, Plus, Radar, Send, StickyNote, Tag, Trash2, Undo2, Users } from "lucide-react";
+import { Info, Briefcase, Building2, Check, ChevronLeft, ChevronRight, Clock3, FileText, Folder, Link2, ListChecks, Pin, Plus, Radar, Send, StickyNote, Tag, Trash2, Undo2, Users } from "lucide-react";
 import { AnimatePresence, Ring, motion } from "../components/magic";
 import { formatMinutes } from "@eszy/shared";
 import { get, post, put, qs } from "../lib/api";
@@ -161,6 +161,12 @@ function DaySheet() {
     }
   }, [q.data]);
 
+  // The form on the left always has an entry ready: once one is added (or an edit is closed), a fresh one takes its place.
+  useEffect(() => {
+    if (!q.data || !q.data.editable || (q.data.sheet && ["submitted", "approved"].includes(q.data.sheet.status))) return;
+    if (!rows.some((r) => r.open)) setRows((rs) => (rs.some((r) => r.open) ? rs : [...rs, newRow(q.data.projects, q.data.nonProject)]));
+  }, [rows, q.data]);
+
   if (q.isLoading || !q.data) return <Spinner />;
   const d = q.data;
   const locked = (d.sheet && ["submitted", "approved"].includes(d.sheet.status)) || !d.editable;
@@ -212,7 +218,8 @@ function DaySheet() {
   const addRow = () => setRows((rs) => [...rs, newRow(projects, np)]);
   const status = d.sheet?.status ?? "none";
   const saved = rows.filter((r) => locked || !r.open);
-  const editing = locked ? [] : rows.filter((r) => r.open);
+  const editing = locked ? [] : rows.filter((r) => r.open).slice(0, 1);
+  const showForm = !locked && d.editable;
 
   const capped = projects.filter((p) => p.remaining?.projectCap != null || p.remaining?.periodCap != null);
   const dayName = new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "long", timeZone: "UTC" });
@@ -275,85 +282,99 @@ function DaySheet() {
         </div>
       </section>
 
-      <div className={cx("grid items-start gap-5", (capped.length > 0) && "xl:grid-cols-[minmax(0,1fr)_300px]")}>
-        <div className="grid min-w-0 gap-4">
-          {!d.editable && !(d.sheet && ["submitted", "approved"].includes(d.sheet.status)) && <BackdateRequest date={date} request={d.request} onDone={() => qc.invalidateQueries({ queryKey: ["sheet", date] })} />}
-          {status === "rejected" && <Notice tone="late" icon={<Undo2 />}>Your TL sent this sheet back. Fix the entries and submit again.</Notice>}
-          {!d.hasApprover && <Notice tone="late" icon={<Users />}>You're not in a team with a Team Lead yet, so nobody can approve your sheet. Ask HR to add you to a team or set your reporting manager.</Notice>}
-          {projects.length === 0 && !np ? (
-            <Card>
-              <div className="grid place-items-center px-6 py-10 text-center">
-                <span className="grid size-14 place-items-center rounded-2xl bg-brand-gradient text-white"><Briefcase className="size-6" /></span>
-                <p className="mt-4 font-display text-[17px] font-bold">You're not on any active project yet</p>
-                <p className="mt-1 max-w-md text-[14px] text-[var(--muted)]">Your Project Manager or Team Lead adds you to the projects you work on. Once they do, you can log hours on them here.</p>
-              </div>
-            </Card>
-          ) : (
+      {!d.editable && !(d.sheet && ["submitted", "approved"].includes(d.sheet.status)) && <BackdateRequest date={date} request={d.request} onDone={() => qc.invalidateQueries({ queryKey: ["sheet", date] })} />}
+      {status === "rejected" && <Notice tone="late" icon={<Undo2 />}>Your TL sent this sheet back. Fix the entries and submit again.</Notice>}
+      {!d.hasApprover && <Notice tone="late" icon={<Users />}>You're not in a team with a Team Lead yet, so nobody can approve your sheet. Ask HR to add you to a team or set your reporting manager.</Notice>}
+      {projects.length === 0 && !np ? (
+        <Card>
+          <div className="grid place-items-center px-6 py-10 text-center">
+            <span className="grid size-14 place-items-center rounded-2xl bg-brand-gradient text-white"><Briefcase className="size-6" /></span>
+            <p className="mt-4 font-display text-[17px] font-bold">You're not on any active project yet</p>
+            <p className="mt-1 max-w-md text-[14px] text-[var(--muted)]">Your Project Manager or Team Lead adds you to the projects you work on. Once they do, you can log hours on them here.</p>
+          </div>
+        </Card>
+      ) : (
+        /* Layout B: the entry form on the left stays in view; the day's entries, totals and Submit are on the right. */
+        <div className={cx("grid items-start gap-5", showForm && "lg:grid-cols-[minmax(340px,420px)_minmax(0,1fr)]")}>
+          {showForm && (
+            <div className="grid gap-5 lg:sticky lg:top-4">
+              <section className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5 shadow-[0_1px_2px_rgba(16,24,40,.05)]">
+                {editing.map((r) => {
+                  const p = allProjects.find((x) => x.id === r.projectId);
+                  const mine = (p?.tasks ?? []).filter((t: any) => t.assignee_id === me!.user.id);
+                  const others = (p?.tasks ?? []).filter((t: any) => t.assignee_id !== me!.user.id);
+                  const ready = !!(r.projectId && r.minutes && r.description.trim() && (r.kind !== "nonproject" || r.nonprojectActivityId));
+                  const add = () => setRows((rs) => [...rs.map((x) => (x.key === r.key ? { ...x, open: false, existing: true } : x)), ...(r.existing ? [] : [{ ...newRow(projects, np), kind: r.kind, projectId: r.kind === "nonproject" ? np.projectId : r.projectId, key: Date.now() + 1 }])]);
+                  return (
+                    <div key={r.key} className="grid gap-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-[16px] font-semibold">{r.existing ? "Edit entry" : "Log time"}</h3>
+                        {r.existing && <button type="button" className="text-[13px] font-semibold text-[var(--muted)] hover:text-[var(--text)]" onClick={() => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, open: false } : x)))}>Cancel</button>}
+                      </div>
+                      <KindPicker r={r} projects={projects} np={np} set={(patch) => set(r.key, patch)} />
+                      <EntryFields r={r} p={p} mine={mine} others={others} locked={false} set={(patch) => set(r.key, patch)} projects={r.kind === "nonproject" ? projects : projects.filter((x) => (r.kind === "internal") === !!x.isInternal)} np={np}
+                        simple={simple} cats={catsFor(r.projectId)} cat={catOf(r)} activityTypes={d.activityTypes} requireType={d.requireActivityType}
+                        reasons={d.offlineReasons ?? []} otherReason={d.offlineReasonOther !== false} onSubmit={ready ? add : undefined} />
+                      <div className="flex items-center gap-2">
+                        <Button className="flex-1" disabled={!ready} title={ready ? undefined : r.kind === "nonproject" ? "Pick an activity and fill in the time and note" : "Fill in the project, time and what you did"} onClick={add}>{r.existing ? <><Check className="size-4" />Update entry</> : <><Plus className="size-4" />Add entry</>}</Button>
+                        {!r.existing && <Button variant="ghost" onClick={() => set(r.key, { ...blank, kind: r.kind, projectId: r.projectId })}>Clear</Button>}
+                      </div>
+                    </div>
+                  );
+                })}
+              </section>
+              {capped.length > 0 && (
+                <Card title="Hours left" sub="On your capped projects">
+                  <ul className="grid gap-4">
+                    {capped.map((p) => (
+                      <li key={p.id}>
+                        <div className="mb-1 truncate text-[14px] font-semibold">{p.name}</div>
+                        {p.remaining.projectCap !== null && <CapBar used={p.remaining.projectUsed} cap={p.remaining.projectCap} label={`${formatMinutes(Math.max(0, p.remaining.projectLeft))} left on the project`} />}
+                        {p.remaining.periodCap !== null && <div className="mt-2"><CapBar used={p.remaining.periodUsed} cap={p.remaining.periodCap} label={`${formatMinutes(Math.max(0, p.remaining.periodLeft))} left this period`} /></div>}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-4 text-[12.5px] text-[var(--muted)]">Hours past a cap can't be saved. Ask the Billing Manager if you need more.</p>
+                </Card>
+              )}
+            </div>
+          )}
+
+          <div className="grid min-w-0 gap-5">
             <section className="rounded-2xl border border-[var(--line)] bg-[var(--card)] shadow-[0_1px_2px_rgba(16,24,40,.05)]">
               <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-4">
                 <div>
-                  <h3 className="text-[16px] font-semibold">Time entries {saved.length > 0 && <span className="ml-1 text-[var(--muted)] tabnum">· {saved.length}</span>}</h3>
-                  <p className="text-[13px] text-[var(--muted)]">{locked ? (status === "approved" ? "Approved. Ask your TL if something needs changing." : status === "submitted" ? "Submitted and waiting for your TL." : "This day can't be changed.") : "Add what you worked on, then submit the day."}</p>
+                  <h3 className="text-[16px] font-semibold">{date === today ? "Today's entries" : "Entries"}{saved.length > 0 && <span className="ml-1.5 text-[var(--muted)] tabnum">· {saved.length}</span>}</h3>
+                  <p className="text-[13px] text-[var(--muted)]">{locked ? (status === "approved" ? "Approved. Ask your TL if something needs changing." : status === "submitted" ? "Submitted and waiting for your TL." : "This day can't be changed.") : saved.length ? "Click an entry to change it." : "Entries you add show up here."}</p>
                 </div>
                 <SheetSteps status={status} />
               </header>
-
-              {/* The entry being written or edited. */}
-              {!locked && d.editable && (
-                <div className="border-b border-[var(--line)] bg-[var(--bg)]/50 px-5 py-4">
-                  <AnimatePresence initial={false} mode="popLayout">
-                    {editing.map((r) => {
-                      const p = allProjects.find((x) => x.id === r.projectId);
-                      const mine = (p?.tasks ?? []).filter((t: any) => t.assignee_id === me!.user.id);
-                      const others = (p?.tasks ?? []).filter((t: any) => t.assignee_id !== me!.user.id);
-                      const ready = !!(r.projectId && r.minutes && r.description.trim() && (r.kind !== "nonproject" || r.nonprojectActivityId));
-                      const add = () => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, open: false, existing: true } : x)));
-                      return (
-                        <motion.div key={r.key} layout initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} className="grid gap-4">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <KindPicker r={r} projects={projects} np={np} set={(patch) => set(r.key, patch)} />
-                            {r.existing && <span className="text-[12.5px] font-semibold text-[var(--muted)]">Editing an entry</span>}
-                          </div>
-                          <EntryFields r={r} p={p} mine={mine} others={others} locked={false} set={(patch) => set(r.key, patch)} projects={r.kind === "nonproject" ? projects : projects.filter((x) => (r.kind === "internal") === !!x.isInternal)} np={np}
-                            simple={simple} cats={catsFor(r.projectId)} cat={catOf(r)} activityTypes={d.activityTypes} requireType={d.requireActivityType}
-                            reasons={d.offlineReasons ?? []} otherReason={d.offlineReasonOther !== false} onSubmit={ready ? add : undefined} />
-                          <div className="flex flex-wrap items-center justify-end gap-2">
-                            <Button size="sm" variant="ghost" onClick={() => setRows((rs) => (r.existing ? rs.map((x) => (x.key === r.key ? { ...x, open: false } : x)) : rs.map((x) => (x.key === r.key ? newRow(projects, np) : x))))}>{r.existing ? "Cancel" : "Clear"}</Button>
-                            <Button size="sm" disabled={!ready} title={ready ? undefined : r.kind === "nonproject" ? "Pick an activity and fill in the time and note" : "Fill in the project, time and narration"} onClick={add}><Plus className="size-4" />{r.existing ? "Update entry" : "Add entry"}</Button>
-                          </div>
-                        </motion.div>
-                      );
-                    })}
-                  </AnimatePresence>
-                  {!editing.length && (
-                    <button onClick={addRow} className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--brand-2)]/50 text-[14px] font-semibold text-[var(--brand)] transition hover:bg-[var(--brand-soft)]/60 dark:text-white"><Plus className="size-4" />Add another entry</button>
-                  )}
-                </div>
-              )}
-
-              {/* What's on the day's sheet. */}
-              <div className="px-5 py-3">
+              <div className="px-5 py-2">
                 {saved.length ? (
                   <ul className="divide-y divide-[var(--line)]">
                     {saved.map((r) => {
                       const p = allProjects.find((x) => x.id === r.projectId);
                       const c = CATS.find((x) => x.key === catOf(r))!;
+                      const editingThis = !locked && rows.some((x) => x.key === r.key && x.open);
                       return (
-                        <li key={r.key} className="group flex items-center gap-2 py-2.5">
+                        <li key={r.key} className={cx("group flex items-center gap-2 py-2.5", editingThis && "opacity-50")}>
                           <EntrySummary r={r} p={p} cat={c} task={r.kind === "nonproject" ? projects.find((x) => x.id === r.relatedProjectId)?.name : (p?.tasks ?? []).find((t: any) => t.id === r.taskId)?.title} activity={r.kind === "nonproject" ? npAct(r)?.name : d.activityTypes.find((a: any) => a.id === r.activityTypeId)?.name}
-                            onEdit={locked ? undefined : () => setRows((rs) => rs.filter((x) => !(x.open && !x.existing)).map((x) => (x.key === r.key ? { ...x, open: true } : { ...x, open: false })))} />
+                            onEdit={locked ? undefined : () => setRows((rs) => rs.filter((x) => !(x.open && !x.existing && !x.minutes && !x.description.trim())).map((x) => (x.key === r.key ? { ...x, open: true } : x.existing ? { ...x, open: false } : x)))} />
                           {!locked && <button aria-label="Remove entry" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))} className="grid size-8 shrink-0 place-items-center rounded-lg text-[var(--muted)] opacity-0 transition hover:bg-[#fbe4da] hover:text-[#9c3a19] group-hover:opacity-100 focus:opacity-100"><Trash2 className="size-4" /></button>}
                         </li>
                       );
                     })}
                   </ul>
                 ) : (
-                  <p className="py-6 text-center text-[13.5px] text-[var(--muted)]">{locked ? "No entries on this sheet." : "No entries yet. Fill in the form above and press Add entry."}</p>
+                  <div className="grid place-items-center py-10 text-center">
+                    <Clock3 className="size-6 text-[var(--muted)]" />
+                    <p className="mt-2 text-[14px] font-semibold">{locked ? "No entries on this sheet" : "Nothing logged yet"}</p>
+                    {!locked && <p className="mt-0.5 text-[13px] text-[var(--muted)]">Fill in the form on the left and press Add entry.</p>}
+                  </div>
                 )}
               </div>
-
               <footer className="flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border-t border-[var(--line)] bg-[var(--bg)]/50 px-5 py-3.5">
-                <div className="min-w-[13rem] flex-1">
+                <div className="min-w-[12rem] flex-1">
                   <div className="tabnum"><span className="font-display text-[19px] font-bold">{formatMinutes(total)}</span> <span className="text-[13px] text-[var(--muted)]">of {formatMinutes(expected)}{left ? ` · ${formatMinutes(left)} to go` : ""}</span></div>
                   {expected > 0 && <div className="mt-1.5 h-1.5 max-w-xs overflow-hidden rounded-full bg-black/[.07] dark:bg-white/10"><div className={cx("h-full rounded-full transition-all", total >= expected ? "bg-[#1c7a4f]" : "bg-brand-gradient")} style={{ width: `${Math.min(100, (total / expected) * 100)}%` }} /></div>}
                   {d.selfApprove && !locked && <p className="mt-1.5 text-[12px] text-[var(--muted)]">You approve your own sheet in Sheet approvals after submitting.</p>}
@@ -362,25 +383,11 @@ function DaySheet() {
               </footer>
               {err ? <div className="px-5 pb-4"><ErrorNote error={err} /></div> : null}
             </section>
-          )}
-          <SheetNotes />
+                        <SheetRules />
+            <SheetNotes />
+          </div>
         </div>
-
-        {capped.length > 0 && (
-          <Card title="Hours left" sub="On your capped projects">
-            <ul className="grid gap-4">
-              {capped.map((p) => (
-                <li key={p.id}>
-                  <div className="mb-1 truncate text-[14px] font-semibold">{p.name}</div>
-                  {p.remaining.projectCap !== null && <CapBar used={p.remaining.projectUsed} cap={p.remaining.projectCap} label={`${formatMinutes(Math.max(0, p.remaining.projectLeft))} left on the project`} />}
-                  {p.remaining.periodCap !== null && <div className="mt-2"><CapBar used={p.remaining.periodUsed} cap={p.remaining.periodCap} label={`${formatMinutes(Math.max(0, p.remaining.periodLeft))} left this period`} /></div>}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-4 text-[12.5px] text-[var(--muted)]">Hours past a cap can't be saved. Ask the Billing Manager if you need more.</p>
-          </Card>
-        )}
-      </div>
+      )}
     </>
   );
 }
@@ -434,7 +441,7 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
   const usingOther = r.offline && r.offlineReason && !reasons.includes(r.offlineReason);
   return (
     <div className="grid gap-3">
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_220px]">
+      <div className="grid gap-3">
         <div className="min-w-0"><Label icon={<Briefcase />} required>Project</Label>
           <Combobox aria-label="Project" value={r.projectId || null} clearable={false} disabled={locked || !projects.length} searchPlaceholder="Search projects"
             placeholder={projects.length ? "Pick a project" : r.kind === "internal" ? "You're not on any internal project" : "You're not on any client project"}
@@ -443,7 +450,7 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
         </div>
         <TimeField r={r} locked={locked} set={set} />
       </div>
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3">
         <div className="min-w-0"><Label icon={<ListChecks />}>Task</Label>
           <Combobox aria-label="Task" value={r.taskId} disabled={locked || !p?.tasks?.length} searchPlaceholder="Search tasks"
             placeholder={p?.tasks?.length ? "No particular task" : "This project has no open tasks"} onChange={(v) => set({ taskId: v })}
@@ -537,7 +544,7 @@ function NonProjectFields({ r, locked, set, np, projects, onSubmit }: { r: Row; 
           {!np.activities.length && <span className="text-[13px] text-[var(--muted)]">No activities yet. An admin adds them under Masters → Non-project activities.</span>}
         </div>
       </div>
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_220px]">
+      <div className="grid gap-3">
         <div className="min-w-0"><Label icon={<Link2 />}>Related project <span className="font-normal">· optional</span></Label>
           <Combobox aria-label="Related project" value={r.relatedProjectId} disabled={locked || !projects.length} searchPlaceholder="Search projects"
             placeholder={projects.length ? (act?.category === "no_work" ? "Which project were you waiting on?" : "Which project was it for?") : "You're not on any project"}
@@ -600,6 +607,24 @@ function Notice({ tone, icon, children }: { tone: "brand" | "late"; icon: React.
       tone === "late" ? "bg-[#fbe5dc] text-[#7a2b10] dark:bg-[#9c3a19]/25 dark:text-[#f3a98c]" : "bg-[var(--brand-soft)] text-[var(--brand)] dark:text-white")}>{icon}<span>{children}</span></p>
   );
 }
+
+/** The company's timesheet rules, with the hours from its own settings. */
+function SheetRules() {
+  const { me } = useSession();
+  const pol = me!.settings.policies as any;
+  const day = formatClock(pol.dailyMinimumMinutes ?? 510), wfh = formatClock(pol.wfhFullDayMinutes ?? 600);
+  return (
+    <Card title={<span className="flex items-center gap-2"><Info className="size-4 text-[var(--muted)]" />Notes</span>}>
+      <ul className="grid gap-2.5 text-[13.5px] leading-relaxed">
+        <li className="flex gap-2.5"><i className="mt-2 size-1.5 shrink-0 rounded-full bg-[var(--brand-2)]" /><span><b>If total working hours are less than {day} hours</b>, the remaining hours will be counted as <b>No-Work</b>.</span></li>
+        <li className="flex gap-2.5"><i className="mt-2 size-1.5 shrink-0 rounded-full bg-[var(--brand-2)]" /><span><b>If you have taken Work From Home</b>, you must complete <b>{wfh} hours</b>. Any hours less than {wfh} will be considered as <b>No-Work</b>.</span></li>
+        <li className="flex gap-2.5"><i className="mt-2 size-1.5 shrink-0 rounded-full bg-[var(--brand-2)]" /><span><b>If you attend any event or function during working hours</b>, mention the <b>event/function hours under “No Work”</b> with a proper reason.</span></li>
+      </ul>
+    </Card>
+  );
+}
+/** 510 → "8:30". */
+const formatClock = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
 
 /** Shared and personal notes (from Notes) beside the sheet, pinned first, so company notices are seen while filling the day. */
 function SheetNotes() {
