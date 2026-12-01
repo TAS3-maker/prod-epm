@@ -117,7 +117,7 @@ reportingRouter.get("/reporting/entries", h(async (req, db, res) => {
   const FROM = `FROM time_entries e JOIN sheets s ON s.id = e.sheet_id JOIN users u ON u.id = e.user_id LEFT JOIN teams t ON t.id = u.team_id
     LEFT JOIN departments d ON d.id = u.department_id JOIN projects p ON p.id = e.project_id JOIN clients c ON c.id = p.client_id
     LEFT JOIN activity_types a ON a.id = e.activity_type_id LEFT JOIN tasks tk ON tk.id = e.task_id LEFT JOIN project_trackers tr ON tr.id = e.tracker_id`;
-  const SELECT = `SELECT e.id, e.sheet_id, e.date, e.minutes, e.description, e.source, e.offline, e.offline_reason, s.status, s.submitted_at, s.decided_at, (SELECT name FROM users x WHERE x.id = s.decided_by) AS decided_by_name,
+  const SELECT = `SELECT e.id, e.sheet_id, e.review, e.review_note, e.date, e.minutes, e.description, e.source, e.offline, e.offline_reason, s.status, s.submitted_at, s.decided_at, (SELECT name FROM users x WHERE x.id = s.decided_by) AS decided_by_name,
        u.id AS user_id, u.name AS user_name, t.name AS team_name, d.name AS department_name, p.id AS project_id, p.name AS project_name, p.type AS project_type, p.status AS project_status,
        c.name AS client_name, a.name AS activity, CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END AS category, tk.title AS task, tr.label AS tracker,
        (SELECT name FROM users x WHERE x.id = coalesce(u.reporting_manager_id, t.lead_user_id)) AS manager_name, ${INVOICE_STATE} AS invoice_state`;
@@ -203,7 +203,7 @@ reportingRouter.get("/reporting/person/:id", h(async (req, db) => {
   const [stats] = await timesheetStats(db, s, from, to, today, { userIds: [id], includeInactive: true }, true);
   if (!stats) throw notFound("This person doesn't fill timesheets");
   const entries = (await db.query(
-    `SELECT e.id, e.sheet_id, e.date, e.minutes, e.description, e.source, e.offline, e.offline_reason, s.status, (SELECT name FROM users x WHERE x.id = s.decided_by) AS decided_by_name,
+    `SELECT e.id, e.sheet_id, e.review, e.review_note, e.date, e.minutes, e.description, e.source, e.offline, e.offline_reason, s.status, (SELECT name FROM users x WHERE x.id = s.decided_by) AS decided_by_name,
        p.id AS project_id, p.name AS project_name, c.name AS client_name,
        a.name AS activity, CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END AS category, tk.title AS task, tr.label AS tracker,
        ${INVOICE_STATE} AS invoice_state
