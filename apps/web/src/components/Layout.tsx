@@ -9,7 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bell, BarChart3, CalendarDays, Laptop, MessageSquare, Briefcase, CalendarCheck, CheckSquare, ClipboardList, Gauge, Home, LogOut, Menu, PhoneCall,
   Receipt, Settings, Users, Wallet, X, Building2, Percent, Network, StickyNote, ChevronsUpDown, CalendarRange, Activity, Sheet, PanelLeftClose, PanelLeftOpen, Workflow, ListTree, KeyRound, UserRound, History, Columns3,
-  ArrowLeftRight,
+  ArrowLeftRight, FileClock, CalendarX2,
   Coffee, Factory, Package, ThumbsDown,
   FolderOpen, MessageCircle, ChevronDown,
 } from "lucide-react";
@@ -25,16 +25,25 @@ const NAV: { group: string; foldable?: boolean; items: Item[] }[] = [
   {
     group: "My work",
     items: [
-      { to: "/sheet", label: "Timesheet", icon: <ClipboardList />, perms: ["time.own"], feature: "people_time" },
       { to: "/standup", label: "Standup", icon: <MessageSquare />, feature: "people_time" },
       { to: "/leave", label: "Leave and WFH", icon: <CalendarCheck />, perms: ["leave.request", "leave.manage"], feature: "people_time" },
       { to: "/calendar", label: "Calendar", icon: <CalendarDays /> },
     ],
   },
   {
+    // Everything about timesheets in one place: your own, the ones waiting on you, requests for old days, gaps and the full list.
+    group: "Timesheets",
+    items: [
+      { to: "/sheet", label: "My timesheet", icon: <ClipboardList />, perms: ["time.own"], feature: "people_time" },
+      { to: "/approvals?tab=submitted", label: "Pending for approval", icon: <CheckSquare />, perms: ["time.approve_team", "time.approve_all"], feature: "people_time", badge: "approvals" },
+      { to: "/approvals?tab=requests", label: "Old sheet requests", icon: <FileClock />, perms: ["time.approve_team", "time.approve_all"], feature: "people_time" },
+      { to: "/reports?tab=unfilled", label: "Unfilled sheets", icon: <CalendarX2 />, perms: ["reports.view", "time.approve_team", "time.approve_all"] },
+      { to: "/reports?tab=timesheets", label: "All timesheets", icon: <Sheet />, perms: ["reports.view", "time.approve_team", "time.approve_all"] },
+    ],
+  },
+  {
     group: "Team",
     items: [
-      { to: "/approvals", label: "Sheet approvals", icon: <CheckSquare />, perms: ["time.approve_team", "time.approve_all"], feature: "people_time", badge: "approvals" },
       { to: "/assignments", label: "Project assignments", icon: <Network />, perms: ["projects.assign", "projects.manage", "time.approve_team", "projects.view_all"] },
       { to: "/handover", label: "Handover", icon: <ArrowLeftRight />, perms: ["projects.assign", "users.manage"] },
     ],
@@ -75,7 +84,6 @@ const NAV: { group: string; foldable?: boolean; items: Item[] }[] = [
       { to: "/reports?tab=teams", label: "Team reporting", icon: <BarChart3 />, perms: ["reports.view", "money.view", "time.approve_team", "time.approve_all"] },
       { to: "/reports?tab=leave", label: "Leave reporting", icon: <CalendarRange />, perms: ["reports.view", "leave.manage", "leave.approve_team", "time.approve_team", "time.approve_all"] },
       { to: "/reports?tab=sheets", label: "Sheet reporting", icon: <Activity />, perms: ["reports.view", "time.approve_team", "time.approve_all"] },
-      { to: "/reports?tab=timesheets", label: "Timesheets", icon: <Sheet />, perms: ["reports.view", "time.approve_team", "time.approve_all"] },
       { to: "/performance", label: "Performance", icon: <Gauge />, perms: ["performance.view", "performance.view_team"], feature: "performance_rates" },
       { to: "/rates", label: "Rates and profit", icon: <Percent />, perms: ["money.view"], feature: "performance_rates" },
     ],
@@ -99,14 +107,22 @@ const NAV: { group: string; foldable?: boolean; items: Item[] }[] = [
   },
 ];
 
-/** A link with a ?tab= is active only on that tab; /reports with no tab counts as its first tab. */
+/** The tab a page opens on when the address has none. */
+const DEFAULT_TAB: Record<string, string> = { "/reports": "teams", "/approvals": "submitted" };
+/**
+ * A link with a ?tab= is active only on that tab (a page with no tab counts as its first). A tab with no link of its own
+ * lights up the page's first link, so you always see where you are.
+ */
 function itemActive(to: string, pathActive: boolean, loc: { pathname: string; search: string }) {
   const [path, query] = to.split("?");
   if (!query) return pathActive;
   if (loc.pathname !== path) return false;
   const want = new URLSearchParams(query).get("tab");
-  const have = new URLSearchParams(loc.search).get("tab") ?? "teams";
-  return want === (have === "master" ? "timesheets" : have) || (!NAV.some((g) => g.items.some((i) => i.to === `${path}?tab=${have}`)) && want === "teams");
+  let have = new URLSearchParams(loc.search).get("tab") ?? DEFAULT_TAB[path] ?? "";
+  if (have === "master") have = "timesheets";
+  if (want === have) return true;
+  const links = NAV.flatMap((g) => g.items).filter((i) => i.to.startsWith(`${path}?tab=`));
+  return !links.some((i) => i.to === `${path}?tab=${have}`) && links[0]?.to === to;
 }
 
 const COLLAPSE_KEY = "eszy.sidebar.collapsed";
