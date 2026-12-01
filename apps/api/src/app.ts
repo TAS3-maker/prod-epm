@@ -87,3 +87,5 @@ export function createApp() {
   registerSelf(app);
   return app;
 }
+
+export default createApp();
