@@ -2,7 +2,7 @@ import express from "express";
 import cookieParser from "cookie-parser";
 import compression from "compression";
 import cors from "cors";
-import helmet from "helmet";
+import * as helmet from "helmet";
 import { authRouter } from "./routes/auth";
 import { peopleRouter } from "./routes/people";
 import { salesRouter } from "./routes/sales";
@@ -27,7 +27,7 @@ export function createApp() {
   const app = express();
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
-  app.use(helmet({ contentSecurityPolicy: false }));
+  app.use(helmet.default({ contentSecurityPolicy: false }));
   app.use(cors({
     origin: (origin, cb) => cb(null, !origin || new URL(origin).hostname.endsWith(env.BASE_DOMAIN) || new URL(origin).hostname.endsWith("localhost")),
     credentials: true,
