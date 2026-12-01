@@ -190,7 +190,7 @@ function DaySheet() {
       const noActivity = rows.filter((r) => r.kind === "nonproject" && r.minutes && !r.nonprojectActivityId).length;
       if (noActivity) throw new Error("Pick an activity for the non-project time, e.g. Team meeting or Waiting for client.");
       const entries = rows.filter((r) => r.projectId && r.minutes).map((r) => ({ projectId: r.projectId, taskId: r.taskId, minutes: r.minutes!, description: r.description, source: r.source,
-        activityTypeId: r.activityTypeId, category: simple ? r.category ?? defaultCat(r.projectId) : null, trackerId: r.trackerId, offline: r.offline, offlineReason: r.offlineReason,
+        activityTypeId: r.activityTypeId, category: simple ? (r.kind === "nonproject" ? r.category ?? defaultCat(r.projectId) : fitCat(r)) : null, trackerId: r.trackerId, offline: r.offline, offlineReason: r.offlineReason,
         nonprojectActivityId: r.kind === "nonproject" ? r.nonprojectActivityId : null, relatedProjectId: r.kind === "nonproject" ? r.relatedProjectId : null }));
       if (andSubmit) {
         const missing = rows.filter((r) => r.projectId && r.minutes && !r.description.trim()).length;
@@ -208,11 +208,13 @@ function DaySheet() {
 
   const simple = d.workTypeMode !== "detailed";
   const defaultCat = (pid: string) => (projects.find((x) => x.id === pid)?.isInternal ? "inhouse" : "billable") as Row["category"];
-  /** The kinds of work a project allows: client projects are billable (or in-house); internal ones are in-house or no work. */
-  const catsFor = (pid: string) => (projects.find((x) => x.id === pid)?.isInternal ? ["inhouse", "no_work"] : ["billable", "inhouse"]);
+  /** The kinds of work a project allows: client projects are billable; internal ones are in-house or no work. */
+  const catsFor = (pid: string) => (projects.find((x) => x.id === pid)?.isInternal ? ["inhouse", "no_work"] : ["billable"]);
+  /** The row's kind of work, kept to what its project allows (an old in-house entry on a client project becomes billable). */
+  const fitCat = (r: Row) => (r.category && catsFor(r.projectId).includes(r.category) ? r.category : defaultCat(r.projectId));
   const catOf = (r: Row) => {
     if (r.kind === "nonproject") return npAct(r)?.category ?? "no_work";
-    if (simple) return r.category ?? defaultCat(r.projectId) ?? "billable";
+    if (simple) return fitCat(r) ?? "billable";
     const p = projects.find((x) => x.id === r.projectId);
     if (p?.isInternal) return "inhouse";
     return d.activityTypes.find((a: any) => a.id === r.activityTypeId)?.category ?? "billable";
@@ -463,7 +465,7 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
         </div>
         <div className="min-w-0"><Label icon={<Tag />} required={simple || requireType}>Work type</Label>
           {simple ? (
-            <div role="radiogroup" aria-label="Work type" className="grid h-10 grid-cols-2 gap-1 rounded-xl border border-[var(--line)] bg-[var(--card)] p-1">
+            <div role="radiogroup" aria-label="Work type" className={cx("grid h-10 gap-1 rounded-xl border border-[var(--line)] bg-[var(--card)] p-1", cats.length === 1 ? "grid-cols-1" : "grid-cols-2")}>
               {cats.map((k) => {
                 const on = cat === k;
                 const c = CATS.find((x) => x.key === k)!;
