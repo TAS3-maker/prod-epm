@@ -20,21 +20,22 @@ import { Spinner, cx, fmtDateTime } from "./ui";
 import { Avatar } from "./Avatar";
 
 interface Item { to: string; label: string; icon: ReactNode; perms?: Permission[]; feature?: Feature; badge?: "approvals" | "leads" }
-const NAV: { group: string; foldable?: boolean; items: Item[] }[] = [
+const NAV: { group: string; foldable?: boolean; foldedByDefault?: boolean; items: Item[] }[] = [
   { group: "", items: [{ to: "/", label: "Dashboard", icon: <Home /> }] },
   {
     group: "My work",
     items: [
+      { to: "/sheet", label: "My timesheet", icon: <ClipboardList />, perms: ["time.own"], feature: "people_time" },
       { to: "/standup", label: "Standup", icon: <MessageSquare />, feature: "people_time" },
       { to: "/leave", label: "Leave and WFH", icon: <CalendarCheck />, perms: ["leave.request", "leave.manage"], feature: "people_time" },
       { to: "/calendar", label: "Calendar", icon: <CalendarDays /> },
+      { to: "/notes", label: "Notes", icon: <StickyNote /> },
     ],
   },
   {
-    // Everything about timesheets in one place: your own, the ones waiting on you, requests for old days, gaps and the full list.
+    // The team's timesheets in one place: the ones waiting on you, requests for old days, gaps and the full list.
     group: "Timesheets",
     items: [
-      { to: "/sheet", label: "My timesheet", icon: <ClipboardList />, perms: ["time.own"], feature: "people_time" },
       { to: "/approvals?tab=submitted", label: "Pending for approval", icon: <CheckSquare />, perms: ["time.approve_team", "time.approve_all"], feature: "people_time", badge: "approvals" },
       { to: "/approvals?tab=requests", label: "Old sheet requests", icon: <FileClock />, perms: ["time.approve_team", "time.approve_all"], feature: "people_time" },
       { to: "/reports?tab=unfilled", label: "Unfilled sheets", icon: <CalendarX2 />, perms: ["reports.view", "time.approve_team", "time.approve_all"] },
@@ -42,23 +43,58 @@ const NAV: { group: string; foldable?: boolean; items: Item[] }[] = [
     ],
   },
   {
-    group: "Team",
+    group: "Projects",
     items: [
+      { to: "/projects", label: "Projects", icon: <Briefcase /> },
       { to: "/assignments", label: "Project assignments", icon: <Network />, perms: ["projects.assign", "projects.manage", "time.approve_team", "projects.view_all"] },
       { to: "/handover", label: "Handover", icon: <ArrowLeftRight />, perms: ["projects.assign", "users.manage"] },
     ],
   },
   {
-    group: "Sales and clients",
+    group: "Sales",
     items: [
       { to: "/leads", label: "Leads", icon: <PhoneCall />, feature: "sales_crm", badge: "leads" },
       { to: "/clients", label: "Clients", icon: <Building2 />, perms: ["clients.view", "projects.view_all", "invoices.view"] },
-      { to: "/projects", label: "Projects", icon: <Briefcase /> },
     ],
   },
   {
+    group: "Billing",
+    items: [
+      { to: "/invoices", label: "Invoices", icon: <Receipt />, perms: ["invoices.view"], feature: "projects_billing" },
+      { to: "/payments", label: "Pending payments", icon: <Wallet />, perms: ["payments.record"], feature: "projects_billing" },
+      { to: "/rates", label: "Rates and profit", icon: <Percent />, perms: ["money.view"], feature: "performance_rates" },
+    ],
+  },
+  {
+    group: "People",
+    items: [
+      { to: "/people", label: "Employees and teams", icon: <Users />, perms: ["users.view"] },
+      { to: "/org", label: "Org chart", icon: <Workflow /> },
+      { to: "/performance", label: "Performance", icon: <Gauge />, perms: ["performance.view", "performance.view_team"], feature: "performance_rates" },
+      { to: "/accessories", label: "Accessories", icon: <Laptop /> },
+    ],
+  },
+  {
+    group: "Reports",
+    items: [
+      { to: "/reports?tab=teams", label: "Team reporting", icon: <BarChart3 />, perms: ["reports.view", "money.view", "time.approve_team", "time.approve_all"] },
+      { to: "/reports?tab=sheets", label: "Sheet reporting", icon: <Activity />, perms: ["reports.view", "time.approve_team", "time.approve_all"] },
+      { to: "/reports?tab=leave", label: "Leave reporting", icon: <CalendarRange />, perms: ["reports.view", "leave.manage", "leave.approve_team", "time.approve_team", "time.approve_all"] },
+    ],
+  },
+  {
+    group: "Admin",
+    items: [
+      { to: "/roles", label: "Roles and permissions", icon: <KeyRound />, perms: ["roles.view", "roles.manage"] },
+      { to: "/settings", label: "Settings", icon: <Settings />, perms: ["settings.manage", "subscription.manage", "leave.manage", "import_export", "audit.view"] },
+      { to: "/activity", label: "Activity log", icon: <History />, perms: ["audit.view"] },
+    ],
+  },
+  {
+    // The lists other screens pick from. Set up once, so it starts folded at the bottom.
     group: "Masters",
     foldable: true,
+    foldedByDefault: true,
     items: [
       { to: "/masters/project-sources", label: "Onboarding sources", icon: <FolderOpen />, perms: ["masters.manage"] },
       { to: "/masters/project-accounts", label: "Source accounts", icon: <Briefcase />, perms: ["masters.manage"] },
@@ -69,40 +105,6 @@ const NAV: { group: string; foldable?: boolean; items: Item[] }[] = [
       { to: "/masters/project-stages", label: "Project stages", icon: <Columns3 />, perms: ["masters.manage"] },
       { to: "/masters/activity-types", label: "Work types", icon: <ListTree />, perms: ["masters.manage"] },
       { to: "/masters/nonproject-activities", label: "Non-project activities", icon: <Coffee />, perms: ["masters.manage"] },
-    ],
-  },
-  {
-    group: "Billing",
-    items: [
-      { to: "/invoices", label: "Invoices", icon: <Receipt />, perms: ["invoices.view"], feature: "projects_billing" },
-      { to: "/payments", label: "Pending payments", icon: <Wallet />, perms: ["payments.record"], feature: "projects_billing" },
-    ],
-  },
-  {
-    group: "Reports",
-    items: [
-      { to: "/reports?tab=teams", label: "Team reporting", icon: <BarChart3 />, perms: ["reports.view", "money.view", "time.approve_team", "time.approve_all"] },
-      { to: "/reports?tab=leave", label: "Leave reporting", icon: <CalendarRange />, perms: ["reports.view", "leave.manage", "leave.approve_team", "time.approve_team", "time.approve_all"] },
-      { to: "/reports?tab=sheets", label: "Sheet reporting", icon: <Activity />, perms: ["reports.view", "time.approve_team", "time.approve_all"] },
-      { to: "/performance", label: "Performance", icon: <Gauge />, perms: ["performance.view", "performance.view_team"], feature: "performance_rates" },
-      { to: "/rates", label: "Rates and profit", icon: <Percent />, perms: ["money.view"], feature: "performance_rates" },
-    ],
-  },
-  {
-    group: "Company",
-    items: [
-      { to: "/people", label: "Employees and teams", icon: <Users />, perms: ["users.view"] },
-      { to: "/org", label: "Org chart", icon: <Workflow /> },
-      { to: "/accessories", label: "Accessories", icon: <Laptop /> },
-      { to: "/notes", label: "Notes", icon: <StickyNote /> },
-      { to: "/activity", label: "Activity", icon: <History />, perms: ["audit.view"] },
-    ],
-  },
-  {
-    group: "Setup",
-    items: [
-      { to: "/roles", label: "Roles and permissions", icon: <KeyRound />, perms: ["roles.view", "roles.manage"] },
-      { to: "/settings", label: "Settings", icon: <Settings />, perms: ["settings.manage", "subscription.manage", "leave.manage", "import_export", "audit.view"] },
     ],
   },
 ];
@@ -134,8 +136,11 @@ export function Layout() {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [astra, setAstra] = useState(false);
   // Sections folded with their arrow (Masters), remembered on this browser. A folded section still opens while you're on one of its pages.
-  const [folded, setFolded] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem("eszy:nav-folded") ?? "[]")); } catch { return new Set(); } });
-  const toggleFold = (g: string) => setFolded((f) => { const n = new Set(f); if (n.has(g)) n.delete(g); else n.add(g); try { localStorage.setItem("eszy:nav-folded", JSON.stringify([...n])); } catch { /* private mode */ } return n; });
+  const [folded, setFolded] = useState<Set<string>>(() => {
+    const byDefault = NAV.filter((g) => g.foldedByDefault).map((g) => g.group);
+    try { const saved = localStorage.getItem("eszy:nav-folded2"); return new Set(saved ? JSON.parse(saved) : byDefault); } catch { return new Set(byDefault); }
+  });
+  const toggleFold = (g: string) => setFolded((f) => { const n = new Set(f); if (n.has(g)) n.delete(g); else n.add(g); try { localStorage.setItem("eszy:nav-folded2", JSON.stringify([...n])); } catch { /* private mode */ } return n; });
   const toggle = () => setCollapsed((c) => { try { localStorage.setItem(COLLAPSE_KEY, c ? "0" : "1"); } catch { /* private mode */ } return !c; });
   const visible = NAV.map((g) => ({ ...g, items: g.items.filter((i) => (!i.perms || can(...i.perms)) && (!i.feature || has(i.feature))) })).filter((g) => g.items.length);
   const approvals = useQuery({ queryKey: ["approvals-count"], queryFn: () => get<any[]>("/approvals/sheets?status=submitted&summary=1"), enabled: can("time.approve_team", "time.approve_all"), refetchInterval: 120_000 });
