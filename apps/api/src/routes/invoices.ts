@@ -11,6 +11,7 @@ import { todayIn } from "../lib/dates.ts";
 import { renderPdf } from "../lib/threads.ts";
 import { companySettingsSchema, type CompanySettings } from "../../../../packages/shared/src/index.ts";
 import { enqueueEmail } from "../lib/queue.ts";
+import { INVOICED } from "../lib/invoiceState.ts";
 import { cancelInvoice, correctInvoice, createInvoice, displayStatus, recordPayment, refundInvoice } from "../services/invoices.ts";
 
 export const invoicesRouter = Router();
@@ -65,6 +66,46 @@ invoicesRouter.post("/invoice-preview", requirePerm("settings.manage"), h(async 
 const uuid = z.string().uuid();
 
 /** Invoices tab: All, Unpaid, Partially paid, Paid, Due soon, Overdue, Refunded, Cancelled. */
+/**
+ * Ready to invoice: billable work that has no invoice yet.
+ *  - hours: approved, billable hours on hourly (postpaid) client projects, per project, with what they'd come to.
+ *    Hours past the client's hour cap aren't billed, so the estimate stops at the cap.
+ *  - items: fixed-price milestones, extras and other billing lines with an amount that aren't invoiced yet.
+ */
+invoicesRouter.get("/billing/ready", requirePerm("invoices.view"), h(async (req, db) => {
+  const s = await getSettings(db);
+  const today = todayIn(s.locale.timezone);
+  const q = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(req.query);
+  const hours = (await db.query(
+    `WITH ent AS (
+       SELECT e.project_id, e.minutes, e.date FROM time_entries e
+       JOIN sheets sh ON sh.id = e.sheet_id JOIN projects p ON p.id = e.project_id LEFT JOIN activity_types a ON a.id = e.activity_type_id
+       WHERE sh.status = 'approved' AND NOT p.is_internal AND p.system_kind IS NULL AND p.type = 'hourly' AND coalesce(p.billing_type, 'postpaid') = 'postpaid'
+         AND CASE WHEN e.category IS NOT NULL THEN e.category ELSE coalesce(a.category, 'billable') END = 'billable'
+         AND NOT ${INVOICED} AND ($2::date IS NULL OR e.date >= $2) AND ($3::date IS NULL OR e.date <= $3)
+     ), billed AS (
+       SELECT i.project_id, sum(l.minutes)::int AS minutes FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id
+       WHERE i.status NOT IN ('cancelled') GROUP BY i.project_id
+     )
+     SELECT p.id, p.name, p.status, c.id AS client_id, c.name AS client_name, coalesce(p.currency, $1) AS currency, coalesce(p.hourly_rate_minor, 0)::bigint AS rate_minor,
+       p.invoice_mode, p.next_billing_date, p.client_cap_minutes, coalesce(b.minutes, 0) AS billed_minutes,
+       sum(ent.minutes)::int AS minutes, count(*)::int AS entries, min(ent.date) AS since, max(ent.date) AS until
+     FROM ent JOIN projects p ON p.id = ent.project_id JOIN clients c ON c.id = p.client_id LEFT JOIN billed b ON b.project_id = p.id
+     GROUP BY p.id, c.id, b.minutes ORDER BY sum(ent.minutes) DESC`, [s.locale.currency, q.from ?? null, q.to ?? null])).rows.map((r: any) => {
+    const capLeft = r.client_cap_minutes == null ? null : Math.max(0, r.client_cap_minutes - r.billed_minutes);
+    const billable = capLeft == null ? r.minutes : Math.min(r.minutes, capLeft);
+    return { ...r, billable_minutes: billable, over_cap_minutes: r.minutes - billable, estimate_minor: Math.round((billable * Number(r.rate_minor)) / 60) };
+  });
+  const items = (await db.query(
+    `SELECT l.id, l.label, l.kind, l.minutes, l.amount_minor, l.due_date, p.id AS project_id, p.name AS project_name, p.type, p.invoice_mode,
+       coalesce(p.currency, $1) AS currency, c.name AS client_name, (l.due_date IS NULL OR l.due_date <= $2) AS due
+     FROM billing_lines l JOIN projects p ON p.id = l.project_id JOIN clients c ON c.id = p.client_id
+     WHERE l.invoice_id IS NULL AND l.amount_minor > 0 AND NOT p.is_internal AND p.system_kind IS NULL AND p.status <> 'cancelled'
+       AND (coalesce(p.billing_type, '') <> 'postpaid' OR l.kind = 'extra')
+     ORDER BY (l.due_date IS NULL OR l.due_date <= $2) DESC, l.due_date NULLS FIRST, p.name`, [s.locale.currency, today])).rows;
+  return { today, hours, items };
+}));
+
 invoicesRouter.get("/invoices", requirePerm("invoices.view"), h(async (req, db) => {
   const q = z.object({ tab: z.string().default("all"), projectId: uuid.optional(), clientId: uuid.optional(), search: z.string().optional() }).parse(req.query);
   const s = await getSettings(db);

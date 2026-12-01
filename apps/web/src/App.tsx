@@ -26,6 +26,7 @@ const NewProject = lazy(() => import("./pages/NewProject").then((module) => ({ d
 const InvoiceDetail = lazy(() => import("./pages/Invoices").then((module) => ({ default: module.InvoiceDetail })));
 const Invoices = lazy(() => import("./pages/Invoices").then((module) => ({ default: module.Invoices })));
 const NewInvoice = lazy(() => import("./pages/Invoices").then((module) => ({ default: module.NewInvoice })));
+const ReadyToInvoice = lazy(() => import("./pages/ReadyToInvoice").then((module) => ({ default: module.ReadyToInvoice })));
 const PendingPayments = lazy(() => import("./pages/Invoices").then((module) => ({ default: module.PendingPayments })));
 const Performance = lazy(() => import("./pages/Insights").then((module) => ({ default: module.Performance })));
 const Rates = lazy(() => import("./pages/Insights").then((module) => ({ default: module.Rates })));
@@ -102,6 +103,7 @@ function CompanyRoutes() {
         <Route path="projects/:id" element={<ProjectDetail />} />
         <Route path="projects/:id/edit" element={<NewProject />} />
         <Route path="invoices" element={<Invoices />} />
+        <Route path="billing/ready" element={<ReadyToInvoice />} />
         <Route path="invoices/new" element={<NewInvoice />} />
         <Route path="invoices/:id" element={<InvoiceDetail />} />
         <Route path="payments" element={<PendingPayments />} />

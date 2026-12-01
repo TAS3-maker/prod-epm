@@ -9,7 +9,7 @@ import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bell, BarChart3, CalendarDays, Laptop, MessageSquare, Briefcase, CalendarCheck, CheckSquare, ClipboardList, Gauge, Home, LogOut, Menu, PhoneCall,
   Receipt, Settings, Users, Wallet, X, Building2, Percent, Network, StickyNote, ChevronsUpDown, CalendarRange, Activity, Sheet, PanelLeftClose, PanelLeftOpen, Workflow, ListTree, KeyRound, UserRound, History, Columns3,
-  ArrowLeftRight, FileClock, CalendarX2,
+  ArrowLeftRight, FileClock, CalendarX2, ReceiptText, HandCoins, TrendingUp, Clock3, SlidersHorizontal, FileText,
   Coffee, Factory, Package, ThumbsDown,
   FolderOpen, MessageCircle, ChevronDown,
 } from "lucide-react";
@@ -58,11 +58,18 @@ const NAV: { group: string; foldable?: boolean; foldedByDefault?: boolean; items
     ],
   },
   {
+    // Money in one place: what's ready to bill, the invoices, what's owed, the reports, and how invoices are set up.
     group: "Billing",
     items: [
+      { to: "/billing/ready", label: "Ready to invoice", icon: <ReceiptText />, perms: ["invoices.view"], feature: "projects_billing" },
       { to: "/invoices", label: "Invoices", icon: <Receipt />, perms: ["invoices.view"], feature: "projects_billing" },
       { to: "/payments", label: "Pending payments", icon: <Wallet />, perms: ["payments.record"], feature: "projects_billing" },
+      { to: "/reports?tab=receivables", label: "Money owed", icon: <HandCoins />, perms: ["money.view"], feature: "projects_billing" },
+      { to: "/reports?tab=revenue", label: "Revenue", icon: <TrendingUp />, perms: ["money.view"], feature: "projects_billing" },
+      { to: "/reports?tab=hours", label: "Hours and payments", icon: <Clock3 />, perms: ["money.view"], feature: "projects_billing" },
       { to: "/rates", label: "Rates and profit", icon: <Percent />, perms: ["money.view"], feature: "performance_rates" },
+      { to: "/settings/billing", label: "Invoice settings", icon: <SlidersHorizontal />, perms: ["settings.manage"], feature: "projects_billing" },
+      { to: "/settings/invoice-design", label: "Invoice design", icon: <FileText />, perms: ["settings.manage"], feature: "projects_billing" },
     ],
   },
   {
@@ -117,7 +124,8 @@ const DEFAULT_TAB: Record<string, string> = { "/reports": "teams", "/approvals":
  */
 function itemActive(to: string, pathActive: boolean, loc: { pathname: string; search: string }) {
   const [path, query] = to.split("?");
-  if (!query) return pathActive;
+  // A plain link (e.g. /settings) steps aside when a more specific link in the menu (e.g. /settings/billing) matches.
+  if (!query) return pathActive && !NAV.some((g) => g.items.some((i) => i.to !== to && i.to.startsWith(`${to}/`) && (loc.pathname === i.to || loc.pathname.startsWith(`${i.to}/`))));
   if (loc.pathname !== path) return false;
   const want = new URLSearchParams(query).get("tab");
   let have = new URLSearchParams(loc.search).get("tab") ?? DEFAULT_TAB[path] ?? "";
