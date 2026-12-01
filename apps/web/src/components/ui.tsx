@@ -8,7 +8,7 @@ import { formatMinutes, parseHours, INVOICE_STATUS_LABEL } from "@eszy/shared";
 import { ApiError } from "../lib/api";
 import { AnimatePresence, NumberTicker, motion } from "./magic";
 import { RichEditor } from "./RichEditor";
-export { RichText, plainText } from "./RichEditor";
+export { ClampText, RichText, plainText } from "./RichEditor";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 

@@ -10,6 +10,7 @@ import { useSession } from "../lib/session";
 import { useAction } from "../lib/hooks";
 import { CATS } from "../components/Charts";
 import { SheetDays } from "../components/SheetDays";
+import { ClampText } from "../components/RichEditor";
 import { EntryReviewButtons, ReviewBadge, useEntryReview } from "../components/EntryReview";
 import {
   Button, Card, DataTable, DateRange, Empty, ErrorNote, PageHeader, Pager, Pill, SearchInput, Select, Spinner, Stat, StatGrid, Table, Tabs, cx, fmtDate, fmtDateTime, hrs, rangeFor, useConfirm, usePaged, useRange, RichText } from "../components/ui";
@@ -221,7 +222,7 @@ function SheetCard({ s, showName, open, late, onToggle, selected, onSelect, onAp
                       {!e.tracker_label && e.source !== "eszy" && <span className="whitespace-nowrap rounded-md bg-[#fdf0d9] px-1.5 py-0.5 text-[11.5px] font-semibold text-[#7d4c00]">Tracked in {e.source}</span>}
                       {e.offline && <span className="rounded-md bg-[#fbe5dc] px-1.5 py-0.5 text-[11.5px] font-semibold text-[#9c3a19] dark:bg-[#9c3a19]/25 dark:text-[#f3a98c]">Offline: {e.offline_reason}</span>}
                     </div>
-                    <div className="mt-1 text-[13px] text-[var(--muted)]">{e.description ? <RichText text={e.description} /> : <i>No narration</i>}</div>
+                    <div className="mt-1 text-[13px] text-[var(--muted)]">{e.description ? <ClampText text={e.description} /> : <i>No narration</i>}</div>
                     {e.review && <div className="mt-1.5"><ReviewBadge e={e} /></div>}
                   </div>
                   <span className="flex items-start gap-3">
