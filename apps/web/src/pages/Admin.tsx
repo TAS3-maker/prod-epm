@@ -79,7 +79,7 @@ function ByRole({ editable }: { editable: boolean }) {
   const role = roles.data?.find((r) => r.id === (sel ?? roles.data?.[0]?.id));
   useEffect(() => { if (role) setDraft({ name: role.name, permissions: role.permissions }); }, [role?.id, roles.data]); // eslint-disable-line
   const groups = useMemo(() => Object.entries((catalog.data?.permissions ?? {}) as Record<string, string>).reduce<Record<string, [string, string][]>>((a, [k, v]) => { const g = k.split(".")[0]; (a[g] ??= []).push([k, v]); return a; }, {}), [catalog.data]);
-  if (!roles.data || !catalog.data || !role || !draft) return <Spinner />;
+  if (!roles.data || !catalog.data || !role || !draft) return <Spinner page />;
   const isAdmin = role.key === "admin";
   const locked = !editable || isAdmin;
   const has = (k: string) => isAdmin || draft.permissions.includes(k);
@@ -184,7 +184,7 @@ function ByPerson({ editable }: { editable: boolean }) {
   const [level, setLevel] = useState("");
   const [changed, setChanged] = useState("");
   const [open, setOpen] = useState<string | null>(null);
-  if (q.isLoading || !q.data) return <Spinner />;
+  if (q.isLoading || !q.data) return <Spinner page />;
   const { modules, people } = q.data as { modules: any[]; people: any[] };
   const roleOpts: [string, string][] = [...new Map<string, string>(people.flatMap((p) => p.roles.map((r: any) => [r.id, r.name] as [string, string]))).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const teams = [...new Set(people.map((p) => p.team_name).filter(Boolean))].sort() as string[];

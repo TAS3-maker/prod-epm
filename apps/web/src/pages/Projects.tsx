@@ -132,7 +132,7 @@ export function ProjectDetail() {
   const [modal, setModal] = useState<null | "extra" | "line" | "team" | "settings" | "edit">(null);
   const [err, setErr] = useState<unknown>(null);
   const q = useQuery({ queryKey: ["project", id], queryFn: () => get(`/projects/${id}`) });
-  if (q.isLoading) return <Spinner />;
+  if (q.isLoading) return <Spinner page />;
   if (!q.data) return <Empty icon={<Briefcase />} title="Project not found" />;
   const p = q.data;
   const money = (m: number | null | undefined) => (p.currency ? (m == null && !can("money.view") ? "—" : formatMoney(m ?? 0, p.currency)) : homeMoney(m));

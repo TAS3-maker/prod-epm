@@ -14,8 +14,10 @@ export function formatMinutes(min: number | string | null | undefined): string {
   const h = Math.floor(Math.abs(m) / 60);
   const r = Math.abs(m) % 60;
   const sign = m < 0 ? "-" : "";
-  // "45m", "3h 30m", "1,240h 5m": compact, with thousands separators so big totals stay readable.
+  // "45m", "3h 30m", "1,240h": compact, with thousands separators. From 1,000 hours the minutes add nothing, so totals
+  // that big are rounded to the hour.
   if (!h) return `${sign}${r}m`;
+  if (h >= 1000) return `${sign}${Math.round(Math.abs(m) / 60).toLocaleString("en-US")}h`;
   const hours = h.toLocaleString("en-US");
   return r ? `${sign}${hours}h ${r}m` : `${sign}${hours}h`;
 }

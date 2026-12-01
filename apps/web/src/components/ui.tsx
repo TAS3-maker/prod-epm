@@ -264,8 +264,10 @@ export function MultiSelect({ value, onChange, options, placeholder = "Add", onC
     <div ref={ref} className="relative">
       <div ref={box} className={cx(inputBase, "flex h-10 w-full items-center gap-2")} onClick={() => setOpen(true)}>
         <Search className="size-4 shrink-0 text-[var(--muted)]" />
-        <input value={q} aria-haspopup="listbox" onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} placeholder={placeholder} className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-[var(--muted)]/70"
+        <input value={q} aria-haspopup="listbox" onChange={(e) => { setQ(e.target.value); setOpen(true); }} placeholder={placeholder} className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-[var(--muted)]/70"
           onKeyDown={async (e) => {
+            // Opens on a click in the box, typing or ↓ — not on focus, so clicking the field's label never pops it open.
+            if (e.key === "ArrowDown") setOpen(true);
             if (e.key === "Backspace" && !q && value.length) onChange(value.slice(0, -1));
             if (e.key === "Escape") { setOpen(false); setQ(""); }
             if (e.key === "Enter" && q.trim()) {
@@ -750,7 +752,7 @@ export function DataTable<T>({ rows, columns, rowKey, search = true, searchPlace
           </tbody>
           {footer && <tfoot className="bg-[var(--th-bg)] font-semibold [&_td]:border-t [&_td]:border-[var(--line)] [&_td]:px-4 [&_td]:py-2.5 [&_td]:whitespace-nowrap">{footer}</tfoot>}
         </table>
-        {loading && <Spinner />}
+        {loading && <TableSkeleton rows={Math.min(pageSize, 8)} cols={columns.length} />}
         {!loading && !filtered.length && (
           <div className="grid place-items-center gap-2 p-12 text-center text-[14px] text-[var(--muted)]">
             <ListFilter className="size-6 opacity-50" />
@@ -1134,8 +1136,92 @@ export const useConfirm = () => useContext(ConfirmCtx);
 // =====================================================================================================
 // Small pieces
 // =====================================================================================================
-export function Spinner({ label = "Loading" }: { label?: string }) {
-  return <div className="flex items-center justify-center gap-2 p-10 text-[14px] text-[var(--muted)]"><Loader2 className="size-5 animate-spin" /> {label}…</div>;
+// ------------------------------------------------------------------------------------------------ loading skeletons
+/** One shimmering placeholder block; size it with classes. */
+export function Skeleton({ className, style }: { className?: string; style?: React.CSSProperties }) {
+  return <div aria-hidden className={cx("skeleton rounded-md", className)} style={style} />;
+}
+/** Rows of "avatar, two lines, a number": fits lists, cards and tabs while their data loads. */
+export function ListSkeleton({ rows = 5, label = "Loading" }: { rows?: number; label?: string }) {
+  return (
+    <div role="status" aria-label={label} className="grid gap-1 p-2">
+      <span className="sr-only">{label}…</span>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex items-center gap-3 rounded-xl px-2 py-2.5">
+          <Skeleton className="size-9 shrink-0 rounded-full" />
+          <div className="grid min-w-0 flex-1 gap-2">
+            <Skeleton className="h-3.5" style={{ width: `${46 + ((i * 17) % 34)}%` }} />
+            <Skeleton className="h-3" style={{ width: `${26 + ((i * 11) % 24)}%` }} />
+          </div>
+          <Skeleton className="h-4 w-14 shrink-0" />
+        </div>
+      ))}
+    </div>
+  );
+}
+/** A table's rows while it loads, matching its column count. */
+export function TableSkeleton({ rows = 6, cols = 5 }: { rows?: number; cols?: number }) {
+  return (
+    <div role="status" aria-label="Loading" className="grid">
+      <span className="sr-only">Loading…</span>
+      {Array.from({ length: rows }, (_, r) => (
+        <div key={r} className="grid items-center gap-4 border-b border-[var(--line)] px-4 py-3.5 last:border-0" style={{ gridTemplateColumns: `repeat(${Math.max(2, Math.min(cols, 7))}, minmax(0, 1fr))` }}>
+          {Array.from({ length: Math.max(2, Math.min(cols, 7)) }, (_, c) => (
+            <Skeleton key={c} className={c === 0 ? "h-4" : "h-3.5"} style={{ width: `${c === 0 ? 70 + ((r * 13) % 25) : 40 + (((r + 1) * (c + 3) * 7) % 45)}%` }} />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+/** A whole page while it loads: title, a row of number tiles and a list. */
+export function PageSkeleton({ label = "Loading" }: { label?: string }) {
+  return (
+    <div role="status" aria-label={label} className="grid gap-6 py-2">
+      <span className="sr-only">{label}…</span>
+      <div className="grid gap-2.5"><Skeleton className="h-8 w-64 max-w-[60%]" /><Skeleton className="h-4 w-[28rem] max-w-[80%]" /></div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4">
+            <Skeleton className="size-10 shrink-0 rounded-xl" />
+            <div className="grid flex-1 gap-2"><Skeleton className="h-3 w-20" /><Skeleton className="h-5 w-24" /></div>
+          </div>
+        ))}
+      </div>
+      <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)]">
+        <div className="flex items-center gap-3 border-b border-[var(--line)] p-4"><Skeleton className="h-9 w-72 max-w-[50%] rounded-lg" /><Skeleton className="ml-auto h-9 w-28 rounded-lg" /></div>
+        <TableSkeleton rows={7} cols={5} />
+      </div>
+    </div>
+  );
+}
+/** The app's frame while the session loads: the dark sidebar with its menu, and a page skeleton. */
+export function AppSkeleton() {
+  return (
+    <div role="status" aria-label="Loading" className="flex min-h-dvh">
+      <span className="sr-only">Loading…</span>
+      <div className="hidden w-[264px] shrink-0 flex-col gap-5 bg-[var(--side)] p-4 lg:flex">
+        <div className="flex items-center gap-2.5"><div className="skeleton-dark size-9 rounded-xl" /><div className="skeleton-dark h-4 w-32 rounded-md" /></div>
+        {[5, 4, 3, 4].map((n, g) => (
+          <div key={g} className="grid gap-3">
+            <div className="skeleton-dark h-2.5 w-16 rounded" />
+            {Array.from({ length: n }, (_, i) => <div key={i} className="flex items-center gap-3"><div className="skeleton-dark size-[18px] rounded-md" /><div className="skeleton-dark h-3 rounded" style={{ width: `${48 + ((g * 3 + i) * 13) % 40}%` }} /></div>)}
+          </div>
+        ))}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex h-16 items-center justify-end gap-2 border-b border-[var(--line)] px-6"><Skeleton className="h-9 w-28 rounded-xl" /><Skeleton className="size-9 rounded-xl" /><Skeleton className="size-9 rounded-xl" /></div>
+        <div className="mx-auto max-w-[1380px] px-4 py-7 lg:px-8"><PageSkeleton /></div>
+      </div>
+    </div>
+  );
+}
+/**
+ * Loading placeholder. Kept as "Spinner" so every page picks it up, but it draws a skeleton of what's coming:
+ * a list by default, a whole page with `page`.
+ */
+export function Spinner({ label = "Loading", page, rows }: { label?: string; page?: boolean; rows?: number }) {
+  return page ? <PageSkeleton label={label} /> : <ListSkeleton label={label} rows={rows} />;
 }
 /** Turns an API field name into words: "hourlyRateMinor" → "Hourly rate", "clientId" → "Client". */
 const fieldWords = (k: string) => {

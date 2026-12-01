@@ -146,7 +146,7 @@ export function ClientDetail() {
   const [comment, setComment] = useState("");
   const act = useAction();
   const q = useQuery({ queryKey: ["client", id], queryFn: () => get(`/clients/${id}`) });
-  if (q.isLoading) return <Spinner />;
+  if (q.isLoading) return <Spinner page />;
   if (!q.data) return <Empty icon={<Building2 />} title="Client not found" />;
   const c = q.data;
   const moneyOn = can("money.view");

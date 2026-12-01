@@ -25,7 +25,7 @@ export function AssistantSettings() {
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const act = useAction();
   useEffect(() => { if (settings.data && !v) setV(settings.data.assistant); }, [settings.data]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!v || !keys.data) return <Spinner />;
+  if (!v || !keys.data) return <Spinner page />;
   const cur = keys.data.find((k) => k.provider === v.provider);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["assistant-keys"] }); qc.invalidateQueries({ queryKey: ["assistant-info"] }); qc.invalidateQueries({ queryKey: ["settings"] }); };
   return (

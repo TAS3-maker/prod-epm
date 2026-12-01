@@ -316,7 +316,7 @@ function Revenue() {
 function Receivables() {
   const { money } = useSession();
   const q = useQuery({ queryKey: ["rep-recv"], queryFn: () => get("/reports/receivables") });
-  if (q.isLoading || !q.data) return <Spinner />;
+  if (q.isLoading || !q.data) return <Spinner page />;
   const b = q.data.buckets;
   return (
     <>

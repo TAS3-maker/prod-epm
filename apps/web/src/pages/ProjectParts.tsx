@@ -452,7 +452,7 @@ export function ProjectBoard({ projects, canMove, onMoved }: { projects: any[]; 
   // Big companies have thousands of projects in a stage: draw 40 per column and add more on request.
   const [shown, setShown] = useState<Record<string, number>>({});
   const cols = (stages.data ?? []).filter((s) => s.active);
-  if (stages.isLoading) return <Spinner />;
+  if (stages.isLoading) return <Spinner page />;
   if (!cols.length) return <Empty title="No stages yet">Add stages under Settings → Masters and onboarding → Project stages.</Empty>;
   const where = (p: any) => local[p.id] ?? { stage: p.stage_id ?? cols[0].id, pos: p.stage_position ?? 0 };
   const inCol = (sid: string) => projects.filter((p) => where(p).stage === sid).sort((a, b) => where(a).pos - where(b).pos);

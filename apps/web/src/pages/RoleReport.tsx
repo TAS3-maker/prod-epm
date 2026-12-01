@@ -15,7 +15,7 @@ const OUTCOME: Record<string, string> = { no_answer: "No answer", interested: "I
 export function RoleReport({ userId, from, to }: { userId: string; from: string; to: string }) {
   const { money } = useSession();
   const q = useQuery({ queryKey: ["role-report", userId, from, to], queryFn: () => get(`/reporting/person/${userId}/role${qs({ from, to })}`) });
-  if (q.isLoading) return <Spinner />;
+  if (q.isLoading) return <Spinner page />;
   if (q.isError || !q.data?.sections?.length) return null;
   const d = q.data;
   return (

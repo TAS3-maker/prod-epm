@@ -66,7 +66,7 @@ function Pending({ sheets, loading }: { sheets?: any[]; loading: boolean }) {
   const base = all.filter(matches);
   const list = base.filter((s) => !person || s.user_id === person).sort((a, b) => (order === "old" ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date)));
   const pg = usePaged(list, 10);
-  if (loading) return <Spinner />;
+  if (loading) return <Spinner page />;
   if (!all.length) return <Empty icon={<CheckCheck />} title="Nothing waiting">Sheets your team submits show up here.</Empty>;
   const people = [...new Map(base.map((s) => [s.user_id, { id: s.user_id, name: s.user_name, sheets: base.filter((x) => x.user_id === s.user_id) }])).values()]
     .map((p) => ({ ...p, minutes: p.sheets.reduce((a: number, s: any) => a + s.minutes, 0), oldest: p.sheets.reduce((a: string, s: any) => (s.date < a ? s.date : a), p.sheets[0].date) }))
@@ -304,7 +304,7 @@ function History() {
 
 function TeamToday() {
   const team = useQuery({ queryKey: ["team-today"], queryFn: () => get("/sheets/team") });
-  if (team.isLoading) return <Spinner />;
+  if (team.isLoading) return <Spinner page />;
   const people = team.data?.people ?? [];
   return (
     <>

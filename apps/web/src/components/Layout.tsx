@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "./magic";
@@ -16,7 +16,7 @@ import {
 import type { Feature, Permission } from "@eszy/shared";
 import { useSession } from "../lib/session";
 import { get, post } from "../lib/api";
-import { cx, fmtDateTime } from "./ui";
+import { Spinner, cx, fmtDateTime } from "./ui";
 import { Avatar } from "./Avatar";
 
 interface Item { to: string; label: string; icon: ReactNode; perms?: Permission[]; feature?: Feature; badge?: "approvals" | "leads" }
@@ -202,7 +202,8 @@ export function Layout() {
         <AnimatePresence mode="wait">
           <motion.main key={loc.pathname} className="mx-auto max-w-[1380px] px-4 py-7 lg:px-8"
             initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? undefined : { opacity: 0, y: -4 }} transition={{ duration: 0.22, ease: [0.2, 0.7, 0.2, 1] }}>
-            <Outlet />
+            {/* A page's code loads on first visit: keep the sidebar and show the page's skeleton meanwhile. */}
+            <Suspense fallback={<Spinner page />}><Outlet /></Suspense>
           </motion.main>
         </AnimatePresence>
       </div>

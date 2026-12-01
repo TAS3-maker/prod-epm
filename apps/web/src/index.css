@@ -179,3 +179,17 @@ input, select, textarea { font: inherit; color: inherit; }
 /* A field the server rejected: red outline until it's fixed. */
 .field-invalid :is(input, select, textarea, .rich-editor, button[aria-haspopup], .rounded-xl) { border-color: #c2410c !important; }
 .field-invalid :is(input, select, textarea):focus { box-shadow: 0 0 0 3px rgb(194 65 12 / .18) !important; }
+
+/* Loading skeletons: a soft band of light sweeping across grey blocks. */
+.skeleton {
+  background: linear-gradient(90deg, color-mix(in oklab, var(--text) 9%, transparent) 0%, color-mix(in oklab, var(--text) 4%, transparent) 40%, color-mix(in oklab, var(--text) 9%, transparent) 80%);
+  background-size: 300% 100%;
+  animation: skeleton 1.5s ease-in-out infinite;
+}
+.skeleton-dark {
+  background: linear-gradient(90deg, rgba(255,255,255,.07) 0%, rgba(255,255,255,.03) 40%, rgba(255,255,255,.07) 80%);
+  background-size: 300% 100%;
+  animation: skeleton 1.5s ease-in-out infinite;
+}
+@keyframes skeleton { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton, .skeleton-dark { animation: none; } }

@@ -30,7 +30,7 @@ export function EmployeeDetail() {
   const [month, setMonth] = useState(() => rangeFor("month"));
   const att = useQuery({ queryKey: ["employee-att", id, month.from], queryFn: () => get(`/reporting/person/${id}${qs({ from: month.from, to: month.to })}`), enabled: tab === "attendance" });
   const sheets = useQuery({ queryKey: ["employee-entries", id, range.from, range.to], queryFn: () => get(`/reporting/person/${id}${qs({ from: range.from, to: range.to })}`), enabled: tab === "timesheet" });
-  if (q.isLoading || !q.data) return <Spinner />;
+  if (q.isLoading || !q.data) return <Spinner page />;
   const d = q.data;
   const u = d.user;
   const emp = EMPLOYMENT.find((x) => x.id === u.employment_status)?.label;

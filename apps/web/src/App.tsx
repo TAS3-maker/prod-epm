@@ -4,7 +4,7 @@ import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { SessionProvider, useSession } from "./lib/session";
 import { Layout } from "./components/Layout";
-import { Spinner } from "./components/ui";
+import { AppSkeleton, Spinner } from "./components/ui";
 import { AcceptInvite, Forgot, Login, Reset } from "./pages/Auth";
 import { Dashboard } from "./pages/Dashboard";
 import { Profile, TwoFactorCard } from "./pages/Profile";
@@ -55,7 +55,7 @@ const isSite = host === "localhost" || host === "127.0.0.1" || host === baseDoma
 
 export function App({ openConsole = false }: { openConsole?: boolean }) {
   return (
-    <Suspense fallback={<Spinner />}>
+    <Suspense fallback={<AppSkeleton />}>
       {isConsole || openConsole ? <ConsoleApp /> : <HostApp />}
     </Suspense>
   );
@@ -72,7 +72,7 @@ function HostApp() {
 
 function CompanyRoutes() {
   const { me, ready } = useSession();
-  if (!ready) return <Spinner />;
+  if (!ready) return <AppSkeleton />;
   if (!me) {
     return (
       <Routes>

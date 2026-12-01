@@ -85,7 +85,7 @@ function WeekView({ userId, onOpen }: { userId: string; onOpen: (d: string) => v
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: me!.settings.locale.timezone }).format(new Date());
   const [start, setStart] = useState(() => { const dow = new Date(`${today}T00:00:00Z`).getUTCDay(); return shift(today, -((dow - me!.settings.locale.weekStartsOn + 7) % 7)); });
   const q = useQuery({ queryKey: ["my-week", start], queryFn: () => get(`/reporting/person/${userId}${qs({ from: start, to: shift(start, 6) })}`) });
-  if (q.isLoading || !q.data) return <Spinner />;
+  if (q.isLoading || !q.data) return <Spinner page />;
   const days = q.data.stats.days as any[];
   const byDay = (d: string, cat?: string) => q.data.entries.filter((e: any) => e.date === d && (!cat || e.category === cat)).reduce((a: number, e: any) => a + e.minutes, 0);
   const sum = (f: (d: any) => number) => days.reduce((a, d) => a + f(d), 0);
@@ -171,7 +171,7 @@ function DaySheet() {
     if (!rows.some((r) => r.open)) setRows((rs) => (rs.some((r) => r.open) ? rs : [...rs, newRow(q.data.projects, q.data.nonProject)]));
   }, [rows, q.data]);
 
-  if (q.isLoading || !q.data) return <Spinner />;
+  if (q.isLoading || !q.data) return <Spinner page />;
   const d = q.data;
   const locked = (d.sheet && ["submitted", "approved"].includes(d.sheet.status)) || !d.editable;
   const total = rows.reduce((a, r) => a + (r.minutes ?? 0), 0);
