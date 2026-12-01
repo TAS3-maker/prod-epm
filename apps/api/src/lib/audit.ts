@@ -1,5 +1,5 @@
 import type { Request } from "express";
-import type { Db } from "@eszy/db";
+import type { Db } from "../../../../packages/db/src/index.ts";
 import { enqueueEmail } from "./queue.ts";
 
 export async function audit(db: Db, req: Request | null, action: string, entity: string, entityId: string | null, data: unknown = {}) {

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { ONBOARDING_KEYS, validateProjectSetup, projectSetupSchema, billingLineInputSchema, extraHoursSchema, projectCreateSchema, projectInputSchema, projectOnboardingSchema } from "@eszy/shared";
+import { ONBOARDING_KEYS, validateProjectSetup, projectSetupSchema, billingLineInputSchema, extraHoursSchema, projectCreateSchema, projectInputSchema, projectOnboardingSchema } from "../../../../packages/shared/src/index.ts";
 import { can, h, userId } from "../lib/context.ts";
 import { requirePerm } from "../lib/auth.ts";
 import { requireFeature } from "../lib/tenant.ts";
@@ -14,7 +14,7 @@ import { projectCap, projectRemaining, taskBudget } from "../services/time.ts";
 import { PROJECT_RATES_SQL } from "../services/rates.ts";
 import { invoiceBillingLine, invoiceRetainerPeriod, recordPayment, runProjectBilling } from "../services/invoices.ts";
 import { setupProject, updateProjectSetup } from "../services/setup.ts";
-import { formatMinutes, frequencyLabel, isDaily, isFrequency, capPeriodsPerInvoice, isWeekly, upcomingRuns } from "@eszy/shared";
+import { formatMinutes, frequencyLabel, isDaily, isFrequency, capPeriodsPerInvoice, isWeekly, upcomingRuns } from "../../../../packages/shared/src/index.ts";
 
 export const projectsRouter = Router();
 const billingFeature = requireFeature("projects_billing");

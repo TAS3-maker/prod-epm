@@ -1,6 +1,6 @@
-import { isDaily, isWeekly } from "@eszy/shared";
-import type { Db } from "@eszy/db";
-import { projectInputSchema, type CompanySettings, type ProjectInput, type ProjectSetup } from "@eszy/shared";
+import { isDaily, isWeekly } from "../../../../packages/shared/src/index.ts";
+import type { Db } from "../../../../packages/db/src/index.ts";
+import { projectInputSchema, type CompanySettings, type ProjectInput, type ProjectSetup } from "../../../../packages/shared/src/index.ts";
 import { badRequest, notFound } from "../lib/errors.ts";
 import { createProject } from "./projects.ts";
 import { invoiceRetainerPeriod, runProjectBilling } from "./invoices.ts";

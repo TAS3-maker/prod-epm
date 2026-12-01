@@ -1,4 +1,4 @@
-import type { Db } from "@eszy/db";
+import type { Db } from "../../../../packages/db/src/index.ts";
 
 /**
  * Rate rules:

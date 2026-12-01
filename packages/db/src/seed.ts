@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import bcrypt from "bcryptjs";
 import pg from "pg";
 import { loadEnv } from "./load-env.ts";
-import { FEATURES } from "@eszy/shared";
+import { FEATURES } from "../../shared/src/index.ts";
 import { provisionTenant, creditLeave } from "./provision.ts";
 
 const PLANS = [

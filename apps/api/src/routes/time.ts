@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { leaveRequestSchema, sheetSaveSchema, wfhRequestSchema, formatMinutes } from "@eszy/shared";
+import { leaveRequestSchema, sheetSaveSchema, wfhRequestSchema, formatMinutes } from "../../../../packages/shared/src/index.ts";
 import { can, h, userId } from "../lib/context.ts";
 import { requirePerm } from "../lib/auth.ts";
 import { requireFeature } from "../lib/tenant.ts";

@@ -1,5 +1,5 @@
 import PDFDocument from "pdfkit";
-import { formatMoney, formatMinutes, INVOICE_STATUS_LABEL, type CompanySettings } from "@eszy/shared";
+import { formatMoney, formatMinutes, INVOICE_STATUS_LABEL, type CompanySettings } from "../../../../packages/shared/src/index.ts";
 
 /** Builds an invoice PDF with the company's branding and tax breakdown. */
 export function invoicePdf(s: CompanySettings, inv: any, lines: any[], taxes: any[], client: any, project: any, payments: any[]): Promise<Buffer> {

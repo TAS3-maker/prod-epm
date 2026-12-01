@@ -4,12 +4,12 @@ import { z } from "zod";
 import {
   FREE_EMAIL_DOMAINS, LEAD_CLOSED, gstState, LEAD_EARLY_STAGES, LEAD_MANUAL_STAGES, LEAD_UNREVIEWED, clientInputSchema, leadApproveSchema, leadCallSchema, leadCreateSchema,
   leadEnquirySchema, leadInputSchema, leadLostSchema, leadRejectSchema,
-} from "@eszy/shared";
+} from "../../../../packages/shared/src/index.ts";
 import { can, h, userId } from "../lib/context.ts";
 import { requirePerm } from "../lib/auth.ts";
 import { requireFeature } from "../lib/tenant.ts";
 import { badRequest, check, forbidden, notFound } from "../lib/errors.ts";
-import { validateCall, validateClient, validateLead } from "@eszy/shared";
+import { validateCall, validateClient, validateLead } from "../../../../packages/shared/src/index.ts";
 import { audit, notify, usersWithPermission, usersWithRole } from "../lib/audit.ts";
 import { PROJECT_RATES_SQL } from "../services/rates.ts";
 

@@ -1,6 +1,6 @@
 import { Queue, Worker, type Job } from "bullmq";
 import { Redis } from "ioredis";
-import { withPlatform, withTenant } from "@eszy/db";
+import { withPlatform, withTenant } from "../../../packages/db/src/index.ts";
 import { pool } from "./lib/context.ts";
 import { env } from "./lib/env.ts";
 import { logger } from "./lib/logger.ts";

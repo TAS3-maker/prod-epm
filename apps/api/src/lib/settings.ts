@@ -1,5 +1,5 @@
-import { companySettingsSchema, SECRET_SETTING_PATHS, type CompanySettings } from "@eszy/shared";
-import type { Db } from "@eszy/db";
+import { companySettingsSchema, SECRET_SETTING_PATHS, type CompanySettings } from "../../../../packages/shared/src/index.ts";
+import type { Db } from "../../../../packages/db/src/index.ts";
 import { decrypt, encrypt, isEncrypted } from "./crypto.ts";
 
 const get = (o: any, p: string) => p.split(".").reduce((a, k) => a?.[k], o);

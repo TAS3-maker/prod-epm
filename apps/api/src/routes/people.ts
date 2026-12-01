@@ -1,8 +1,8 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { ACCESS_MODULES, ALL_PERMISSIONS, PERMISSIONS, FEATURES, accessFor, applyAccessOverrides, userInputSchema } from "@eszy/shared";
-import { creditLeave, withPlatform } from "@eszy/db";
+import { ACCESS_MODULES, ALL_PERMISSIONS, PERMISSIONS, FEATURES, accessFor, applyAccessOverrides, userInputSchema } from "../../../../packages/shared/src/index.ts";
+import { creditLeave, withPlatform } from "../../../../packages/db/src/index.ts";
 import { can, h, pool, userId } from "../lib/context.ts";
 import { requirePerm } from "../lib/auth.ts";
 import { badRequest, conflict, forbidden, notFound } from "../lib/errors.ts";

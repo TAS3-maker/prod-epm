@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { loadEnv } from "@eszy/db";
+import { loadEnv } from "../../../../packages/db/src/index.ts";
 
 loadEnv();
 

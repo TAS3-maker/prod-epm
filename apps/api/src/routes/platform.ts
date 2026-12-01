@@ -1,8 +1,8 @@
 import { Router, raw } from "express";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { FEATURES, signupSchema } from "@eszy/shared";
-import { provisionTenant, withPlatform, withTenant } from "@eszy/db";
+import { FEATURES, signupSchema } from "../../../../packages/shared/src/index.ts";
+import { provisionTenant, withPlatform, withTenant } from "../../../../packages/db/src/index.ts";
 import { h, hp, pool } from "../lib/context.ts";
 import { authenticatePlatform, issueRefresh, requirePerm, signAccess, signPlatform } from "../lib/auth.ts";
 import { badRequest, conflict, notFound, unauthorized } from "../lib/errors.ts";

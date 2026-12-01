@@ -1,6 +1,6 @@
 import { CANCELLED, REFUNDED } from "../lib/invoiceState.ts";
-import type { Db } from "@eszy/db";
-import type { CompanySettings } from "@eszy/shared";
+import type { Db } from "../../../../packages/db/src/index.ts";
+import type { CompanySettings } from "../../../../packages/shared/src/index.ts";
 import { dayOfWeek, eachDay } from "../lib/dates.ts";
 
 /**

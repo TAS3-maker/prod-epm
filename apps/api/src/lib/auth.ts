@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
-import { withTenant, type Db } from "@eszy/db";
-import { applyAccessOverrides, type Permission } from "@eszy/shared";
+import { withTenant, type Db } from "../../../../packages/db/src/index.ts";
+import { applyAccessOverrides, type Permission } from "../../../../packages/shared/src/index.ts";
 import { pool, type UserCtx } from "./context.ts";
 import { env, isProd } from "./env.ts";
 import { forbidden, unauthorized } from "./errors.ts";

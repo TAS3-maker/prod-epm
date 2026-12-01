@@ -1,4 +1,4 @@
-import type { Db } from "@eszy/db";
+import type { Db } from "../../../../packages/db/src/index.ts";
 import { enqueueEmail } from "../lib/queue.ts";
 import { companyUrl } from "../lib/env.ts";
 import { setSubscriptionState } from "../services/subscriptions.ts";

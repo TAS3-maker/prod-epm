@@ -1,5 +1,5 @@
-import type { Db } from "@eszy/db";
-import { frequencyLabel, isDaily, ONBOARDING_KEYS, capPeriodsPerInvoice, firstRun, isWeekly, nextRun, upcomingRuns, type CompanySettings, type ProjectInput } from "@eszy/shared";
+import type { Db } from "../../../../packages/db/src/index.ts";
+import { frequencyLabel, isDaily, ONBOARDING_KEYS, capPeriodsPerInvoice, firstRun, isWeekly, nextRun, upcomingRuns, type CompanySettings, type ProjectInput } from "../../../../packages/shared/src/index.ts";
 import { badRequest, conflict, notFound } from "../lib/errors.ts";
 import { addDays, addPeriod, periodBounds } from "../lib/dates.ts";
 import { recordPayment, runProjectBilling } from "./invoices.ts";

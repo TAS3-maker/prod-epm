@@ -2,7 +2,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library";
 import { z } from "zod";
-import { loginSchema } from "@eszy/shared";
+import { loginSchema } from "../../../../packages/shared/src/index.ts";
 import { h } from "../lib/context.ts";
 import { issueRefresh, loadUserCtx, signAccess } from "../lib/auth.ts";
 import { badRequest, forbidden, unauthorized } from "../lib/errors.ts";
@@ -12,7 +12,7 @@ import { enqueueEmail } from "../lib/queue.ts";
 import { companyUrl } from "../lib/env.ts";
 import { audit } from "../lib/audit.ts";
 import { checkTotp, readChallenge, signChallenge } from "../lib/totp.ts";
-import type { Db } from "@eszy/db";
+import type { Db } from "../../../../packages/db/src/index.ts";
 import type { Request, Response } from "express";
 
 export const authRouter = Router();

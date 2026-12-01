@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import { DEFAULT_ROLES, defaultCompanySettings } from "@eszy/shared";
+import { DEFAULT_ROLES, defaultCompanySettings } from "../../shared/src/index.ts";
 import type { Db } from "./index.ts";
 
 export interface ProvisionInput {

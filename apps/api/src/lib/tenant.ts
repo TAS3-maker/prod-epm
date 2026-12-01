@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
-import type { Feature } from "@eszy/shared";
-import { withPlatform } from "@eszy/db";
+import type { Feature } from "../../../../packages/shared/src/index.ts";
+import { withPlatform } from "../../../../packages/db/src/index.ts";
 import { pool, type TenantCtx } from "./context.ts";
 import { env, isProd } from "./env.ts";
 import { HttpError, forbidden } from "./errors.ts";

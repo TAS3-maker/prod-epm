@@ -1,7 +1,7 @@
 import { autoAudit } from "./audit.ts";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import { createPool, withTenant, withPlatform, type Db } from "@eszy/db";
-import type { Permission, Feature } from "@eszy/shared";
+import { createPool, withTenant, withPlatform, type Db } from "../../../../packages/db/src/index.ts";
+import type { Permission, Feature } from "../../../../packages/shared/src/index.ts";
 import { env } from "./env.ts";
 import { unauthorized } from "./errors.ts";
 

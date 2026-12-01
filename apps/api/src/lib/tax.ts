@@ -1,4 +1,4 @@
-import type { CompanySettings } from "@eszy/shared";
+import type { CompanySettings } from "../../../../packages/shared/src/index.ts";
 
 export interface TaxLine { name: string; rateBp: number; amountMinor: number }
 

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { expenseSchema, manualInvoiceSchema, paymentSchema, refundSchema } from "@eszy/shared";
+import { expenseSchema, manualInvoiceSchema, paymentSchema, refundSchema } from "../../../../packages/shared/src/index.ts";
 import { can, h, userId } from "../lib/context.ts";
 import { requirePerm } from "../lib/auth.ts";
 import { requireFeature } from "../lib/tenant.ts";

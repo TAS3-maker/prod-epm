@@ -1,5 +1,5 @@
-import type { Db } from "@eszy/db";
-import { formatMoney, formatMinutes } from "@eszy/shared";
+import type { Db } from "../../../../packages/db/src/index.ts";
+import { formatMoney, formatMinutes } from "../../../../packages/shared/src/index.ts";
 import { getSettings } from "../lib/settings.ts";
 import { addDays, dayOfWeek, todayIn } from "../lib/dates.ts";
 import { notify, usersWithRole } from "../lib/audit.ts";

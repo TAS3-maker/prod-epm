@@ -1,5 +1,5 @@
-import type { Db } from "@eszy/db";
-import { capPeriodsPerInvoice, formatMoney, nextRun, prevRun, upcomingRuns, type CompanySettings, type InvoiceFrequency } from "@eszy/shared";
+import type { Db } from "../../../../packages/db/src/index.ts";
+import { capPeriodsPerInvoice, formatMoney, nextRun, prevRun, upcomingRuns, type CompanySettings, type InvoiceFrequency } from "../../../../packages/shared/src/index.ts";
 import { badRequest, conflict, notFound } from "../lib/errors.ts";
 import { computeTax, splitInclusive } from "../lib/tax.ts";
 import { addDays, addPeriod, daysBetween, periodBounds } from "../lib/dates.ts";

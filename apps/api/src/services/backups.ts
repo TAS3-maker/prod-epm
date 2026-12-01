@@ -1,6 +1,6 @@
 import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import type { Db } from "@eszy/db";
-import type { CompanySettings } from "@eszy/shared";
+import type { Db } from "../../../../packages/db/src/index.ts";
+import type { CompanySettings } from "../../../../packages/shared/src/index.ts";
 import zlib from "node:zlib";
 import { decryptWithPassphrase, encryptWithPassphrase } from "../lib/crypto.ts";
 import { badRequest } from "../lib/errors.ts";

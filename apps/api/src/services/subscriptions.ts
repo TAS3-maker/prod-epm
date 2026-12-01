@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import Stripe from "stripe";
 import Razorpay from "razorpay";
-import type { Db } from "@eszy/db";
+import type { Db } from "../../../../packages/db/src/index.ts";
 import { decrypt, encrypt, isEncrypted } from "../lib/crypto.ts";
 import { badRequest } from "../lib/errors.ts";
 import { computeTax, splitInclusive } from "../lib/tax.ts";

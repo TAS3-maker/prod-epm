@@ -1,6 +1,6 @@
-import type { Db } from "@eszy/db";
-import type { CompanySettings } from "@eszy/shared";
-import { formatMinutes } from "@eszy/shared";
+import type { Db } from "../../../../packages/db/src/index.ts";
+import type { CompanySettings } from "../../../../packages/shared/src/index.ts";
+import { formatMinutes } from "../../../../packages/shared/src/index.ts";
 import { badRequest, conflict, forbidden, notFound } from "../lib/errors.ts";
 import { dayOfWeek, periodBounds } from "../lib/dates.ts";
 
