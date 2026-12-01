@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, useState, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { Bold, Code, Eye, Heading2, Italic, Link2, List, ListOrdered, Pencil, Quote, Strikethrough } from "lucide-react";
 
 /**
@@ -158,3 +158,33 @@ export function RichText({ text, className }: { text: string; className?: string
 /** The same text without formatting marks, for one-line places (table cells, notifications). */
 export const plainText = (s: string | null | undefined) =>
   String(s ?? "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/(\*\*|~~|`)/g, "").replace(/(^|[^\w])_([^_]+)_(?!\w)/g, "$1$2").replace(/^\s*([-*]|\d+\.|>|#{1,3})\s+/gm, "").replace(/\n+/g, " · ").trim();
+
+/**
+ * Long notes collapsed to a few lines with "Show more" / "Show less". The toggle only appears when the text is actually
+ * cut off.
+ */
+export function ClampText({ text, lines = 2, className }: { text: string; lines?: 2 | 3 | 4; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const check = () => setCut(el.scrollHeight > el.clientHeight + 2);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, open]);
+  const clamp = lines === 2 ? "line-clamp-2" : lines === 3 ? "line-clamp-3" : "line-clamp-4";
+  return (
+    <div className={className}>
+      <div ref={box} className={cx(!open && clamp)}><RichText text={text} /></div>
+      {(cut || open) && (
+        <button type="button" onClick={(e) => { e.stopPropagation(); setOpen((x) => !x); }} className="mt-0.5 text-[12.5px] font-semibold text-[var(--brand)] hover:underline">
+          {open ? "Show less" : "Show more"}
+        </button>
+      )}
+    </div>
+  );
+}

@@ -5,6 +5,7 @@ import { Check, CheckCheck, ChevronDown, ChevronRight, Download, Undo2 } from "l
 import { Person } from "./Avatar";
 import { CATS } from "./Charts";
 import { Button, Card, Pill, cx, fmtDate, hrs, plainText, useConfirm } from "./ui";
+import { ClampText } from "./RichEditor";
 import { EntryReviewButtons, ReviewBadge, useEntryReview } from "./EntryReview";
 
 /**
@@ -177,7 +178,7 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
                             </div>
                           </div>
                           <div className="min-w-0 text-[13.5px]">
-                            <p className="line-clamp-3 whitespace-pre-line">{plainText(r.description ?? "") || <span className="italic text-[var(--muted)]">No notes</span>}</p>
+                            {r.description?.trim() ? <ClampText text={r.description} /> : <p className="italic text-[var(--muted)]">No notes</p>}
                             {r.task && <p className="mt-0.5 truncate text-[12.5px] text-[var(--muted)]">Task: {r.task}</p>}
                             {x.status !== "approved" && <div className="mt-1"><ReviewBadge e={r} /></div>}
                           </div>
