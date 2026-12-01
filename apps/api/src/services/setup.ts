@@ -1,10 +1,10 @@
 import { isDaily, isWeekly } from "@eszy/shared";
 import type { Db } from "@eszy/db";
 import { projectInputSchema, type CompanySettings, type ProjectInput, type ProjectSetup } from "@eszy/shared";
-import { badRequest, notFound } from "../lib/errors";
-import { createProject } from "./projects";
-import { invoiceRetainerPeriod, runProjectBilling } from "./invoices";
-import { systemClientId } from "./time";
+import { badRequest, notFound } from "../lib/errors.ts";
+import { createProject } from "./projects.ts";
+import { invoiceRetainerPeriod, runProjectBilling } from "./invoices.ts";
+import { systemClientId } from "./time.ts";
 
 const dow = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay();
 const dom = (d: string) => Number(d.slice(8, 10));

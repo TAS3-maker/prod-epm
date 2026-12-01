@@ -7,13 +7,13 @@ import QueryStream from "pg-query-stream";
 import { z } from "zod";
 import { clientInputSchema, leadInputSchema } from "@eszy/shared";
 import { creditLeave } from "@eszy/db";
-import { can, h, userId } from "../lib/context";
-import { requirePerm } from "../lib/auth";
-import { badRequest, notFound } from "../lib/errors";
-import { audit } from "../lib/audit";
-import { getSettings, maskSettings } from "../lib/settings";
-import { enqueueTenantJob } from "../lib/queue";
-import { dumpTenant, listBackupFiles, STORAGE_HINTS, testBackupTarget } from "../services/backups";
+import { can, h, userId } from "../lib/context.ts";
+import { requirePerm } from "../lib/auth.ts";
+import { badRequest, notFound } from "../lib/errors.ts";
+import { audit } from "../lib/audit.ts";
+import { getSettings, maskSettings } from "../lib/settings.ts";
+import { enqueueTenantJob } from "../lib/queue.ts";
+import { dumpTenant, listBackupFiles, STORAGE_HINTS, testBackupTarget } from "../services/backups.ts";
 
 export const dataRouter = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
@@ -251,7 +251,7 @@ dataRouter.post("/import/:entity", requirePerm("import_export"), upload.single("
           await db.query("INSERT INTO sheets (tenant_id, user_id, date, status, submitted_at, decided_by, decided_at) VALUES ($1,$2,$3,'approved',now(),$4,now()) ON CONFLICT (user_id, date) DO NOTHING", [tid, u.id, r.date, userId(req)]);
           const sh = (await db.query("SELECT id FROM sheets WHERE user_id = $1 AND date = $2", [u.id, r.date])).rows[0];
           const e = (await db.query("INSERT INTO time_entries (tenant_id, sheet_id, user_id, project_id, date, minutes, description, source) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *", [tid, sh.id, u.id, p.id, r.date, minutes, r.description ?? "", r.source || "import"])).rows[0];
-          const { allocateEntry } = await import("../services/time");
+          const { allocateEntry } = await import("../services/time.ts");
           await allocateEntry(db, e);
         }
       }

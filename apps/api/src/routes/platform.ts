@@ -3,20 +3,20 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { FEATURES, signupSchema } from "@eszy/shared";
 import { provisionTenant, withPlatform, withTenant } from "@eszy/db";
-import { h, hp, pool } from "../lib/context";
-import { authenticatePlatform, issueRefresh, requirePerm, signAccess, signPlatform } from "../lib/auth";
-import { badRequest, conflict, notFound, unauthorized } from "../lib/errors";
+import { h, hp, pool } from "../lib/context.ts";
+import { authenticatePlatform, issueRefresh, requirePerm, signAccess, signPlatform } from "../lib/auth.ts";
+import { badRequest, conflict, notFound, unauthorized } from "../lib/errors.ts";
 import { OAuth2Client } from "google-auth-library";
-import { checkTotp, newTotp, readChallenge, signChallenge } from "../lib/totp";
-import { companyUrl, env } from "../lib/env";
-import { enqueueEmail } from "../lib/queue";
-import { clearTenantCache } from "../lib/tenant";
-import { getSettings } from "../lib/settings";
+import { checkTotp, newTotp, readChallenge, signChallenge } from "../lib/totp.ts";
+import { companyUrl, env } from "../lib/env.ts";
+import { enqueueEmail } from "../lib/queue.ts";
+import { clearTenantCache } from "../lib/tenant.ts";
+import { getSettings } from "../lib/settings.ts";
 import {
   cancelAtProvider, createCheckout, defaultProvider, enabledProviders, getPaymentKeys, handleRazorpayEvent, handleStripeEvent,
   maskKeys, savePaymentKeys, setSubscriptionState, getBillingProfile, recordSubscriptionInvoice,
-} from "../services/subscriptions";
-import { renderPdf } from "../lib/threads";
+} from "../services/subscriptions.ts";
+import { renderPdf } from "../lib/threads.ts";
 
 const uuid = z.string().uuid();
 const RESERVED = new Set(["www", "admin", "api", "app", "mail", "status", "help", "docs", "blog", "static", "cdn", "eszy"]);
@@ -265,7 +265,7 @@ consoleRouter.post("/tenants", hp(async (req, db) => {
   const b = z.object({ slug: z.string(), name: z.string(), planCode: z.string(), ownerName: z.string(), ownerEmail: z.string().email(), currency: z.string().length(3).default("INR"), country: z.string().default("IN"), active: z.boolean().default(true), seats: z.number().int().min(1).default(10) }).parse(req.body);
   const r = await provisionTenant(db, { ...b, ownerPassword: null, status: b.active ? "active" : "trial", baseDomain: env.BASE_DOMAIN });
   // The owner gets an invite link to set their password.
-  const { randomToken, sha256 } = await import("../lib/crypto");
+  const { randomToken, sha256 } = await import("../lib/crypto.ts");
   const token = randomToken();
   await db.query("INSERT INTO user_tokens (tenant_id, user_id, kind, token_hash, expires_at) VALUES ($1,$2,'invite',$3, now() + interval '7 days')", [r.tenant.id, r.ownerId, sha256(token)]);
   const url = companyUrl(b.slug, `/invite?token=${token}`);

@@ -1,5 +1,5 @@
 import pg from "pg";
-export { loadEnv } from "./load-env";
+export { loadEnv } from "./load-env.ts";
 
 // bigint (int8) and numeric come back as strings by default; money values fit safely in a JS number.
 pg.types.setTypeParser(20, (v) => Number(v));
@@ -68,4 +68,4 @@ export async function many<T = any>(db: Db, sql: string, params: unknown[] = [])
   return r.rows as T[];
 }
 
-export { provisionTenant, creditLeave } from "./provision";
+export { provisionTenant, creditLeave } from "./provision.ts";

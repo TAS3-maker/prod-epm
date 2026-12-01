@@ -1,10 +1,10 @@
 import type { NextFunction, Request, Response } from "express";
 import type { Feature } from "@eszy/shared";
 import { withPlatform } from "@eszy/db";
-import { pool, type TenantCtx } from "./context";
-import { env, isProd } from "./env";
-import { HttpError, forbidden } from "./errors";
-import { redis } from "./redis";
+import { pool, type TenantCtx } from "./context.ts";
+import { env, isProd } from "./env.ts";
+import { HttpError, forbidden } from "./errors.ts";
+import { redis } from "./redis.ts";
 
 const cache = new Map<string, { at: number; t: TenantCtx | null }>();
 const TTL = 30_000;

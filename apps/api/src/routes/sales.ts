@@ -1,17 +1,17 @@
-import { getSettings } from "../lib/settings";
+import { getSettings } from "../lib/settings.ts";
 import { Router } from "express";
 import { z } from "zod";
 import {
   FREE_EMAIL_DOMAINS, LEAD_CLOSED, gstState, LEAD_EARLY_STAGES, LEAD_MANUAL_STAGES, LEAD_UNREVIEWED, clientInputSchema, leadApproveSchema, leadCallSchema, leadCreateSchema,
   leadEnquirySchema, leadInputSchema, leadLostSchema, leadRejectSchema,
 } from "@eszy/shared";
-import { can, h, userId } from "../lib/context";
-import { requirePerm } from "../lib/auth";
-import { requireFeature } from "../lib/tenant";
-import { badRequest, check, forbidden, notFound } from "../lib/errors";
+import { can, h, userId } from "../lib/context.ts";
+import { requirePerm } from "../lib/auth.ts";
+import { requireFeature } from "../lib/tenant.ts";
+import { badRequest, check, forbidden, notFound } from "../lib/errors.ts";
 import { validateCall, validateClient, validateLead } from "@eszy/shared";
-import { audit, notify, usersWithPermission, usersWithRole } from "../lib/audit";
-import { PROJECT_RATES_SQL } from "../services/rates";
+import { audit, notify, usersWithPermission, usersWithRole } from "../lib/audit.ts";
+import { PROJECT_RATES_SQL } from "../services/rates.ts";
 
 export const salesRouter = Router();
 const uuid = z.string().uuid();

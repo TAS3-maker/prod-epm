@@ -16,25 +16,25 @@ import {
   xPoweredBy,
   xXssProtection,
 } from "helmet";
-import { authRouter } from "./routes/auth";
-import { peopleRouter } from "./routes/people";
-import { salesRouter } from "./routes/sales";
-import { projectsRouter } from "./routes/projects";
-import { timeRouter } from "./routes/time";
-import { invoicesRouter } from "./routes/invoices";
-import { reportsRouter } from "./routes/reports";
-import { dataRouter } from "./routes/data";
-import { workspaceRouter } from "./routes/workspace";
-import { reportingRouter } from "./routes/reporting";
-import { epmRouter } from "./routes/epm";
-import { assistantRouter } from "./routes/assistant";
-import { registerSelf } from "./lib/selfCall";
-import { consoleRouter, publicRouter, subscriptionRouter, webhookRouter } from "./routes/platform";
-import { authenticate } from "./lib/auth";
-import { enforceTenantState, resolveTenant, tenantRateLimit } from "./lib/tenant";
-import { errorHandler, notFound } from "./lib/errors";
-import { env } from "./lib/env";
-import { pool } from "./lib/context";
+import { authRouter } from "./routes/auth.ts";
+import { peopleRouter } from "./routes/people.ts";
+import { salesRouter } from "./routes/sales.ts";
+import { projectsRouter } from "./routes/projects.ts";
+import { timeRouter } from "./routes/time.ts";
+import { invoicesRouter } from "./routes/invoices.ts";
+import { reportsRouter } from "./routes/reports.ts";
+import { dataRouter } from "./routes/data.ts";
+import { workspaceRouter } from "./routes/workspace.ts";
+import { reportingRouter } from "./routes/reporting.ts";
+import { epmRouter } from "./routes/epm.ts";
+import { assistantRouter } from "./routes/assistant.ts";
+import { registerSelf } from "./lib/selfCall.ts";
+import { consoleRouter, publicRouter, subscriptionRouter, webhookRouter } from "./routes/platform.ts";
+import { authenticate } from "./lib/auth.ts";
+import { enforceTenantState, resolveTenant, tenantRateLimit } from "./lib/tenant.ts";
+import { errorHandler, notFound } from "./lib/errors.ts";
+import { env } from "./lib/env.ts";
+import { pool } from "./lib/context.ts";
 
 export function createApp() {
   const app = express();

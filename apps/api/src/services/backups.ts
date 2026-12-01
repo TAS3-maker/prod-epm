@@ -2,8 +2,8 @@ import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } fr
 import type { Db } from "@eszy/db";
 import type { CompanySettings } from "@eszy/shared";
 import zlib from "node:zlib";
-import { decryptWithPassphrase, encryptWithPassphrase } from "../lib/crypto";
-import { badRequest } from "../lib/errors";
+import { decryptWithPassphrase, encryptWithPassphrase } from "../lib/crypto.ts";
+import { badRequest } from "../lib/errors.ts";
 
 /** Every company table, parents first, so a restore can insert them in this order. */
 export const TENANT_TABLES = [

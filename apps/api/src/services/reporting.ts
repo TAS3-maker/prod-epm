@@ -1,7 +1,7 @@
-import { CANCELLED, REFUNDED } from "../lib/invoiceState";
+import { CANCELLED, REFUNDED } from "../lib/invoiceState.ts";
 import type { Db } from "@eszy/db";
 import type { CompanySettings } from "@eszy/shared";
-import { dayOfWeek, eachDay } from "../lib/dates";
+import { dayOfWeek, eachDay } from "../lib/dates.ts";
 
 /**
  * The numbers behind every timesheet report, worked out day by day for each person:

@@ -1,5 +1,5 @@
 import type { Request } from "express";
-import { selfCall } from "../../lib/selfCall";
+import { selfCall } from "../../lib/selfCall.ts";
 
 /**
  * What the assistant can look up and do. Every tool goes through eszy's own API as the person chatting, so it sees and changes

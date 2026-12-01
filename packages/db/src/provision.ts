@@ -1,6 +1,6 @@
 import bcrypt from "bcryptjs";
 import { DEFAULT_ROLES, defaultCompanySettings } from "@eszy/shared";
-import type { Db } from "./index";
+import type { Db } from "./index.ts";
 
 export interface ProvisionInput {
   slug: string;

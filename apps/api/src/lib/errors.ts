@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import { ZodError } from "zod";
-import { logger } from "./logger";
+import { logger } from "./logger.ts";
 
 export class HttpError extends Error {
   constructor(public status: number, message: string, public code = "error", public details?: unknown) {

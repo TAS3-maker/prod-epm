@@ -1,13 +1,13 @@
 import { Router, raw } from "express";
 import { z } from "zod";
-import { can, h, userId } from "../lib/context";
-import { requirePerm } from "../lib/auth";
-import { badRequest, conflict, forbidden, notFound } from "../lib/errors";
-import { audit, auditChange, notify, snapshot } from "../lib/audit";
-import { getSettings } from "../lib/settings";
-import { addDays, periodBounds, todayIn } from "../lib/dates";
-import { approverFor } from "../services/time";
-import { ALERT_EVENTS } from "../lib/alerts";
+import { can, h, userId } from "../lib/context.ts";
+import { requirePerm } from "../lib/auth.ts";
+import { badRequest, conflict, forbidden, notFound } from "../lib/errors.ts";
+import { audit, auditChange, notify, snapshot } from "../lib/audit.ts";
+import { getSettings } from "../lib/settings.ts";
+import { addDays, periodBounds, todayIn } from "../lib/dates.ts";
+import { approverFor } from "../services/time.ts";
+import { ALERT_EVENTS } from "../lib/alerts.ts";
 
 /** Features carried over from the current EPM: departments, lists, project notes and activity, standups, calendar, accessories, profiles, charts. */
 export const workspaceRouter = Router();

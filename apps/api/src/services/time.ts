@@ -1,8 +1,8 @@
 import type { Db } from "@eszy/db";
 import type { CompanySettings } from "@eszy/shared";
 import { formatMinutes } from "@eszy/shared";
-import { badRequest, conflict, forbidden, notFound } from "../lib/errors";
-import { dayOfWeek, periodBounds } from "../lib/dates";
+import { badRequest, conflict, forbidden, notFound } from "../lib/errors.ts";
+import { dayOfWeek, periodBounds } from "../lib/dates.ts";
 
 export interface EntryInput { projectId: string; taskId?: string | null; minutes: number; description: string; source: string; activityTypeId?: string | null; category?: "billable" | "inhouse" | "no_work" | null; trackerId?: string | null; offline?: boolean; offlineReason?: string; nonprojectActivityId?: string | null; relatedProjectId?: string | null }
 

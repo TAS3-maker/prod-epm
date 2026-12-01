@@ -1,6 +1,6 @@
-import type { ToolDef } from "./tools";
+import type { ToolDef } from "./tools.ts";
 import dns from "node:dns";
-import { env } from "../../lib/env";
+import { env } from "../../lib/env.ts";
 
 /** One conversation format for all providers; each adapter converts it to that provider's API. */
 export type ToolCall = { id: string; name: string; args: any; sig?: string };

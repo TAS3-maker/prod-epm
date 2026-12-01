@@ -2,10 +2,10 @@ import crypto from "node:crypto";
 import Stripe from "stripe";
 import Razorpay from "razorpay";
 import type { Db } from "@eszy/db";
-import { decrypt, encrypt, isEncrypted } from "../lib/crypto";
-import { badRequest } from "../lib/errors";
-import { computeTax, splitInclusive } from "../lib/tax";
-import { logger } from "../lib/logger";
+import { decrypt, encrypt, isEncrypted } from "../lib/crypto.ts";
+import { badRequest } from "../lib/errors.ts";
+import { computeTax, splitInclusive } from "../lib/tax.ts";
+import { logger } from "../lib/logger.ts";
 
 /** Platform keys, set by the eszy owner in the platform console. A provider without keys stays hidden. */
 export interface PaymentKeys {

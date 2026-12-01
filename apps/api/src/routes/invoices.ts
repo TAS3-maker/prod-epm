@@ -1,16 +1,16 @@
 import { Router } from "express";
 import { z } from "zod";
 import { expenseSchema, manualInvoiceSchema, paymentSchema, refundSchema } from "@eszy/shared";
-import { can, h, userId } from "../lib/context";
-import { requirePerm } from "../lib/auth";
-import { requireFeature } from "../lib/tenant";
-import { notFound } from "../lib/errors";
-import { audit, auditChange, snapshot } from "../lib/audit";
-import { getSettings } from "../lib/settings";
-import { todayIn } from "../lib/dates";
-import { renderPdf } from "../lib/threads";
-import { enqueueEmail } from "../lib/queue";
-import { cancelInvoice, correctInvoice, createInvoice, displayStatus, recordPayment, refundInvoice } from "../services/invoices";
+import { can, h, userId } from "../lib/context.ts";
+import { requirePerm } from "../lib/auth.ts";
+import { requireFeature } from "../lib/tenant.ts";
+import { notFound } from "../lib/errors.ts";
+import { audit, auditChange, snapshot } from "../lib/audit.ts";
+import { getSettings } from "../lib/settings.ts";
+import { todayIn } from "../lib/dates.ts";
+import { renderPdf } from "../lib/threads.ts";
+import { enqueueEmail } from "../lib/queue.ts";
+import { cancelInvoice, correctInvoice, createInvoice, displayStatus, recordPayment, refundInvoice } from "../services/invoices.ts";
 
 export const invoicesRouter = Router();
 invoicesRouter.use(requireFeature("projects_billing"));
@@ -143,7 +143,7 @@ invoicesRouter.post("/invoices/:id/payments", requirePerm("payments.record"), h(
 invoicesRouter.delete("/payments/:id", requirePerm("payments.record"), h(async (req, db) => {
   const p = (await db.query("DELETE FROM payments WHERE id = $1 RETURNING invoice_id, amount_minor", [uuid.parse(req.params.id)])).rows[0];
   if (!p) throw notFound();
-  const { refreshStatus } = await import("../services/invoices");
+  const { refreshStatus } = await import("../services/invoices.ts");
   await refreshStatus(db, p.invoice_id);
   await audit(db, req, "payment.delete", "invoice", p.invoice_id, p);
   return { ok: true };

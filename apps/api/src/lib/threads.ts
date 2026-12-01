@@ -1,8 +1,8 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Piscina } from "piscina";
-import { invoicePdf, subscriptionInvoicePdf } from "./pdf";
-import { env } from "./env";
+import { invoicePdf, subscriptionInvoicePdf } from "./pdf.ts";
+import { env } from "./env.ts";
 
 /**
  * Heavy work (PDF rendering) runs in a pool of worker threads, so a company printing many invoices

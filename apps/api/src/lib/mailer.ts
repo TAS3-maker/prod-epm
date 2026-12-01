@@ -1,8 +1,8 @@
 import nodemailer from "nodemailer";
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
-import { env } from "./env";
-import { logger } from "./logger";
-import type { EmailJob } from "./queue";
+import { env } from "./env.ts";
+import { logger } from "./logger.ts";
+import type { EmailJob } from "./queue.ts";
 
 let smtp: nodemailer.Transporter | null = null;
 let ses: SESv2Client | null = null;

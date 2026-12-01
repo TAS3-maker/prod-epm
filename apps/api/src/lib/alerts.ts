@@ -1,5 +1,5 @@
 import type { Db } from "@eszy/db";
-import { notify } from "./audit";
+import { notify } from "./audit.ts";
 
 /**
  * Company-defined alert rules (Settings, Alerts). Built-in notifications still go out;

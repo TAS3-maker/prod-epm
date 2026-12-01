@@ -1,9 +1,9 @@
-import { autoAudit } from "./audit";
+import { autoAudit } from "./audit.ts";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { createPool, withTenant, withPlatform, type Db } from "@eszy/db";
 import type { Permission, Feature } from "@eszy/shared";
-import { env } from "./env";
-import { unauthorized } from "./errors";
+import { env } from "./env.ts";
+import { unauthorized } from "./errors.ts";
 
 export const pool = createPool(env.DATABASE_URL);
 

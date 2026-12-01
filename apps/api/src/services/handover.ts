@@ -1,6 +1,6 @@
 import type { Request } from "express";
-import { audit, notify } from "../lib/audit";
-import { badRequest, notFound } from "../lib/errors";
+import { audit, notify } from "../lib/audit.ts";
+import { badRequest, notFound } from "../lib/errors.ts";
 
 import type { PoolClient } from "pg";
 type Db = PoolClient;

@@ -1,4 +1,4 @@
-import { isFrequency } from "./schedule";
+import { isFrequency } from "./schedule.ts";
 import { z } from "zod";
 
 const id = z.string().uuid();

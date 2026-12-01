@@ -1,15 +1,15 @@
 import { Queue, Worker, type Job } from "bullmq";
 import { Redis } from "ioredis";
 import { withPlatform, withTenant } from "@eszy/db";
-import { pool } from "./lib/context";
-import { env } from "./lib/env";
-import { logger } from "./lib/logger";
-import { QUEUES, getTenantQueue, type EmailJob } from "./lib/queue";
-import { sendEmail } from "./lib/mailer";
-import { getSettings } from "./lib/settings";
-import { runDaily, backupNow } from "./jobs/daily";
-import { runLifecycle } from "./jobs/lifecycle";
-import { fetchBackup, restoreTenant } from "./services/backups";
+import { pool } from "./lib/context.ts";
+import { env } from "./lib/env.ts";
+import { logger } from "./lib/logger.ts";
+import { QUEUES, getTenantQueue, type EmailJob } from "./lib/queue.ts";
+import { sendEmail } from "./lib/mailer.ts";
+import { getSettings } from "./lib/settings.ts";
+import { runDaily, backupNow } from "./jobs/daily.ts";
+import { runLifecycle } from "./jobs/lifecycle.ts";
+import { fetchBackup, restoreTenant } from "./services/backups.ts";
 
 /**
  * eszy worker.

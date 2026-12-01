@@ -1,12 +1,12 @@
-import { CANCELLED, INVOICE_STATE, REFUNDED } from "../lib/invoiceState";
+import { CANCELLED, INVOICE_STATE, REFUNDED } from "../lib/invoiceState.ts";
 import { Router } from "express";
 import { z } from "zod";
-import { can, h, userId } from "../lib/context";
-import { forbidden, notFound } from "../lib/errors";
-import { getSettings } from "../lib/settings";
-import { addDays, periodBounds, todayIn } from "../lib/dates";
+import { can, h, userId } from "../lib/context.ts";
+import { forbidden, notFound } from "../lib/errors.ts";
+import { getSettings } from "../lib/settings.ts";
+import { addDays, periodBounds, todayIn } from "../lib/dates.ts";
 import ExcelJS from "exceljs";
-import { byTeam, sumStats, timesheetStats, type Scope } from "../services/reporting";
+import { byTeam, sumStats, timesheetStats, type Scope } from "../services/reporting.ts";
 
 /** Timesheet reporting carried over from the old EPM: team and sheet reporting, attendance, the master report, unfilled sheets and per-person reports. */
 export const reportingRouter = Router();

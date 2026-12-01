@@ -1,13 +1,13 @@
 import { Router } from "express";
 import { z } from "zod";
-import { can, h, userId } from "../lib/context";
-import { requirePerm } from "../lib/auth";
-import { badRequest, forbidden, notFound } from "../lib/errors";
-import { audit, notify, usersWithPermission } from "../lib/audit";
-import { getSettings } from "../lib/settings";
-import { addDays, periodBounds, todayIn } from "../lib/dates";
-import { timesheetStats } from "../services/reporting";
-import { peopleStats } from "../services/rates";
+import { can, h, userId } from "../lib/context.ts";
+import { requirePerm } from "../lib/auth.ts";
+import { badRequest, forbidden, notFound } from "../lib/errors.ts";
+import { audit, notify, usersWithPermission } from "../lib/audit.ts";
+import { getSettings } from "../lib/settings.ts";
+import { addDays, periodBounds, todayIn } from "../lib/dates.ts";
+import { timesheetStats } from "../services/reporting.ts";
+import { peopleStats } from "../services/rates.ts";
 
 /** Employee detail, project assignment (PM -> TL -> member), project transfers, company notes and accessory requests. */
 export const epmRouter = Router();

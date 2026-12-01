@@ -1,8 +1,8 @@
 import { authenticator } from "otplib";
 import QRCode from "qrcode";
 import jwt from "jsonwebtoken";
-import { decrypt, encrypt } from "./crypto";
-import { env } from "./env";
+import { decrypt, encrypt } from "./crypto.ts";
+import { env } from "./env.ts";
 
 authenticator.options = { window: 1 }; // accept the code before and after, for clock drift
 

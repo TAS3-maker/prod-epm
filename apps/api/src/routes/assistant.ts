@@ -1,16 +1,16 @@
 import { Router } from "express";
 import { z } from "zod";
-import { can, h, userId } from "../lib/context";
-import { requirePerm } from "../lib/auth";
-import { badRequest, notFound } from "../lib/errors";
-import { decrypt, encrypt } from "../lib/crypto";
-import { getSettings } from "../lib/settings";
-import { audit } from "../lib/audit";
-import { env } from "../lib/env";
-import { todayIn } from "../lib/dates";
-import { selfCall } from "../lib/selfCall";
-import { DEFAULT_MODELS, PROVIDER_LABEL, ProviderError, chat, type Msg, type Provider } from "../services/assistant/providers";
-import { TOOLS, ToolError, prepareWrite, runRead, toolsFor } from "../services/assistant/tools";
+import { can, h, userId } from "../lib/context.ts";
+import { requirePerm } from "../lib/auth.ts";
+import { badRequest, notFound } from "../lib/errors.ts";
+import { decrypt, encrypt } from "../lib/crypto.ts";
+import { getSettings } from "../lib/settings.ts";
+import { audit } from "../lib/audit.ts";
+import { env } from "../lib/env.ts";
+import { todayIn } from "../lib/dates.ts";
+import { selfCall } from "../lib/selfCall.ts";
+import { DEFAULT_MODELS, PROVIDER_LABEL, ProviderError, chat, type Msg, type Provider } from "../services/assistant/providers.ts";
+import { TOOLS, ToolError, prepareWrite, runRead, toolsFor } from "../services/assistant/tools.ts";
 
 /**
  * The in-app assistant (called Astra unless the company renames it). It answers from the company's data through tools that call

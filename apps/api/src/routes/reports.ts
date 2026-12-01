@@ -1,13 +1,13 @@
 import { Router } from "express";
 import { z } from "zod";
-import { can, h, userId } from "../lib/context";
-import { requirePerm } from "../lib/auth";
-import { requireFeature } from "../lib/tenant";
-import { forbidden } from "../lib/errors";
-import { getSettings } from "../lib/settings";
-import { addDays, daysBetween, periodBounds, todayIn } from "../lib/dates";
-import { clientRates, peopleStats, projectRates, salesStats } from "../services/rates";
-import { displayStatus } from "../services/invoices";
+import { can, h, userId } from "../lib/context.ts";
+import { requirePerm } from "../lib/auth.ts";
+import { requireFeature } from "../lib/tenant.ts";
+import { forbidden } from "../lib/errors.ts";
+import { getSettings } from "../lib/settings.ts";
+import { addDays, daysBetween, periodBounds, todayIn } from "../lib/dates.ts";
+import { clientRates, peopleStats, projectRates, salesStats } from "../services/rates.ts";
+import { displayStatus } from "../services/invoices.ts";
 
 export const reportsRouter = Router();
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);

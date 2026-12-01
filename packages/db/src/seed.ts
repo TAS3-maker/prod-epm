@@ -2,9 +2,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import bcrypt from "bcryptjs";
 import pg from "pg";
-import { loadEnv } from "./load-env";
+import { loadEnv } from "./load-env.ts";
 import { FEATURES } from "@eszy/shared";
-import { provisionTenant, creditLeave } from "./provision";
+import { provisionTenant, creditLeave } from "./provision.ts";
 
 const PLANS = [
   { code: "starter", name: "Starter", sort: 1, description: "People and Time", features: ["people_time"], month: 0, year: 0 },

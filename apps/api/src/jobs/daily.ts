@@ -1,14 +1,14 @@
 import type { Db } from "@eszy/db";
 import { formatMoney, formatMinutes } from "@eszy/shared";
-import { getSettings } from "../lib/settings";
-import { addDays, dayOfWeek, todayIn } from "../lib/dates";
-import { notify, usersWithRole } from "../lib/audit";
-import { enqueueEmail } from "../lib/queue";
-import { runProjectBilling } from "../services/invoices";
-import { runBackup } from "../services/backups";
-import { logger } from "../lib/logger";
-import { fireAlerts } from "../lib/alerts";
-import { approverFor } from "../services/time";
+import { getSettings } from "../lib/settings.ts";
+import { addDays, dayOfWeek, todayIn } from "../lib/dates.ts";
+import { notify, usersWithRole } from "../lib/audit.ts";
+import { enqueueEmail } from "../lib/queue.ts";
+import { runProjectBilling } from "../services/invoices.ts";
+import { runBackup } from "../services/backups.ts";
+import { logger } from "../lib/logger.ts";
+import { fireAlerts } from "../lib/alerts.ts";
+import { approverFor } from "../services/time.ts";
 
 /**
  * A company's daily run (inside its own row-level-security transaction):

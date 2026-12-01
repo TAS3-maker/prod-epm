@@ -1,8 +1,8 @@
 import type { Db } from "@eszy/db";
-import { enqueueEmail } from "../lib/queue";
-import { companyUrl } from "../lib/env";
-import { setSubscriptionState } from "../services/subscriptions";
-import { logger } from "../lib/logger";
+import { enqueueEmail } from "../lib/queue.ts";
+import { companyUrl } from "../lib/env.ts";
+import { setSubscriptionState } from "../services/subscriptions.ts";
+import { logger } from "../lib/logger.ts";
 
 /** Grace rules: 7 days of reminders with full access, then 14 days read-only, then suspended. */
 export const GRACE_FULL_DAYS = 7;

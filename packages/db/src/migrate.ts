@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { loadEnv } from "./load-env";
+import { loadEnv } from "./load-env.ts";
 
 /** Applies migrations/*.sql in name order, once each. Uses the owner connection (MIGRATION_DATABASE_URL). */
 export async function migrate(url = process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL) {

@@ -1,16 +1,16 @@
 import { Router } from "express";
 import { z } from "zod";
 import { leaveRequestSchema, sheetSaveSchema, wfhRequestSchema, formatMinutes } from "@eszy/shared";
-import { can, h, userId } from "../lib/context";
-import { requirePerm } from "../lib/auth";
-import { requireFeature } from "../lib/tenant";
-import { badRequest, conflict, forbidden, notFound } from "../lib/errors";
-import { audit, notify } from "../lib/audit";
-import { getSettings } from "../lib/settings";
-import { addMonths, dayOfWeek, eachDay, todayIn } from "../lib/dates";
-import { approveSheet, approverFor, assertCanApprove, assertCanReopen, expectedMinutes, hasOpenBackdate, nonProjectId, projectRemaining, rejectSheet, saveSheet, submitSheet } from "../services/time";
-import { fireAlerts } from "../lib/alerts";
-import { auditChange, snapshot } from "../lib/audit";
+import { can, h, userId } from "../lib/context.ts";
+import { requirePerm } from "../lib/auth.ts";
+import { requireFeature } from "../lib/tenant.ts";
+import { badRequest, conflict, forbidden, notFound } from "../lib/errors.ts";
+import { audit, notify } from "../lib/audit.ts";
+import { getSettings } from "../lib/settings.ts";
+import { addMonths, dayOfWeek, eachDay, todayIn } from "../lib/dates.ts";
+import { approveSheet, approverFor, assertCanApprove, assertCanReopen, expectedMinutes, hasOpenBackdate, nonProjectId, projectRemaining, rejectSheet, saveSheet, submitSheet } from "../services/time.ts";
+import { fireAlerts } from "../lib/alerts.ts";
+import { auditChange, snapshot } from "../lib/audit.ts";
 
 export const timeRouter = Router();
 timeRouter.use(requireFeature("people_time"));

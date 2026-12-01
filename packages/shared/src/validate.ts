@@ -2,8 +2,8 @@
  * Form checks for leads, clients and new projects. The app runs them before saving, so every field shows what's wrong
  * at once; the server checks the same rules again (see schemas.ts). Each function returns field → message, empty if fine.
  */
-import { TAX_ID, countryName } from "./countries";
-import { frequencySpan } from "./schedule";
+import { TAX_ID, countryName } from "./countries.ts";
+import { frequencySpan } from "./schedule.ts";
 
 export type Errors = Record<string, string>;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;

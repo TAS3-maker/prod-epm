@@ -1,6 +1,6 @@
 import type { Request } from "express";
 import type { Db } from "@eszy/db";
-import { enqueueEmail } from "./queue";
+import { enqueueEmail } from "./queue.ts";
 
 export async function audit(db: Db, req: Request | null, action: string, entity: string, entityId: string | null, data: unknown = {}) {
   if (req) (req as any).__audited = true;

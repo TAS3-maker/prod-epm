@@ -1,8 +1,8 @@
 import type { Db } from "@eszy/db";
 import { frequencyLabel, isDaily, ONBOARDING_KEYS, capPeriodsPerInvoice, firstRun, isWeekly, nextRun, upcomingRuns, type CompanySettings, type ProjectInput } from "@eszy/shared";
-import { badRequest, conflict, notFound } from "../lib/errors";
-import { addDays, addPeriod, periodBounds } from "../lib/dates";
-import { recordPayment, runProjectBilling } from "./invoices";
+import { badRequest, conflict, notFound } from "../lib/errors.ts";
+import { addDays, addPeriod, periodBounds } from "../lib/dates.ts";
+import { recordPayment, runProjectBilling } from "./invoices.ts";
 
 interface Line { label: string; minutes: number; amountMinor: number; dueDate: string | null; kind?: "plan" | "extra" }
 

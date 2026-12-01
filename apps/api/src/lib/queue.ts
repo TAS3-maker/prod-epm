@@ -1,6 +1,6 @@
 import { Queue } from "bullmq";
-import { env } from "./env";
-import { logger } from "./logger";
+import { env } from "./env.ts";
+import { logger } from "./logger.ts";
 
 /** Queue names shared with apps/worker. */
 export const QUEUES = { email: "email", tenant: "tenant-jobs", scheduler: "scheduler" } as const;

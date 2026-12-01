@@ -2,10 +2,10 @@ import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { withTenant, type Db } from "@eszy/db";
 import { applyAccessOverrides, type Permission } from "@eszy/shared";
-import { pool, type UserCtx } from "./context";
-import { env, isProd } from "./env";
-import { forbidden, unauthorized } from "./errors";
-import { randomToken, sha256 } from "./crypto";
+import { pool, type UserCtx } from "./context.ts";
+import { env, isProd } from "./env.ts";
+import { forbidden, unauthorized } from "./errors.ts";
+import { randomToken, sha256 } from "./crypto.ts";
 
 interface AccessClaims { sub: string; tid: string; typ: "user" }
 interface PlatformClaims { sub: string; email: string; typ: "platform" }
