@@ -372,3 +372,34 @@ describe("CSV and company isolation", () => {
     expect((await api("post", "/clients", owner).send({ name: "New" })).status).toBe(200);
   });
 });
+
+describe("entry-by-entry approval", () => {
+  it("approves or rejects single entries; a day settles once every entry has a decision", async () => {
+    const day = addDays(today, -1);
+    const two = (a: string) => [{ projectId: ids.project, minutes: 300, description: a }, { projectId: ids.project, minutes: 300, description: "Review" }];
+    expect((await api("put", "/sheets/day", emp).send({ date: day, entries: two("Build") })).status).toBe(200);
+    const sub = await api("post", "/sheets/day/submit", emp).send({ date: day });
+    expect(sub.status, JSON.stringify(sub.body)).toBe(200);
+    const sheet = (await api("get", "/approvals/sheets", tl)).body.find((s: any) => s.user_id === emp.id && s.date === day);
+    const [a, b] = ["Build", "Review"].map((d) => sheet.entries.find((e: any) => e.description === d).id);
+    expect((await api("post", "/approvals/entries/review", bm).send({ ids: [a], action: "approve" })).status).toBe(403);
+    expect((await api("post", "/approvals/entries/review", tl).send({ ids: [a], action: "reject" })).status).toBe(400); // needs a reason
+    const r1 = await api("post", "/approvals/entries/review", tl).send({ ids: [b], action: "approve" });
+    expect(r1.body.days[0].result).toBe("pending");
+    const r2 = await api("post", "/approvals/entries/review", tl).send({ ids: [a], action: "reject", note: "Say what was built" });
+    expect(r2.body.days[0].result).toBe("rejected");
+    let mine = (await api("get", `/sheets/day?date=${day}`, emp)).body;
+    expect(mine.sheet.status).toBe("rejected");
+    expect(mine.entries.find((e: any) => e.id === a)).toMatchObject({ review: "rejected", review_note: "Say what was built" });
+    // Fix the rejected entry; the approved one keeps its tick, so only the fixed one needs a look.
+    expect((await api("put", "/sheets/day", emp).send({ date: day, entries: two("Built the login page") })).status).toBe(200);
+    expect((await api("post", "/sheets/day/submit", emp).send({ date: day })).body.approved).toBeUndefined();
+    mine = (await api("get", `/sheets/day?date=${day}`, emp)).body;
+    expect(mine.entries.find((e: any) => e.description === "Review").review).toBe("approved");
+    const fixed = mine.entries.find((e: any) => e.description === "Built the login page");
+    expect(fixed.review).toBeNull();
+    const r3 = await api("post", "/approvals/entries/review", tl).send({ ids: [fixed.id], action: "approve" });
+    expect(r3.body.days[0].result).toBe("approved");
+    expect((await api("get", `/sheets/day?date=${day}`, emp)).body.sheet.status).toBe("approved");
+  });
+});
