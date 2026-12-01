@@ -76,7 +76,34 @@ export const companySettingsSchema = z.object({
     dueSoonNotifyRoles: z.array(z.string()).default(["billing_manager"]),
     footer: z.string().default(""),
     emailInvoicesToClient: z.boolean().default(false),
+    /** Look of the PDF: classic (white, coloured table head), modern (colour band across the top), minimal (black and white). */
     template: z.enum(["classic", "modern", "minimal"]).default("classic"),
+    /** The invoice's own colour; empty follows the brand colour. */
+    color: z.string().regex(/^(#[0-9a-fA-F]{6})?$/).default(""),
+    showLogo: z.boolean().default(true),
+    /** Title at the top; empty means "Tax Invoice" when tax is charged, otherwise "Invoice". */
+    title: z.string().max(40).default(""),
+    /** Which columns the items table shows. Item and Amount are always there. */
+    columns: z.object({
+      sac: z.boolean().default(false),
+      hours: z.boolean().default(true),
+      rate: z.boolean().default(true),
+      tax: z.boolean().default(false),
+    }).default({}),
+    /** Services code printed on Indian GST invoices (998314: IT design and development services). */
+    sacCode: z.string().max(12).default("998314"),
+    showPlaceOfSupply: z.boolean().default(true),
+    showTotalInWords: z.boolean().default(true),
+    showPeriod: z.boolean().default(true),
+    /** Printed under the items, e.g. "Thank you for your business." */
+    notes: z.string().max(2000).default("Thank you for your business."),
+    /** Terms and conditions or policies. */
+    terms: z.string().max(4000).default(""),
+    /** How to pay: bank name, account, IFSC / SWIFT, UPI, etc. */
+    paymentDetails: z.string().max(2000).default(""),
+    paymentLink: z.string().max(500).default(""),
+    showSignature: z.boolean().default(false),
+    signatureName: z.string().max(80).default(""),
   }).default({}),
   auth: z.object({
     googleEnabled: z.boolean().default(false),

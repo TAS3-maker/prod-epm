@@ -9,11 +9,59 @@ import { audit, auditChange, snapshot } from "../lib/audit.ts";
 import { getSettings } from "../lib/settings.ts";
 import { todayIn } from "../lib/dates.ts";
 import { renderPdf } from "../lib/threads.ts";
+import { companySettingsSchema, type CompanySettings } from "../../../../packages/shared/src/index.ts";
 import { enqueueEmail } from "../lib/queue.ts";
 import { cancelInvoice, correctInvoice, createInvoice, displayStatus, recordPayment, refundInvoice } from "../services/invoices.ts";
 
 export const invoicesRouter = Router();
 invoicesRouter.use(requireFeature("projects_billing"));
+
+/**
+ * The company logo as image bytes for the PDF: an uploaded logo (a data: URL) or a PNG / JPEG at a web address.
+ * Anything else (SVG, unreachable, too big) leaves the invoice without a logo rather than failing.
+ */
+async function loadLogo(s: CompanySettings): Promise<Uint8Array | null> {
+  const url = s.branding.logoUrl?.trim();
+  if (!url || !s.invoices.showLogo) return null;
+  const data = /^data:image\/(png|jpe?g);base64,(.+)$/i.exec(url);
+  if (data) return new Uint8Array(Buffer.from(data[2], "base64"));
+  if (!/^https?:\/\//i.test(url)) return null;
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(4000) });
+    const type = r.headers.get("content-type") ?? "";
+    if (!r.ok || !/image\/(png|jpe?g)/i.test(type)) return null;
+    const buf = new Uint8Array(await r.arrayBuffer());
+    return buf.byteLength <= 2_000_000 ? buf : null;
+  } catch { return null; }
+}
+
+/**
+ * Preview of the invoice PDF with settings that aren't saved yet (Settings › Invoices). Uses the latest real invoice
+ * when there is one, otherwise a sample.
+ */
+invoicesRouter.post("/invoice-preview", requirePerm("settings.manage"), h(async (req, db, res) => {
+  const b = z.object({ invoices: z.record(z.any()).optional(), branding: z.record(z.any()).optional(), tax: z.record(z.any()).optional() }).parse(req.body ?? {});
+  const saved = await getSettings(db);
+  const s = companySettingsSchema.parse({
+    ...saved,
+    invoices: { ...saved.invoices, ...(b.invoices ?? {}), columns: { ...saved.invoices.columns, ...((b.invoices?.columns as object) ?? {}) } },
+    branding: { ...saved.branding, ...(b.branding ?? {}) },
+    tax: { ...saved.tax, ...(b.tax ?? {}) },
+  });
+  const last = (await db.query("SELECT id FROM invoices WHERE status <> 'cancelled' ORDER BY created_at DESC LIMIT 1")).rows[0];
+  const f = last ? await loadFull(db, last.id) : {
+    inv: { number: `${s.invoices.numberPrefix}0001`, issue_date: todayIn(s.locale.timezone), due_date: todayIn(s.locale.timezone), status: "unpaid", currency: s.locale.currency,
+      subtotal_minor: 4_250_00, tax_minor: 0, total_minor: 4_250_00, paid_minor: 0, period_start: null, period_end: null, notes: "" },
+    lines: [{ description: "Website design and development\nHome, about and contact pages, responsive", minutes: 6000, amount_minor: 2_500_00 },
+      { description: "Monthly maintenance", minutes: 4200, amount_minor: 1_750_00 }],
+    taxes: [], client: { name: "Sample Client", legal_name: "Sample Client Pvt Ltd", address: "221B Baker Street, London", country: "GB", email: "accounts@client.example" },
+    project: { name: "Sample project" }, payments: [],
+  };
+  const pdf = await renderPdf("invoice", s, f.inv, f.lines, f.taxes, f.client, f.project, f.payments, await loadLogo(s));
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", 'inline; filename="invoice-preview.pdf"');
+  res.send(pdf);
+}));
 const uuid = z.string().uuid();
 
 /** Invoices tab: All, Unpaid, Partially paid, Paid, Due soon, Overdue, Refunded, Cancelled. */
@@ -87,7 +135,7 @@ invoicesRouter.get("/invoices/:id", requirePerm("invoices.view"), h(async (req, 
 invoicesRouter.get("/invoices/:id/pdf", requirePerm("invoices.view"), h(async (req, db, res) => {
   const f = await loadFull(db, uuid.parse(req.params.id));
   const s = await getSettings(db);
-  const pdf = await renderPdf("invoice", s, f.inv, f.lines, f.taxes, f.client, f.project, f.payments);
+  const pdf = await renderPdf("invoice", s, f.inv, f.lines, f.taxes, f.client, f.project, f.payments, await loadLogo(s));
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `inline; filename="${f.inv.number}.pdf"`);
   res.send(pdf);
@@ -99,7 +147,7 @@ invoicesRouter.post("/invoices/:id/send", requirePerm("invoices.manage"), h(asyn
   const email = to ?? f.client.email;
   if (!email) throw notFound("This client has no email address");
   const s = await getSettings(db);
-  const pdf = await renderPdf("invoice", s, f.inv, f.lines, f.taxes, f.client, f.project, f.payments);
+  const pdf = await renderPdf("invoice", s, f.inv, f.lines, f.taxes, f.client, f.project, f.payments, await loadLogo(s));
   await enqueueEmail({
     to: email, fromName: s.branding.emailSenderName,
     subject: `Invoice ${f.inv.number} from ${s.branding.displayName}`,

@@ -8,7 +8,8 @@ import { api, del, download, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
 import { Button, Card, Checkbox, ErrorNote, Field, HoursInput, Input, Modal, PageHeader, Pill, Select, SideNavLayout, Spinner, Table, Textarea, useToast } from "../components/ui";
 import { Appearance } from "./Appearance";
-import { ArrowDownUp, BellRing, Building2, CalendarDays, Clock3, CreditCard, DatabaseBackup, History, Palette, Receipt, ShieldCheck, Sparkles } from "lucide-react";
+import { InvoiceDesign } from "./InvoiceDesign";
+import { ArrowDownUp, BellRing, FileText, Building2, CalendarDays, Clock3, CreditCard, DatabaseBackup, History, Palette, Receipt, ShieldCheck, Sparkles } from "lucide-react";
 import { Exports } from "./Insights";
 import { AlertsTab, DangerZone, EszyInvoices, LeaveTypesTab, PolicyExtras, RestoreCard, SecurityFields } from "./SettingsExtra";
 import { BACKUP_HINTS } from "./backupHints";
@@ -23,7 +24,7 @@ export function SettingsPage() {
   useEffect(() => { if (t === "lists") nav("/masters", { replace: true }); if (t === "permissions") nav("/roles", { replace: true }); }, [t, nav]);
   const sm = can("settings.manage");
   const groups = [
-    { label: "Company", items: [...(sm ? [{ id: "general", label: "Company and brand", icon: <Building2 /> }, { id: "appearance", label: "Appearance", icon: <Palette /> }, { id: "policies", label: "Work policies", icon: <Clock3 /> }, { id: "billing", label: "Tax and invoices", icon: <Receipt /> }] : [])] },
+    { label: "Company", items: [...(sm ? [{ id: "general", label: "Company and brand", icon: <Building2 /> }, { id: "appearance", label: "Appearance", icon: <Palette /> }, { id: "policies", label: "Work policies", icon: <Clock3 /> }, { id: "billing", label: "Tax and invoices", icon: <Receipt /> }, { id: "invoice-design", label: "Invoice design", icon: <FileText /> }] : [])] },
     { label: "Security and assistant", items: [...(sm ? [{ id: "signin", label: "Sign-in and security", icon: <ShieldCheck /> }, { id: "assistant", label: "Assistant", icon: <Sparkles /> }, { id: "alerts", label: "Alerts", icon: <BellRing /> }] : [])] },
     { label: "People", items: [...(can("leave.manage") ? [{ id: "leave", label: "Leave types", icon: <CalendarDays /> }] : [])] },
     { label: "Data", items: [...(can("import_export") ? [{ id: "data", label: "Import and export", icon: <ArrowDownUp /> }] : []), ...(sm ? [{ id: "backups", label: "Backups", icon: <DatabaseBackup /> }] : []), ...(can("audit.view") ? [{ id: "audit", label: "Change history", icon: <History /> }] : [])] },
@@ -37,7 +38,7 @@ export function SettingsPage() {
       <PageHeader title="Settings" sub="Company-wide choices. Masters, and roles and permissions, have their own pages in the menu." />
       <SideNavLayout groups={groups} value={tab} onChange={(id) => nav(`/settings/${id}`)}>
         <h2 className="mb-4 text-[18px] font-bold">{title}</h2>
-        {["general", "appearance", "policies", "billing", "signin", "backups"].includes(tab) && <CompanySettings section={tab} />}
+        {["general", "appearance", "policies", "billing", "invoice-design", "signin", "backups"].includes(tab) && <CompanySettings section={tab} />}
         {tab === "leave" && <LeaveTypesTab />}
         {tab === "assistant" && <AssistantSettings />}
         {tab === "alerts" && <AlertsTab />}
@@ -71,7 +72,7 @@ function CompanySettings({ section }: { section: string }) {
     <Card title="Company and brand" className="max-w-3xl">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Display name"><Input value={b.displayName} onChange={(e) => up("branding", { displayName: e.target.value })} /></Field>
-        <Field label="Logo URL" hint="A square PNG or SVG works best"><Input value={b.logoUrl} onChange={(e) => up("branding", { logoUrl: e.target.value })} /></Field>
+        <Field label="Logo URL" hint="Or upload one under Invoice design. PNG or JPG shows on invoices too."><Input value={b.logoUrl.startsWith("data:") ? "" : b.logoUrl} placeholder={b.logoUrl.startsWith("data:") ? "Uploaded logo in use" : "https://"} onChange={(e) => up("branding", { logoUrl: e.target.value })} /></Field>
         <Field label="Main colour"><div className="flex gap-2"><input type="color" value={b.primaryColor} onChange={(e) => up("branding", { primaryColor: e.target.value })} className="h-11 w-14 rounded border border-[var(--line)]" /><Input value={b.primaryColor} onChange={(e) => up("branding", { primaryColor: e.target.value })} /></div></Field>
         <Field label="Accent colour"><div className="flex gap-2"><input type="color" value={b.accentColor} onChange={(e) => up("branding", { accentColor: e.target.value })} className="h-11 w-14 rounded border border-[var(--line)]" /><Input value={b.accentColor} onChange={(e) => up("branding", { accentColor: e.target.value })} /></div></Field>
         <Field label="Email sender name"><Input value={b.emailSenderName} onChange={(e) => up("branding", { emailSenderName: e.target.value })} /></Field>
@@ -106,6 +107,7 @@ function CompanySettings({ section }: { section: string }) {
     </Card>
   );
 
+  if (section === "invoice-design") return <InvoiceDesign s={s} up={up} save={() => save(["invoices", "branding"])} busy={busy} err={err} />;
   if (section === "billing") return (
     <div className="grid max-w-3xl gap-5">
       <Card title="Tax">
@@ -137,7 +139,6 @@ function CompanySettings({ section }: { section: string }) {
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Number prefix"><Input value={i.numberPrefix} onChange={(e) => up("invoices", { numberPrefix: e.target.value })} /></Field>
           <Field label="Default due days"><Input type="number" min={0} value={i.defaultDueDays} onChange={(e) => up("invoices", { defaultDueDays: Number(e.target.value) })} /></Field>
-          <Field label="Invoice design"><Select value={i.template} onChange={(e) => up("invoices", { template: e.target.value })}><option value="classic">Classic: coloured header bar</option><option value="modern">Modern: large title and accent band</option><option value="minimal">Minimal: black and white</option></Select></Field>
           <Field label="Due soon (days before)" hint="Each project can override this"><Input type="number" min={0} max={60} value={i.dueSoonDays} onChange={(e) => up("invoices", { dueSoonDays: Number(e.target.value) })} /></Field>
         </div>
         <div className="mt-4 grid gap-3">
@@ -146,7 +147,7 @@ function CompanySettings({ section }: { section: string }) {
           <div><div className="mb-1 text-sm font-semibold">Who is told about due soon and overdue invoices</div>
             <div className="flex flex-wrap gap-4">{[["billing_manager", "Billing Manager"], ["admin", "Admin"], ["project_manager", "Project Manager"]].map(([key, label]) => <Checkbox key={key} label={label} checked={i.dueSoonNotifyRoles.includes(key)} onChange={(v) => up("invoices", { dueSoonNotifyRoles: v ? [...i.dueSoonNotifyRoles, key] : i.dueSoonNotifyRoles.filter((x: string) => x !== key) })} />)}</div>
           </div>
-          <Field label="Invoice footer"><Textarea value={i.footer} onChange={(e) => up("invoices", { footer: e.target.value })} placeholder="Bank details, payment terms" /></Field>
+          <p className="text-[13px] text-[var(--muted)]">The invoice's look (template, colour, logo, columns, notes, payment details and terms) is under <a className="font-semibold text-[var(--brand)] hover:underline" href="/settings/invoice-design">Invoice design</a>.</p>
         </div>
       </Card>
       <ErrorNote error={err} />

@@ -30,7 +30,7 @@ async function nextNumber(db: Db, prefix: string) {
 
 /** Creates an invoice with tax, links its billing lines and hours, and records money already received. */
 export async function createInvoice(db: Db, settings: CompanySettings, inv: NewInvoice) {
-  const p = (await db.query("SELECT p.*, c.country AS client_country, c.state AS client_state, c.email AS client_email, c.name AS client_name FROM projects p JOIN clients c ON c.id = p.client_id WHERE p.id = $1", [inv.projectId])).rows[0];
+  const p = (await db.query("SELECT p.*, c.country AS client_country, c.state AS client_state, c.email AS client_email, c.name AS client_name, c.due_days AS client_due_days FROM projects p JOIN clients c ON c.id = p.client_id WHERE p.id = $1", [inv.projectId])).rows[0];
   if (!p) throw notFound("Project not found");
   const gross = inv.lines.reduce((a, l) => a + l.amountMinor, 0);
   if (gross <= 0) throw badRequest("An invoice needs an amount above zero");
@@ -44,7 +44,8 @@ export async function createInvoice(db: Db, settings: CompanySettings, inv: NewI
     if (taxes.length && diff) taxes[taxes.length - 1].amountMinor += diff;
   }
   const taxTotal = taxes.reduce((a, t) => a + t.amountMinor, 0);
-  const dueDays = inv.dueDays ?? p.due_days ?? settings.invoices.defaultDueDays;
+  // Payment terms: this invoice's own, else the project's, else the client's, else the company default.
+  const dueDays = inv.dueDays ?? p.due_days ?? p.client_due_days ?? settings.invoices.defaultDueDays;
   const number = await nextNumber(db, settings.invoices.numberPrefix);
   const row = (
     await db.query(
