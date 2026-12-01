@@ -13,7 +13,7 @@ import { SheetDays } from "../components/SheetDays";
 import { ClampText } from "../components/RichEditor";
 import { EntryReviewButtons, ReviewBadge, useEntryReview } from "../components/EntryReview";
 import {
-  Button, Card, DataTable, DateRange, Empty, ErrorNote, PageHeader, Pager, Pill, SearchInput, Select, Spinner, Stat, StatGrid, Table, Tabs, cx, fmtDate, fmtDateTime, hrs, rangeFor, useConfirm, usePaged, useRange, RichText } from "../components/ui";
+  Button, Card, Combobox, DataTable, DateRange, Empty, ErrorNote, PageHeader, Pager, Pill, SearchInput, Select, Spinner, Stat, StatGrid, Table, Tabs, cx, fmtDate, fmtDateTime, hrs, rangeFor, useConfirm, usePaged, useRange, RichText } from "../components/ui";
 
 /** Sheet approvals: waiting sheets grouped by person, history, backdate requests, not-tracked hours and unfilled sheets. */
 export function Approvals() {
@@ -93,7 +93,7 @@ function Pending({ sheets, loading }: { sheets?: any[]; loading: boolean }) {
       </StatGrid>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <SearchInput value={search} onChange={setSearch} placeholder="Search person, project, client, work type or date" className="w-full sm:w-96" />
-        <Select value={project} onChange={(e) => setProject(e.target.value)} className="w-52" aria-label="Project"><option value="">All projects</option>{projects.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</Select>
+        <div className="w-60"><Combobox value={project || null} onChange={(v) => setProject(v ?? "")} options={projects.map(([id, n]) => ({ value: String(id), label: String(n) }))} placeholder="All projects" searchPlaceholder="Search projects" aria-label="Project" /></div>
         <Select value={order} onChange={(e) => setOrder(e.target.value as any)} className="w-40" aria-label="Order"><option value="old">Oldest first</option><option value="new">Newest first</option></Select>
       </div>
       <ErrorNote error={err} />

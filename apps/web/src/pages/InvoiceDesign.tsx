@@ -124,10 +124,10 @@ export function InvoiceDesign({ s, up, save, busy, err }: { s: any; up: (sec: st
 
         <Card title="Notes, payment and terms" sub="Printed on every invoice.">
           <div className="grid gap-4">
-            <Field label="Notes to the client"><Textarea plain rows={2} value={i.notes} onChange={(e) => up("invoices", { notes: e.target.value })} placeholder="Thank you for your business." /></Field>
-            <Field label="Payment details" hint="Bank name, account name and number, IFSC / SWIFT, UPI ID"><Textarea plain rows={4} value={i.paymentDetails} onChange={(e) => up("invoices", { paymentDetails: e.target.value })} placeholder={"Bank: HDFC Bank\nAccount name: …\nAccount no: …\nIFSC: … · SWIFT: …"} /></Field>
+            <Field label="Notes to the client"><Textarea rows={2} value={i.notes} onChange={(e) => up("invoices", { notes: e.target.value })} placeholder="Thank you for your business." /></Field>
+            <Field label="Payment details" hint="Bank name, account name and number, IFSC / SWIFT, UPI ID"><Textarea rows={4} value={i.paymentDetails} onChange={(e) => up("invoices", { paymentDetails: e.target.value })} placeholder={"Bank: HDFC Bank\nAccount name: …\nAccount no: …\nIFSC: … · SWIFT: …"} /></Field>
             <Field label="Pay online link" hint="Stripe, PayPal, Razorpay or any payment page"><Input value={i.paymentLink} onChange={(e) => up("invoices", { paymentLink: e.target.value })} placeholder="https://" /></Field>
-            <Field label="Terms and conditions / policies"><Textarea plain rows={4} value={i.terms} onChange={(e) => up("invoices", { terms: e.target.value })} placeholder="Payment is due within the terms above. Late payments carry 1.5% interest per month." /></Field>
+            <Field label="Terms and conditions / policies"><Textarea rows={4} value={i.terms} onChange={(e) => up("invoices", { terms: e.target.value })} placeholder="Payment is due within the terms above. Late payments carry 1.5% interest per month." /></Field>
             <Field label="Footer" hint="Small print at the bottom of every page, e.g. company registration number"><Input value={i.footer} onChange={(e) => up("invoices", { footer: e.target.value })} /></Field>
             <div className="grid gap-3 sm:grid-cols-2">
               <Checkbox label="Signature line" checked={i.showSignature} onChange={(v) => up("invoices", { showSignature: v })} />
