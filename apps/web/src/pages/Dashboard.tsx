@@ -133,7 +133,7 @@ export function Dashboard() {
         <div className="grid content-start gap-5">
           {e.teamWeek && (
             <Card title={range.preset === "week" ? "Team this week" : `Team ${period}`}
-              sub={`${hrs2(e.teamWeek.logged)} logged of ${hrs2(e.teamWeek.expected)} expected${e.teamWeek.expected ? ` (${Math.round((e.teamWeek.logged / e.teamWeek.expected) * 100)}%)` : ""} · ${Number(e.teamWeek.unfilled).toLocaleString()} unfilled ${e.teamWeek.unfilled === 1 ? "day" : "days"}`} actions={<CardLink to="/approvals?tab=team">Team today</CardLink>}>
+              sub={`${hrs2(e.teamWeek.logged)} logged of ${hrs2(e.teamWeek.expected)} expected${e.teamWeek.expected ? ` (${Math.round((e.teamWeek.logged / e.teamWeek.expected) * 100)}%)` : ""} · ${Number(e.teamWeek.unfilled).toLocaleString()} unfilled ${e.teamWeek.unfilled === 1 ? "day" : "days"}`} actions={<CardLink to="/reports?tab=unfilled">Unfilled sheets</CardLink>}>
               <ul className="grid gap-3">
                 {e.teamWeek.low.map((p: any) => (
                   <li key={p.user_id} className="text-[13px]"><div className="mb-1 flex justify-between gap-2"><Link to={`/people/${p.user_id}?tab=timesheet`} className="truncate font-medium hover:underline">{p.name}</Link><span className="shrink-0 whitespace-nowrap tabnum text-[var(--muted)]">{p.fill == null ? "—" : `${Math.round(p.fill)}%`}{p.unfilled ? ` · ${p.unfilled} missing` : ""}</span></div><Progress pct={p.fill ?? 0} tone={(p.fill ?? 0) < 60 ? "late" : (p.fill ?? 0) < 90 ? "amber" : "paid"} /></li>
