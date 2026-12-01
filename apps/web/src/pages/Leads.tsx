@@ -68,7 +68,7 @@ export function Leads() {
     <>
       <PageHeader title="Leads" sub={can("leads.view_all") ? "Every lead in the company. New leads wait for the Sales TL's approval before anyone works on them." : "Leads you brought in, and leads assigned to you to call."}
         actions={<>
-          <Segmented value={view} onChange={setView} options={[{ id: "list", label: "List" }, { id: "board", label: "Pipeline" }]} />
+          <Segmented<"list" | "board"> value={view} onChange={setView} options={[{ id: "list", label: "List" }, { id: "board", label: "Pipeline" }]} />
           {can("leads.create") && <Button onClick={() => setOpen(true)}><Plus />New lead</Button>}
         </>} />
       {approver && pending > 0 && tab !== "pending_approval" && (

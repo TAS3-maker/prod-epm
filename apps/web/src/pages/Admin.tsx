@@ -58,7 +58,7 @@ export function RolesPage() {
   return (
     <>
       <PageHeader title="Roles and permissions" sub="Roles give a set of permissions. You can also change one person's access without changing their role."
-        actions={<Segmented value={view} onChange={setView} options={[{ id: "roles", label: <span className="flex items-center gap-1.5"><ShieldCheck className="size-4" />By role</span> }, { id: "people", label: <span className="flex items-center gap-1.5"><Users className="size-4" />By person</span> }]} />} />
+        actions={<Segmented<"roles" | "people"> value={view} onChange={setView} options={[{ id: "roles", label: <span className="flex items-center gap-1.5"><ShieldCheck className="size-4" />By role</span> }, { id: "people", label: <span className="flex items-center gap-1.5"><Users className="size-4" />By person</span> }]} />} />
       {view === "roles" ? <ByRole editable={can("roles.manage")} /> : <ByPerson editable={can("roles.manage")} />}
     </>
   );

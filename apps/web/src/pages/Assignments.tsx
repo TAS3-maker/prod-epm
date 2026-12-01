@@ -46,7 +46,7 @@ export function Assignments() {
     <>
       <PageHeader title="Project assignments" sub={mode === "pm" ? "Give each project its Team Leads. Each TL then assigns the members who log hours." : "Assign members to the projects you lead. Only members can log hours on a project."}
         actions={<>
-          {hasPm && hasTl && <Segmented value={view} onChange={setView} options={[{ id: "pm", label: "As Project Manager" }, { id: "tl", label: "As Team Lead" }]} />}
+          {hasPm && hasTl && <Segmented<"pm" | "tl"> value={view} onChange={setView} options={[{ id: "pm", label: "As Project Manager" }, { id: "tl", label: "As Team Lead" }]} />}
           {can("projects.manage") && <Button variant="secondary" onClick={() => setTransfer(true)}><ArrowRightLeft />Transfer projects</Button>}
         </>} />
       {!list.length ? (
