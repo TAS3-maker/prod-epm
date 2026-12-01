@@ -325,7 +325,7 @@ export function LeadDetail() {
   const [modal, setModal] = useState<null | "edit" | "won" | "lost" | "approve" | "reject">(null);
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  if (q.isLoading || !q.data) return <Spinner />;
+  if (q.isLoading || !q.data) return <Spinner page />;
   const l = q.data;
   const cur = me!.settings.locale.currency;
   const uid = me!.user.id;

@@ -386,7 +386,7 @@ export function NewProject() {
     </section>
   );
 
-  if (editId && (editing.isLoading || !editing.data)) return <Spinner />;
+  if (editId && (editing.isLoading || !editing.data)) return <Spinner page />;
   return (
     <>
       <button onClick={() => nav(editId ? `/projects/${editId}` : "/projects")} className="mb-4 inline-flex items-center gap-1.5 text-[14px] font-semibold text-[var(--muted)] hover:text-[var(--text)]"><ArrowLeft className="size-4" />{editId ? "Back to the project" : "Back to projects"}</button>

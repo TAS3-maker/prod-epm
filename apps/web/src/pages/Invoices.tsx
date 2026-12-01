@@ -139,7 +139,7 @@ export function InvoiceDetail() {
   const [cancelReason, setCancelReason] = useState("");
   const nav = useNavigate();
   const [due, setDue] = useState("");
-  if (q.isLoading || !q.data) return <Spinner />;
+  if (q.isLoading || !q.data) return <Spinner page />;
   const i = q.data;
   const money = (m: number | null | undefined) => im(i, m);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: me!.settings.locale.timezone }).format(new Date());

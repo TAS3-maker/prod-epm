@@ -146,7 +146,7 @@ function Credits() {
   const types = useQuery({ queryKey: ["leave-types"], queryFn: () => get<any[]>("/leave/types") });
   const [edit, setEdit] = useState<any | null>(null);
   const act = useAction();
-  if (q.isLoading || !q.data) return <Spinner />;
+  if (q.isLoading || !q.data) return <Spinner page />;
   const people = q.data.people.filter((p: any) => !status || p.employment_status === status);
   const day = q.data.dailyMinutes;
   const paidTypes = (types.data ?? []).filter((t) => t.paid && t.active);

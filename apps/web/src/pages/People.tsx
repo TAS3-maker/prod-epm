@@ -185,6 +185,10 @@ export function EmployeeForm({ open, user, onClose }: { open: boolean; user: any
             <Field label="Roles" hint={can("roles.manage") ? "Type a new role name and press Enter to add it (it starts with Employee access; set its permissions in Settings → Roles and permissions)." : "Roles decide what someone can see and do."}>
               <MultiSelect value={v.roleIds} onChange={(x) => set({ roleIds: x })} options={opts(roles.data)} placeholder="Add a role" onCreate={can("roles.manage") ? addRole : undefined} />
             </Field>
+            <p className="-mb-1 rounded-xl bg-[var(--bg)] px-3 py-2 text-[12.5px] text-[var(--muted)]">
+              <b className="text-[var(--text)]">Optional.</b> Team, department and reporting manager aren't required. Fill them in to suit the person's role:
+              most employees sit in a team (their TL approves their sheets and leave), while admins, HR and billing can be left without one.
+            </p>
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Team"><Combobox value={v.teamId} onChange={(x) => set({ teamId: x })} options={opts(teams.data, "name", "lead_name")} placeholder="No team" /></Field>
               <Field label="Department"><Combobox value={v.departmentId} onChange={(x) => set({ departmentId: x })} options={opts(depts.data)} placeholder="No department" /></Field>
@@ -284,7 +288,7 @@ function Teams() {
   const [sel, setSel] = useState<string | null>(null);
   const confirm = useConfirm();
   const act = useAction();
-  if (teams.isLoading) return <Spinner />;
+  if (teams.isLoading) return <Spinner page />;
   const list = teams.data ?? [];
   const current = list.find((t) => t.id === sel) ?? list[0];
   if (!list.length) return <Empty icon={<Users />} title="No teams yet" action={can("teams.manage") && <Button onClick={() => setEdit({})}><Plus />Create a team</Button>}>A team has a Team Lead who approves its members' sheets and leave.</Empty>;

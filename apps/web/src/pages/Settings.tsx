@@ -58,7 +58,7 @@ function CompanySettings({ section }: { section: string }) {
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (q.data) setS(structuredClone(q.data)); }, [q.data]);
-  if (!s) return <Spinner />;
+  if (!s) return <Spinner page />;
   const up = (sec: string, patch: any) => setS((x: any) => ({ ...x, [sec]: { ...x[sec], ...patch } }));
   const save = async (sections: string[]) => {
     setBusy(true); setErr(null);
@@ -221,7 +221,7 @@ export function Permissions() {
   const [err, setErr] = useState<unknown>(null);
   const role = roles.data?.find((r) => r.id === (sel ?? roles.data?.[0]?.id));
   useEffect(() => { if (role) setDraft({ name: role.name, permissions: role.permissions }); }, [role?.id, roles.data]); // eslint-disable-line
-  if (!roles.data || !catalog.data || !role || !draft) return <Spinner />;
+  if (!roles.data || !catalog.data || !role || !draft) return <Spinner page />;
   const groups = Object.entries(catalog.data.permissions as Record<string, string>).reduce<Record<string, [string, string][]>>((a, [k, v]) => { const g = k.split(".")[0]; (a[g] ??= []).push([k, v]); return a; }, {});
   const save = async () => { setErr(null); try { await put(`/roles/${role.id}`, role.key === "admin" ? { name: draft.name } : draft); toast("Role saved"); qc.invalidateQueries({ queryKey: ["roles"] }); } catch (e) { setErr(e); } };
   return (
@@ -289,7 +289,7 @@ function Subscription() {
   const [f, setF] = useState({ planCode: "", interval: "month", seats: 5, provider: "" });
   const [err, setErr] = useState<unknown>(null);
   const [cancel, setCancel] = useState(false);
-  if (!q.data) return <Spinner />;
+  if (!q.data) return <Spinner page />;
   const d = q.data;
   const sub = d.subscription;
   const priced = d.plans.filter((p: any) => p.price_month_minor > 0 || p.price_year_minor > 0);

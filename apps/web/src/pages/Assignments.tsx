@@ -22,7 +22,7 @@ export function Assignments() {
   const [tab, setTab] = useState("unassigned");
   const [edit, setEdit] = useState<any | null>(null);
   const [transfer, setTransfer] = useState(false);
-  if (q.isLoading || !q.data) return <Spinner />;
+  if (q.isLoading || !q.data) return <Spinner page />;
   const uid = me!.user.id;
   const all: any[] = q.data.projects;
   const asPm = all.filter((p) => can("projects.manage") || p.pm_user_id === uid);

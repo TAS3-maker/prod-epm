@@ -188,7 +188,7 @@ export function AlertsTab() {
   const users = useQuery({ queryKey: ["users"], queryFn: () => get<any[]>("/users") });
   const [edit, setEdit] = useState<any>(null);
   const [err, setErr] = useState<unknown>(null);
-  if (!q.data) return <Spinner />;
+  if (!q.data) return <Spinner page />;
   const events: Record<string, { label: string; threshold?: string }> = q.data.events;
   const save = async () => {
     setErr(null);
