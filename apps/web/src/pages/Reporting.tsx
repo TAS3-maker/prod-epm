@@ -9,7 +9,7 @@ import { pct, useDepartments, useTeams } from "../lib/hooks";
 import { BarChart, CATS, SplitBar } from "../components/Charts";
 import { AttendanceGrid, AttendanceLegend, HourCards } from "../components/Timesheets";
 import {
-  Button, Card, DataTable, DateRange, Input, PageHeader, Pill, Progress, Segmented, Select, Spinner, Stat, StatGrid, Tabs, fmtDate, hrs, iso, useRange, type Column, type Range,
+  Button, Card, DataTable, DateRange, Input, PageHeader, Pill, Progress, Segmented, Select, Spinner, Stat, StatGrid, Tabs, useView, fmtDate, hrs, iso, useRange, type Column, type Range,
 } from "../components/ui";
 import { LeaveReporting, TimesheetManager } from "./ReportingExtra";
 
@@ -81,6 +81,7 @@ function TeamReporting() {
   const [range, setRange] = useRange("month");
   const [team, setTeam] = useState("");
   const [dept, setDept] = useState("");
+  const [view, setView] = useView<"teams" | "people">("teams", ["teams", "people"]);
   const q = useQuery({ queryKey: ["rep-util", range.from, range.to, team, dept], queryFn: () => get(`/reporting/utilization${qs({ from: range.from, to: range.to, teamId: team, departmentId: dept })}`) });
   const trend = useQuery({ queryKey: ["rep-trend", range.from, range.to, team, dept], queryFn: () => get(`/reporting/trend${qs({ from: range.from, to: range.to, teamId: team, departmentId: dept })}`) });
   const d = q.data;
@@ -94,10 +95,11 @@ function TeamReporting() {
             {trend.data && <BarChart title="" data={trend.data.days.filter((x: any) => x.expected || x.logged)} x={(x) => fmtDate(x.date, { day: "numeric", month: "short" })} height={210}
               series={[{ key: "expected", label: "Expected", color: "var(--series-6)" }, { key: "approved", label: "Approved", color: "var(--series-1)" }, { key: "pending", label: "Waiting", color: "var(--series-4)" }]} format={(v) => formatMinutes(v)} />}
           </Card>
-          {!team && (
+          {!team && <div className="mb-3"><Segmented<"teams" | "people"> value={view} onChange={setView} options={[{ id: "teams", label: "Teams", count: d.teams.length }, { id: "people", label: "People", count: d.people.length }]} /></div>}
+          {!team && view === "teams" && (
             <Card title="Teams" sub="Click a team to see its people" className="mb-6" pad={false}>
               <div className="p-5 pt-0">
-                <DataTable dateFilter={false} rows={d.teams} rowKey={(t: any) => t.team_id ?? "none"} search={false} onRowClick={(t: any) => t.team_id && setTeam(t.team_id)} exportName="team-reporting"
+                <DataTable dateFilter={false} rows={d.teams} rowKey={(t: any) => t.team_id ?? "none"} search={false} onRowClick={(t: any) => { if (t.team_id) { setTeam(t.team_id); setView("people"); } }} exportName="team-reporting"
                   columns={[
                     { key: "n", header: "Team", cell: (t: any) => <><span className="font-semibold">{t.team_name}</span><div className="text-[12px] text-[var(--muted)]">TL: {t.lead_name ?? "—"} · {t.people} people</div></>, sort: (t: any) => t.team_name, text: (t: any) => t.team_name },
                     { key: "e", header: "Expected", cell: (t: any) => hrs(t.expected), align: "right", sort: (t: any) => t.expected, text: (t: any) => String(t.expected / 60) },
@@ -110,9 +112,9 @@ function TeamReporting() {
               </div>
             </Card>
           )}
-          <Card title={team ? `${d.teams[0]?.team_name ?? "Team"}: people` : "People"} actions={team && <Button size="sm" variant="secondary" onClick={() => setTeam("")}>All teams</Button>} pad={false}>
+          {(team || view === "people") && <Card title={team ? `${d.teams[0]?.team_name ?? "Team"}: people` : "People"} actions={team && <Button size="sm" variant="secondary" onClick={() => setTeam("")}>All teams</Button>} pad={false}>
             <div className="p-5 pt-0"><DataTable dateFilter={false} rows={d.people} rowKey={(p: any) => p.user_id} columns={personCols(nav)} exportName="people-reporting" searchPlaceholder="Search people" onRowClick={(p: any) => nav(`/people/${p.user_id}?tab=timesheet`)} /></div>
-          </Card>
+          </Card>}
         </>
       )}
     </>
@@ -125,6 +127,7 @@ function SheetReporting() {
   const [range, setRange] = useRange("month");
   const [team, setTeam] = useState("");
   const [dept, setDept] = useState("");
+  const [view, setView] = useView<"overview" | "people">("overview", ["overview", "people"]);
   const q = useQuery({ queryKey: ["rep-util", range.from, range.to, team, dept], queryFn: () => get(`/reporting/utilization${qs({ from: range.from, to: range.to, teamId: team, departmentId: dept })}`) });
   const d = q.data;
   const attention = useMemo(() => (d?.teams ?? []).filter((t: any) => t.expected).map((t: any) => ({ ...t, noWorkShare: t.logged ? (t.no_work / t.logged) * 100 : 0 })).sort((a: any, b: any) => b.noWorkShare - a.noWorkShare || (a.utilization ?? 0) - (b.utilization ?? 0)).slice(0, 4), [d]);
@@ -145,6 +148,8 @@ function SheetReporting() {
             <Stat label="Refunded hours" value={hrs(d.totals.refunded ?? 0)} tone={d.totals.refunded ? "late" : undefined} info="Hours on invoices that were refunded to the client." onClick={() => nav("/reports?tab=timesheets")} />
             <Stat label="Cancelled invoice hours" value={hrs(d.totals.cancelled ?? 0)} tone={d.totals.cancelled ? "amber" : undefined} info="Hours that were on a cancelled invoice and haven't been billed again yet." onClick={() => nav("/reports?tab=timesheets")} />
           </StatGrid>
+          <div className="mb-3"><Segmented<"overview" | "people"> value={view} onChange={setView} options={[{ id: "overview", label: "By team" }, { id: "people", label: "People", count: d.people.length }]} /></div>
+          {view === "overview" ? (
           <div className="mb-6 grid gap-5 lg:grid-cols-[1.4fr_1fr]">
             <Card title="Hours by team" sub="Approved hours by kind of work">
               <ul className="grid gap-4">
@@ -169,8 +174,10 @@ function SheetReporting() {
               </ul>
             </Card>
           </div>
+          ) : (
           <DataTable dateFilter={false} rows={d.people} rowKey={(p: any) => p.user_id} columns={[...personCols(nav).slice(0, 7), { key: "of", header: "Offline", cell: (p: any) => hrs(p.offline), align: "right", sort: (p: any) => p.offline }, { key: "h", header: "Holiday", cell: (p: any) => hrs(p.holiday), align: "right" }, ...personCols(nav).slice(7)]}
             exportName="sheet-reporting" searchPlaceholder="Search people" onRowClick={(p: any) => nav(`/people/${p.user_id}?tab=timesheet`)} />
+          )}
         </>
       )}
     </>
@@ -295,12 +302,16 @@ function Revenue() {
   const { money } = useSession();
   const q = useQuery({ queryKey: ["rep-revenue"], queryFn: () => get<any[]>("/reports/revenue") });
   const rows = [...(q.data ?? [])].reverse();
+  const [view, setView] = useView<"chart" | "table">("chart", ["chart", "table"]);
   return q.isLoading ? <Spinner /> : (
     <>
-      <Card title="Invoiced and collected by month" className="mb-5">
+      <div className="mb-3"><Segmented<"chart" | "table"> value={view} onChange={setView} options={[{ id: "chart", label: "Chart" }, { id: "table", label: "Table", count: rows.length }]} /></div>
+      {view === "chart" ? (
+      <Card title="Invoiced and collected by month">
         <BarChart title="" data={rows} x={(r) => new Date(`${r.month}-01T00:00:00`).toLocaleDateString(undefined, { month: "short", year: "2-digit" })} height={220}
           series={[{ key: "invoiced_minor", label: "Invoiced (before tax)", color: "var(--series-1)" }, { key: "collected_minor", label: "Collected", color: "var(--series-2)" }]} format={(v) => money(v)} />
       </Card>
+      ) : (
       <DataTable dateFilter={false} rows={q.data} rowKey={(r: any) => r.month} search={false} exportName="revenue-by-month"
         columns={[
           { key: "m", header: "Month", cell: (r: any) => <span className="font-semibold">{new Date(`${r.month}-01T00:00:00`).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span>, sort: (r: any) => r.month, text: (r: any) => r.month },
@@ -310,6 +321,7 @@ function Revenue() {
           { key: "r", header: "Refunded", cell: (r: any) => money(r.refunded_minor), align: "right", text: (r: any) => String(Number(r.refunded_minor ?? 0) / 100) },
           { key: "n", header: "Invoices", cell: (r: any) => r.invoices, align: "right", text: (r: any) => String(r.invoices) },
         ]} />
+      )}
     </>
   );
 }

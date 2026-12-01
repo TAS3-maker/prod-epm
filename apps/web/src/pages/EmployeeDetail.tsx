@@ -14,13 +14,14 @@ import { BarChart, RankList, CATS, SplitBar } from "../components/Charts";
 import { Avatar } from "../components/Avatar";
 import { AttendanceLegend, HourCards, MonthCalendar } from "../components/Timesheets";
 import { SheetDays, daysFromEntries } from "../components/SheetDays";
-import { Button, Card, DataTable, LinkButton, DateRange, DetailList, PageHeader, Pager, Pill, Spinner, Stat, Tabs, fmtDate, hrs, rangeFor, usePaged, useRange } from "../components/ui";
+import { Button, Card, DataTable, LinkButton, DateRange, DetailList, PageHeader, Pager, Pill, Segmented, Spinner, Stat, Tabs, fmtDate, hrs, rangeFor, usePaged, useRange, useView } from "../components/ui";
 import { EmployeeForm } from "./People";
 
 export function EmployeeDetail() {
   const { id } = useParams();
   const { can, me, money } = useSession();
   const [params, setParams] = useSearchParams();
+  const [lv, setLv] = useView<"leave" | "wfh">("leave", ["leave", "wfh"]);
   const tab = params.get("tab") ?? "overview";
   const [range, setRange] = useRange("month");
   const [edit, setEdit] = useState(false);
@@ -171,8 +172,10 @@ export function EmployeeDetail() {
       )}
 
       {tab === "leave" && (
-        <div className="grid gap-5">
-          <DataTable dateFilter={false} rows={d.leaves} rowKey={(l: any) => l.id} exportName={`${u.name}-leave`} searchPlaceholder="Search leave"
+        <div>
+          <div className="mb-3"><Segmented<"leave" | "wfh"> value={lv} onChange={setLv} options={[{ id: "leave", label: "Leave", count: d.leaves.length }, { id: "wfh", label: "Work from home", count: d.wfh.length }]} /></div>
+          {lv === "leave" ? (
+          <DataTable key="leave" dateFilter={false} rows={d.leaves} rowKey={(l: any) => l.id} exportName={`${u.name}-leave`} searchPlaceholder="Search leave"
             columns={[
               { key: "d", header: "Dates", cell: (l: any) => <>{fmtDate(l.start_date)}{l.end_date !== l.start_date && ` – ${fmtDate(l.end_date)}`}</>, sort: (l: any) => l.start_date, text: (l: any) => l.start_date },
               { key: "t", header: "Type", cell: (l: any) => <>{l.leave_type}<div className="text-[12.5px] text-[var(--muted)]">{partLabel(l)}</div></>, sort: (l: any) => l.leave_type, text: (l: any) => l.leave_type },
@@ -180,15 +183,15 @@ export function EmployeeDetail() {
               { key: "r", header: "Reason", cell: (l: any) => l.reason || "—", text: (l: any) => l.reason },
               { key: "s", header: "Status", cell: (l: any) => <Pill status={l.status} />, sort: (l: any) => l.status, text: (l: any) => l.status },
             ]} />
-          <Card title="Work from home">
-            <DataTable dateFilter={false} rows={d.wfh} rowKey={(w: any) => w.id} search={false} empty="No WFH requests."
+          ) : (
+          <DataTable key="wfh" dateFilter={false} rows={d.wfh} rowKey={(w: any) => w.id} searchPlaceholder="Search WFH" empty="No WFH requests."
               columns={[
                 { key: "d", header: "Date", cell: (w: any) => fmtDate(w.date), sort: (w: any) => w.date },
                 { key: "k", header: "Kind", cell: (w: any) => (w.kind === "full" ? "Full day" : w.kind === "half" ? "Half day" : `${formatMinutes(w.minutes ?? 0)} from home`) },
                 { key: "r", header: "Reason", cell: (w: any) => w.reason || "—" },
                 { key: "s", header: "Status", cell: (w: any) => <Pill status={w.status} /> },
               ]} />
-          </Card>
+          )}
         </div>
       )}
 

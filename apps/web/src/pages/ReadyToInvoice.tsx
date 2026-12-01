@@ -6,7 +6,7 @@ import { fmtAmounts, sumAmounts } from "../lib/money";
 import { get, post, qs } from "../lib/api";
 import { useAction } from "../lib/hooks";
 import { useSession } from "../lib/session";
-import { Button, Card, DataTable, DateRange, Empty, ErrorNote, LinkButton, PageHeader, Pill, Stat, StatGrid, fmtDate, hrs, useConfirm, useRange } from "../components/ui";
+import { Button, Card, DataTable, DateRange, Empty, ErrorNote, LinkButton, PageHeader, Pill, Segmented, Stat, StatGrid, fmtDate, hrs, useConfirm, useRange, useView } from "../components/ui";
 
 /**
  * Billing › Ready to invoice: everything billable that has no invoice yet, in one list.
@@ -23,6 +23,7 @@ export function ReadyToInvoice() {
   const d = q.data;
   const hours: any[] = d?.hours ?? [];
   const items: any[] = d?.items ?? [];
+  const [view, setView] = useView<"hours" | "items">("hours", ["hours", "items"]);
   const priced = hours.filter((h) => Number(h.rate_minor) > 0);
   const noRate = hours.filter((h) => !Number(h.rate_minor));
   const due = items.filter((i) => i.due);
@@ -55,7 +56,9 @@ export function ReadyToInvoice() {
         <Stat label="Projects without a rate" value={String(noRate.length)} icon={<AlertTriangle />} tone={noRate.length ? "late" : undefined} info="Their hours can't be invoiced until the project has an hourly rate." />
       </StatGrid>
 
-      <Card className="mt-6" title="Approved hours" sub="Per project, billable hours approved in these dates that aren't on an invoice yet.">
+      <div className="mb-3 mt-6"><Segmented<"hours" | "items"> value={view} onChange={setView} options={[{ id: "hours", label: "Approved hours", count: hours.length }, { id: "items", label: "Milestones and extras", count: items.length }]} /></div>
+      {view === "hours" ? (
+      <Card title="Approved hours" sub="Per project, billable hours approved in these dates that aren't on an invoice yet.">
         <DataTable loading={q.isLoading} rows={hours} rowKey={(h) => h.id} exportName="ready-to-invoice-hours" dateFilter={false} autoFilters={false}
           empty={<Empty icon={<Clock />} title="Nothing waiting">All approved billable hours in these dates are invoiced.</Empty>}
           initialSort={{ key: "estimate", dir: "desc" }}
@@ -73,8 +76,8 @@ export function ReadyToInvoice() {
                   : null },
           ]} />
       </Card>
-
-      <Card className="mt-6" title="Milestones and extras" sub="Fixed-price milestones, paid extra hours and other amounts not invoiced yet.">
+      ) : (
+      <Card title="Milestones and extras" sub="Fixed-price milestones, paid extra hours and other amounts not invoiced yet.">
         <DataTable loading={q.isLoading} rows={items} rowKey={(i) => i.id} exportName="ready-to-invoice-items" dateFilter={false} autoFilters={false}
           empty={<Empty icon={<Package />} title="Nothing waiting">No milestones or extras are waiting for an invoice.</Empty>}
           columns={[
@@ -85,6 +88,7 @@ export function ReadyToInvoice() {
             { key: "act", header: "", cell: (i) => manage && i.due ? <Button size="sm" busy={act.busy === i.id} onClick={() => invoiceItem(i)}><FileText />Invoice</Button> : null },
           ]} />
       </Card>
+      )}
     </>
   );
 }
