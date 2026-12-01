@@ -18,7 +18,10 @@ import {
 /** Sheet approvals: waiting sheets grouped by person, history, backdate requests, not-tracked hours and unfilled sheets. */
 export function Approvals() {
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") ?? "submitted";
+  // Hidden for now: "Not tracked hours", "Approved and sent back" and "Team today". An old link to one opens Pending.
+  const HIDDEN = new Set(["offline", "history", "team"]);
+  const asked = params.get("tab") ?? "submitted";
+  const tab = HIDDEN.has(asked) ? "submitted" : asked;
   const { can } = useSession();
   const pending = useQuery({ queryKey: ["approvals", "submitted"], queryFn: () => get<any[]>("/approvals/sheets?status=submitted") });
   const requests = useQuery({ queryKey: ["sheet-requests", "pending"], queryFn: () => get<any[]>(`/sheet-requests?scope=${can("time.approve_all") ? "all" : "team"}&status=pending`) });
@@ -29,7 +32,7 @@ export function Approvals() {
       <Tabs value={tab} onChange={(t) => setParams({ tab: t })} tabs={[
         { id: "submitted", label: "Pending for approval", count: pending.data?.length }, { id: "offline", label: "Not tracked hours", count: offline.length },
         { id: "requests", label: "Old sheet requests", count: requests.data?.length }, { id: "history", label: "Approved and sent back" }, { id: "team", label: "Team today" },
-      ]} />
+      ].filter((t) => !HIDDEN.has(t.id))} />
       {tab === "submitted" && <Pending sheets={pending.data} loading={pending.isLoading} />}
       {tab === "offline" && <Offline rows={offline} />}
       {tab === "requests" && <Requests rows={requests.data} loading={requests.isLoading} />}
