@@ -40,6 +40,8 @@ export function CalendarPage() {
     if (show.birthday) for (const b of q.data.birthdays) for (const d of days) if (d.slice(5) === b.md) add(d, { kind: "birthday", label: `${b.name}'s birthday` });
     return m;
   }, [q.data, show]); // eslint-disable-line
+  // The day whose full list is open ("+3 more").
+  const [dayOpen, setDayOpen] = useState<string | null>(null);
   const shift = (n: number) => { const d = new Date(`${month}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + n); setMonth(iso(d).slice(0, 7)); };
   const dayNames = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2024, 0, 7 + ((i + wk) % 7))).toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" }));
   return (
@@ -69,7 +71,9 @@ export function CalendarPage() {
                     <li key={i}><button disabled={!x.ev || !can("events.manage")} onClick={() => x.ev && setEdit({ id: x.ev.id, title: x.ev.title, description: x.ev.description, kind: x.ev.kind, startDate: x.ev.start_date, endDate: x.ev.end_date, startTime: x.ev.start_time?.slice(0, 5) ?? "", endTime: x.ev.end_time?.slice(0, 5) ?? "", audience: x.ev.audience })}
                       className={cx("block w-full truncate rounded px-1.5 py-0.5 text-left text-[12px] font-medium", KIND_COLOR[x.kind] ?? KIND_COLOR.other)} title={x.label}>{x.label}</button></li>
                   ))}
-                  {(items.get(d)?.length ?? 0) > 4 && <li className="px-1.5 text-[12px] text-[var(--muted)]">+{items.get(d)!.length - 4} more</li>}
+                  {(items.get(d)?.length ?? 0) > 4 && (
+                    <li><button type="button" onClick={() => setDayOpen(d)} className="rounded px-1.5 py-0.5 text-[12px] font-semibold text-[var(--brand)] hover:bg-[var(--brand-soft)]">+{items.get(d)!.length - 4} more</button></li>
+                  )}
                 </ul>
               </div>
             ))}
@@ -91,6 +95,15 @@ export function CalendarPage() {
         </Card>
       )}
       {edit && <EventModal ev={edit} onClose={() => setEdit(null)} />}
+      {dayOpen && (
+        <Modal open title={new Date(`${dayOpen}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })} onClose={() => setDayOpen(null)}>
+          <ul className="grid max-h-[60vh] gap-1.5 overflow-y-auto">
+            {(items.get(dayOpen) ?? []).map((x, i) => (
+              <li key={i} className={cx("rounded-lg px-3 py-2 text-[13.5px] font-medium", KIND_COLOR[x.kind] ?? KIND_COLOR.other)}>{x.label}</li>
+            ))}
+          </ul>
+        </Modal>
+      )}
     </>
   );
 }
