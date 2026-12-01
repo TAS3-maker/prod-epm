@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "./magic";
 import { Check, CheckCheck, ChevronDown, ChevronRight, Download, Undo2 } from "lucide-react";
-import { Person } from "./Avatar";
+import { Avatar } from "./Avatar";
 import { CATS } from "./Charts";
 import { Button, Card, Pill, cx, fmtDate, hrs, plainText, useConfirm } from "./ui";
 import { ClampText } from "./RichEditor";
@@ -139,7 +139,16 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
                   : onDecide && waiting.length > 0 ? <span className="size-4 shrink-0" /> : null}
                 {isOpen ? <ChevronDown className="size-4 shrink-0 text-[var(--muted)]" /> : <ChevronRight className="size-4 shrink-0 text-[var(--muted)]" />}
                 {showPerson && x.user_id
-                  ? <Link to={`/people/${x.user_id}?tab=timesheet`} onClick={(e) => e.stopPropagation()} className="w-[220px] min-w-0 shrink-0 hover:underline"><Person id={x.user_id} name={x.user_name ?? ""} sub={x.team_name} size={30} /></Link>
+                  ? (
+                    // Only the name opens the person; the rest of the row opens and closes the day.
+                    <span className="flex w-[220px] min-w-0 shrink-0 items-center gap-2.5">
+                      <Avatar id={x.user_id} name={x.user_name ?? ""} size={30} />
+                      <span className="min-w-0">
+                        <Link to={`/people/${x.user_id}?tab=timesheet`} onClick={(e) => e.stopPropagation()} className="inline-block max-w-full truncate align-top text-[14px] font-semibold hover:text-[var(--brand)] hover:underline">{x.user_name}</Link>
+                        {x.team_name && <span className="block truncate text-[12.5px] text-[var(--muted)]">{x.team_name}</span>}
+                      </span>
+                    </span>
+                  )
                   : <span className="w-[150px] shrink-0 text-[13.5px] font-semibold">{fmtDate(x.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>}
                 <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-[12.5px] text-[var(--muted)]">
                   <span>{count} {count === 1 ? "entry" : "entries"}</span>
