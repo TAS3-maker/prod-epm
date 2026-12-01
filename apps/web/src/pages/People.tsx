@@ -8,7 +8,7 @@ import { api, del, download, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
 import { EMPLOYMENT, opts, useAction, useDepartments, useRoles, useTeams, useUsers, userOpts } from "../lib/hooks";
 import {
-  Button, Card, Combobox, DataTable, Drawer, Empty, ErrorNote, Field, Input, Modal, MoneyInput, MultiSelect, PageHeader, Pill, Segmented, Select, Spinner,
+  Button, Card, Combobox, DataTable, Drawer, Empty, ErrorNote, Field, Input, Modal, MultiSelect, PageHeader, Pill, Segmented, Select, Spinner,
   Stat, StatGrid, Tabs, fmtDate, useConfirm, useToast, type Column,
 } from "../components/ui";
 import { Person } from "../components/Avatar";
@@ -214,7 +214,7 @@ export function EmployeeForm({ open, user, onClose }: { open: boolean; user: any
           </section>
           <section className="grid gap-3">
             <h3 className="text-[13px] font-bold text-[var(--muted)]">Sign-in</h3>
-            {isNew && <Segmented value={mode} onChange={setMode} options={[{ id: "invite", label: "Email an invite" }, { id: "password", label: "Set a password now" }]} />}
+            {isNew && <Segmented<"invite" | "password"> value={mode} onChange={setMode} options={[{ id: "invite", label: "Email an invite" }, { id: "password", label: "Set a password now" }]} />}
             {(mode === "password" || !isNew) && (
               <Field label={isNew ? "Password" : "Set a new password"} hint={isNew ? "At least 8 characters. Share it with them safely." : "Leave blank to keep their current password."}>
                 <Input type="password" autoComplete="new-password" value={v.password} onChange={(e) => set({ password: e.target.value })} placeholder="At least 8 characters" />
@@ -254,7 +254,7 @@ export function ImportModal({ open, onClose, entity, title, invalidate }: { open
     <Modal open={open} onClose={close} title={title} wide
       footer={<><Button variant="secondary" onClick={close}>Close</Button><Button variant="secondary" busy={busy} disabled={!ready} onClick={() => send(true)}>Check first</Button><Button busy={busy} disabled={!ready || (result?.dry && result.errors?.length > 0)} onClick={() => send(false)}>Import</Button></>}>
       <div className="grid gap-4">
-        <Segmented value={src} onChange={(x) => { setSrc(x); setResult(null); }} options={[{ id: "csv", label: "CSV file" }, { id: "sheet", label: "Google Sheet" }]} />
+        <Segmented<"csv" | "sheet"> value={src} onChange={(x) => { setSrc(x); setResult(null); }} options={[{ id: "csv", label: "CSV file" }, { id: "sheet", label: "Google Sheet" }]} />
         {src === "csv" ? (
           <Field label="CSV file" hint={<>Use the template's columns. <button className="font-semibold underline" onClick={() => download(`/import/templates/${entity}`, `${entity}-template.csv`)}>Download the template</button></>}>
             <Input type="file" accept=".csv,text/csv" className="py-2" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setResult(null); }} />

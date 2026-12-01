@@ -6,11 +6,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatMinutes, type Permission } from "@eszy/shared";
 import { api, del, download, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
-import { Button, Card, Checkbox, ErrorNote, Field, HoursInput, Input, Modal, PageHeader, Pill, Select, SideNavLayout, Spinner, Table, Tabs, Textarea, useToast } from "../components/ui";
+import { Button, Card, Checkbox, ErrorNote, Field, HoursInput, Input, Modal, PageHeader, Pill, Select, SideNavLayout, Spinner, Table, Textarea, useToast } from "../components/ui";
 import { Appearance } from "./Appearance";
 import { ArrowDownUp, BellRing, Building2, CalendarDays, Clock3, CreditCard, DatabaseBackup, History, Palette, Receipt, ShieldCheck, Sparkles } from "lucide-react";
 import { Exports } from "./Insights";
-import { AlertsTab, DangerZone, EszyInvoices, LeaveTypesTab, ListsTab, PolicyExtras, RestoreCard, SecurityFields } from "./SettingsExtra";
+import { AlertsTab, DangerZone, EszyInvoices, LeaveTypesTab, PolicyExtras, RestoreCard, SecurityFields } from "./SettingsExtra";
 import { BACKUP_HINTS } from "./backupHints";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -65,7 +65,7 @@ function CompanySettings({ section }: { section: string }) {
     try { await put("/settings", Object.fromEntries(sections.map((k) => [k, s[k]]))); toast("Settings saved"); qc.invalidateQueries({ queryKey: ["settings"] }); reload(); }
     catch (e) { setErr(e); } finally { setBusy(false); }
   };
-  const b = s.branding, l = s.locale, p = s.policies, t = s.tax, i = s.invoices, a = s.auth, k = s.backups;
+  const b = s.branding, l = s.locale, p = s.policies, t = s.tax, i = s.invoices, a = s.auth;
 
   if (section === "general") return (
     <Card title="Company and brand" className="max-w-3xl">

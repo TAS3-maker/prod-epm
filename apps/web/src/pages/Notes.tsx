@@ -31,7 +31,7 @@ export function NotesPage() {
       <PageHeader title="Notes" sub="Jot things down for yourself. Admin and HR can also share notes with everyone." actions={<Button onClick={() => setEdit({ title: "", body: "", visibility: "private", color: "plain", pinned: false })}><Plus />New note</Button>} />
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <SearchInput value={search} onChange={setSearch} placeholder="Search notes" />
-        <Segmented value={show} onChange={setShow} options={[{ id: "all", label: "All" }, { id: "mine", label: "Mine" }, { id: "shared", label: "Shared with everyone" }]} />
+        <Segmented<"all" | "mine" | "shared"> value={show} onChange={setShow} options={[{ id: "all", label: "All" }, { id: "mine", label: "Mine" }, { id: "shared", label: "Shared with everyone" }]} />
       </div>
       <ErrorNote error={act.err} />
       {q.isLoading ? <Spinner /> : !list.length ? (

@@ -277,7 +277,6 @@ timeRouter.post("/leave/types", requirePerm("leave.manage"), h(async (req, db) =
   return t;
 }));
 timeRouter.put("/leave/types/:id", requirePerm("leave.manage"), h(async (req, db) => {
-  const b = leaveTypeSchema.partial().parse(req.body);
   const raw = leaveTypeSchema.partial().parse(req.body);
   await db.query(
     `UPDATE leave_types SET name = coalesce($2,name), yearly_days = coalesce($3,yearly_days), paid = coalesce($4,paid), active = coalesce($5,active),
@@ -310,10 +309,6 @@ timeRouter.post("/leave/balances/adjust", requirePerm("leave.manage"), h(async (
   return { ok: true };
 }));
 
-async function workingDaysBetween(db: any, s: any, start: string, end: string) {
-  const hol = new Set((await db.query("SELECT date FROM holidays WHERE date BETWEEN $1 AND $2", [start, end])).rows.map((r: any) => r.date));
-  return eachDay(start, end).filter((d) => s.policies.workingDays.includes(dayOfWeek(d)) && !hol.has(d)).length;
-}
 
 const scopeSql = `($1 = 'mine' AND r.user_id = $2) OR ($1 = 'team' AND (coalesce(u.reporting_manager_id, t.lead_user_id) = $2 AND r.user_id <> $2)) OR ($1 = 'all' AND $3)`;
 

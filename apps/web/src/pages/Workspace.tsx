@@ -3,8 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { del, get, post, put, qs } from "../lib/api";
 import { useSession } from "../lib/session";
-import { Avatar } from "../components/Avatar";
-import { Button, Card, DataTable, Empty, ErrorNote, Field, Input, Modal, MoneyInput, PageHeader, Pill, Select, Spinner, Table, Tabs, Textarea, cx, useToast } from "../components/ui";
+import { Button, Card, DataTable, ErrorNote, Field, Input, Modal, PageHeader, Select, Spinner, Textarea, cx } from "../components/ui";
 export { StandupPage, AccessoriesPage } from "./Workspace2";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);

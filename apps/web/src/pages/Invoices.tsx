@@ -20,7 +20,7 @@ const im = (i: any, m: number | null | undefined) => (m == null ? "—" : format
 const STATUS_NAME = (s: string) => TABS.find((t) => t.id === s)?.label ?? s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
 export function Invoices() {
-  const { can, money } = useSession();
+  const { can } = useSession();
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") ?? "all";
   const q = useQuery({ queryKey: ["invoices", tab, params.get("clientId")], queryFn: () => get(`/invoices${qs({ tab, clientId: params.get("clientId") })}`) });
@@ -100,7 +100,7 @@ export function PendingPayments() {
 function PaymentModal({ invoice, onClose }: { invoice: any; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const { me, money } = useSession();
+  const { me } = useSession();
   const outstanding = invoice.total_minor - invoice.paid_minor;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: me!.settings.locale.timezone }).format(new Date());
   const [f, setF] = useState({ amountMinor: outstanding as number | null, receivedOn: today, method: "bank_transfer", reference: "" });

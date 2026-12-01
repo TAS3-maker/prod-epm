@@ -3,7 +3,7 @@ import {
   type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, Columns3, Download, Info, Loader2, Plus, Search, X, CalendarDays, Filter as FilterIcon, ListFilter, Activity, AlertTriangle, BadgeDollarSign, Ban, Building, Building2, CheckCircle2, Clock, FileText, FolderKanban, Hourglass, ListChecks, Package, Plane, Target, Undo2, Users, Wallet, PlayCircle, PauseCircle, Archive, Gauge, BarChart3 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, Columns3, Download, Info, Loader2, Plus, Search, X, CalendarDays, Filter as FilterIcon, ListFilter, AlertTriangle, BadgeDollarSign, Ban, Building, Building2, CheckCircle2, Clock, FileText, FolderKanban, Hourglass, ListChecks, Package, Plane, Target, Undo2, Users, Wallet, PlayCircle, PauseCircle, Archive, Gauge, BarChart3 } from "lucide-react";
 import { formatMinutes, parseHours, INVOICE_STATUS_LABEL } from "@eszy/shared";
 import { ApiError } from "../lib/api";
 import { AnimatePresence, NumberTicker, motion } from "./magic";

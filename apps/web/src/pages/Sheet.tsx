@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Info, Briefcase, Building2, Check, ChevronLeft, ChevronRight, Clock3, FileText, Folder, Link2, ListChecks, Pin, Plus, Radar, Send, StickyNote, Tag, Trash2, Undo2, Users } from "lucide-react";
-import { AnimatePresence, Ring, motion } from "../components/magic";
+import { Ring } from "../components/magic";
 import { formatMinutes } from "@eszy/shared";
 import { get, post, put, qs } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -215,7 +215,6 @@ function DaySheet() {
   };
   const byCat = CATS.map((c) => ({ ...c, minutes: rows.filter((r) => catOf(r) === c.key).reduce((x, r) => x + (r.minutes ?? 0), 0) }));
   const tone = expected && total > expected + 60 ? "over" : expected && total >= expected ? "ok" : undefined;
-  const addRow = () => setRows((rs) => [...rs, newRow(projects, np)]);
   const status = d.sheet?.status ?? "none";
   const saved = rows.filter((r) => locked || !r.open);
   const editing = locked ? [] : rows.filter((r) => r.open).slice(0, 1);

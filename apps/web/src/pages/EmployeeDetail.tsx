@@ -14,7 +14,7 @@ import { BarChart, RankList, CATS, SplitBar } from "../components/Charts";
 import { Avatar } from "../components/Avatar";
 import { AttendanceLegend, HourCards, MonthCalendar } from "../components/Timesheets";
 import { SheetDays, daysFromEntries } from "../components/SheetDays";
-import { Button, Card, DataTable, LinkButton, DateRange, DetailList, PageHeader, Pager, Pill, Spinner, Stat, Tabs, fmtDate, hrs, plainText, rangeFor, usePaged, useRange } from "../components/ui";
+import { Button, Card, DataTable, LinkButton, DateRange, DetailList, PageHeader, Pager, Pill, Spinner, Stat, Tabs, fmtDate, hrs, rangeFor, usePaged, useRange } from "../components/ui";
 import { EmployeeForm } from "./People";
 
 export function EmployeeDetail() {
@@ -225,10 +225,8 @@ export function EmployeeDetail() {
 
 export const partLabel = (l: any) => (l.part === "first_half" ? "Half day, morning" : l.part === "second_half" ? "Half day, afternoon" : l.part === "short" ? `Short leave, ${formatMinutes(l.short_minutes ?? 0)}` : l.end_date !== l.start_date ? "Multiple days" : "Full day");
 
-/** Sheet entries with filters by status and kind of work, used on the employee and reporting pages. */
-const INV: Record<string, [string, string]> = { invoiced: ["paid", "Invoiced"], not_invoiced: ["draft", "Not invoiced"], refunded: ["refunded", "Refunded"], cancelled: ["cancelled", "Cancelled"] };
-const STATUS_NAME: Record<string, string> = { approved: "Approved", submitted: "Waiting", draft: "Draft", rejected: "Sent back" };
 /** A person's (or several people's) sheets: one collapsible row per day, 20 days a page. */
+/** Sheet entries with filters by status and kind of work. */
 export function EntriesTable({ rows, name, showPerson }: { rows: any[]; name: string; showPerson?: boolean }) {
   const days = useMemo(() => daysFromEntries(rows), [rows]);
   const pg = usePaged(days, 20);

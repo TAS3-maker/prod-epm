@@ -56,7 +56,7 @@ function Standups() {
       </Card>
       <div>
         <div className="mb-3 flex items-center justify-between gap-2">
-          {can("standup.view_all") ? <Segmented value={scope} onChange={setScope} options={[{ id: "team", label: "My team" }, { id: "all", label: "Everyone" }]} /> : <span className="text-[14px] font-semibold">My team</span>}
+          {can("standup.view_all") ? <Segmented<"team" | "all"> value={scope} onChange={setScope} options={[{ id: "team", label: "My team" }, { id: "all", label: "Everyone" }]} /> : <span className="text-[14px] font-semibold">My team</span>}
           <span className="text-[13px] text-[var(--muted)]">{others.filter((p: any) => p.id).length} of {others.length} written · {others.filter((p: any) => p.blockers).length} blocked</span>
         </div>
         {q.isLoading ? <Spinner /> : !others.length ? <Empty title="No one else in your team yet" /> : (

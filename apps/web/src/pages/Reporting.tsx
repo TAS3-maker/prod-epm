@@ -5,13 +5,12 @@ import { AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
 import { formatMinutes } from "@eszy/shared";
 import { download, get, qs } from "../lib/api";
 import { useSession } from "../lib/session";
-import { opts, pct, useClients, useDepartments, useList, useProjects, useTeams, useUsers, userOpts } from "../lib/hooks";
-import { BarChart, CATS, RankList, SplitBar } from "../components/Charts";
+import { pct, useDepartments, useTeams } from "../lib/hooks";
+import { BarChart, CATS, SplitBar } from "../components/Charts";
 import { AttendanceGrid, AttendanceLegend, HourCards } from "../components/Timesheets";
 import {
-  Button, Card, Checkbox, Combobox, DataTable, DateRange, ErrorNote, Input, PageHeader, Pill, Progress, Segmented, Select, Spinner, Stat, StatGrid, Tabs, fmtDate, hrs, iso, useRange, type Column, type Range,
+  Button, Card, DataTable, DateRange, Input, PageHeader, Pill, Progress, Segmented, Select, Spinner, Stat, StatGrid, Tabs, fmtDate, hrs, iso, useRange, type Column, type Range,
 } from "../components/ui";
-import { EntriesTable } from "./EmployeeDetail";
 import { LeaveReporting, TimesheetManager } from "./ReportingExtra";
 
 export function Reporting() {
@@ -229,7 +228,7 @@ function Unfilled() {
   const q = useQuery({ queryKey: ["rep-unfilled", range.from, range.to, team, dept], queryFn: () => get(`/reporting/unfilled${qs({ from: range.from, to: range.to, teamId: team, departmentId: dept })}`) });
   return (
     <>
-      <ScopeFilters range={range} setRange={setRange} team={team} setTeam={setTeam} dept={dept} setDept={setDept} extra={<Segmented value={view} onChange={setView} options={[{ id: "days", label: "Each day" }, { id: "people", label: "By person" }]} />} />
+      <ScopeFilters range={range} setRange={setRange} team={team} setTeam={setTeam} dept={dept} setDept={setDept} extra={<Segmented<"days" | "people"> value={view} onChange={setView} options={[{ id: "days", label: "Each day" }, { id: "people", label: "By person" }]} />} />
       {q.isLoading || !q.data ? <Spinner /> : (
         <>
           <StatGrid cols={3}>

@@ -412,7 +412,7 @@ export function ProjectActivityFeed({ project: p, taskId, compact, limit }: { pr
       </div>
       <div className="rounded-2xl border border-[var(--line)] bg-[var(--card)]">
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] px-4 py-3">
-          <Segmented value={kind} onChange={setKind} options={[{ id: "all", label: "Everything" }, { id: "sheets", label: "Sheets" }, { id: "comments", label: "Comments" }, { id: "changes", label: "Changes" }]} />
+          <Segmented<"all" | "sheets" | "comments" | "changes"> value={kind} onChange={setKind} options={[{ id: "all", label: "Everything" }, { id: "sheets", label: "Sheets" }, { id: "comments", label: "Comments" }, { id: "changes", label: "Changes" }]} />
           <DateRange value={range} onChange={setRange} allowAll />
           <div className="w-52"><Combobox value={person} onChange={setPerson} options={p.members.map((m: any) => ({ value: m.id, label: m.name }))} placeholder="Anyone" /></div>
           {(range.from || person) && <button type="button" onClick={() => { setRange(ANY_RANGE); setPerson(null); }} className="text-[12.5px] font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]">Clear filters</button>}

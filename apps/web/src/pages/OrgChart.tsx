@@ -71,7 +71,7 @@ function layout(root: N, folded: Set<string>) {
     if (!kids.length) { n.w = NODE_W; n.x = left; return NODE_W; }
     const childY = y + NODE_H + GAP_Y;
     const isLeaf = (k: N) => !k.kids.length || folded.has(k.id);
-    const leaves = kids.filter(isLeaf), branches = kids.filter((k) => !isLeaf(k));
+    const leaves = kids.filter(isLeaf);
     const stack = leaves.length >= STACK_MIN ? leaves : [];
     let cursor = left;
     if (stack.length) {
@@ -116,7 +116,7 @@ export function OrgChart() {
       <PageHeader title="Org chart" sub={editMode ? "Edit mode: click a person to change who they report to, their team or department." : "Who reports to whom. Drag to move around, scroll or pinch to zoom, and click a person to open their page."}
         actions={<>
           {canEdit && <Button variant={editMode ? "primary" : "secondary"} size="sm" onClick={() => setEditMode(!editMode)}>{editMode ? <><Check className="size-4" />Done editing</> : <><Pencil className="size-4" />Edit hierarchy</>}</Button>}
-          <Segmented value={view} onChange={setView} options={[
+          <Segmented<"chart" | "teams" | "list"> value={view} onChange={setView} options={[
             { id: "chart", label: <span className="inline-flex items-center gap-1.5"><Network className="size-3.5" />Chart</span> },
             { id: "teams", label: <span className="inline-flex items-center gap-1.5"><LayoutGrid className="size-3.5" />Teams</span> },
             { id: "list", label: <span className="inline-flex items-center gap-1.5"><List className="size-3.5" />List</span> },

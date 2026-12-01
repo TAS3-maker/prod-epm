@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { ProjectActivity, ProjectAbout, ProjectOnboarding } from "./ProjectExtras";
 import { ProjectActivityFeed, ProjectBoard, ProjectDescription, ProjectFiles, ProjectPeople, RichText, StageSelect } from "./ProjectParts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Eye, Briefcase, Building2, CalendarClock, LayoutGrid, List, Pencil, Plus, Settings2, Timer, Upload, Users } from "lucide-react";
+import { ArrowLeft, Eye, Briefcase, Building2, CalendarClock, LayoutGrid, List, Pencil, Plus, Timer, Upload, Users } from "lucide-react";
 import { FIXED_OPTION_INFO, formatMinutes, formatMoney } from "@eszy/shared";
 import { del, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -14,7 +14,7 @@ import { BarChart, CATS, RankList, SplitBar } from "../components/Charts";
 import { Person } from "../components/Avatar";
 import {
   Button, Card, CapBar, Checkbox, Combobox, DataTable, DetailList, Drawer, Empty, ErrorNote, Field, HoursInput, Input, LinkButton, Modal, MoneyInput, MultiSelect,
-  Choose, PageHeader, Pill, Progress, Segmented, Select, Spinner, Stat, StatGrid, Table, Tabs, Textarea, cx, fmtDate, fmtDateTime, hrs, useConfirm, useToast, type Column,
+  Choose, PageHeader, Pill, Progress, Segmented, Select, Spinner, Stat, StatGrid, Table, Tabs, Textarea, cx, fmtDate, hrs, useConfirm, useToast, type Column,
 } from "../components/ui";
 import { ImportModal } from "./People";
 import { ServicePicker } from "../components/Masters";
@@ -347,7 +347,7 @@ export function ProjectDetail() {
 /** PM, Team Leads and members. A TL can only change members. */
 export function TeamDrawer({ open, onClose, project: p, onDone, canSetTl }: { open: boolean; onClose: () => void; project: any; onDone: () => void; canSetTl: boolean }) {
   const users = useUsers(open);
-  const { can, me } = useSession();
+  const { can } = useSession();
   const act = useAction();
   const [f, setF] = useState<any>(null);
   const canSetPm = can("projects.assign");
@@ -474,7 +474,7 @@ function TaskBoard({ project, onChange }: { project: any; onChange: () => void }
         : <ExtraHoursModal open={extra} onClose={() => setExtra(false)} projectId={project.id} currency={me!.settings.locale.currency} onDone={() => { qc.invalidateQueries({ queryKey: ["task-budget", project.id] }); onChange(); }} />}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Segmented value={view} onChange={setView} options={[{ id: "board", label: <span className="inline-flex items-center gap-1.5"><LayoutGrid className="size-3.5" />Board</span> }, { id: "list", label: <span className="inline-flex items-center gap-1.5"><List className="size-3.5" />List</span> }]} />
+          <Segmented<"board" | "list"> value={view} onChange={setView} options={[{ id: "board", label: <span className="inline-flex items-center gap-1.5"><LayoutGrid className="size-3.5" />Board</span> }, { id: "list", label: <span className="inline-flex items-center gap-1.5"><List className="size-3.5" />List</span> }]} />
           <Select value={who} onChange={(e) => setWho(e.target.value)} className="h-9 w-44" aria-label="Assignee"><option value="">Everyone's tasks</option><option value="me">My tasks</option>{project.members.map((m: any) => <option key={m.id} value={m.id}>{m.name}</option>)}</Select>
         </div>
         {canAdd && <Button size="sm" onClick={() => setOpen({})}><Plus />New task</Button>}

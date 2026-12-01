@@ -1,7 +1,7 @@
-import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Download, ListFilter, RotateCcw, Undo2, X } from "lucide-react";
+import { Download, RotateCcw, X } from "lucide-react";
 import { SheetDays, type SheetDay } from "../components/SheetDays";
 import { formatMinutes } from "@eszy/shared";
 import { download, get, post, qs } from "../lib/api";
@@ -10,7 +10,7 @@ import { opts, pct, useAction, useClients, useDepartments, useList, useProjects,
 import { BarChart, CATS, RankList, SplitBar } from "../components/Charts";
 import { Person } from "../components/Avatar";
 import {
-  AddFilter, Button, Card, Combobox, DataTable, DateRange, Pager, ErrorNote, cx, plainText, Pill, SearchInput, Segmented, Select, Spinner, Stat, StatGrid, fmtDate, hrs, useConfirm, useRange,
+  AddFilter, Button, Card, Combobox, DataTable, DateRange, Pager, ErrorNote, cx, Pill, SearchInput, Segmented, Select, Spinner, Stat, StatGrid, fmtDate, hrs, useRange,
 } from "../components/ui";
 
 // ------------------------------------------------------------------------------------------------ timesheets manager
@@ -21,7 +21,6 @@ const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "managerId", label: "Reporting manager" }, { key: "offline", label: "Tracking" }, { key: "invoiceState", label: "Invoice" },
 ];
 const INVOICE_STATE_OPTS = [{ value: "invoiced", label: "Invoiced" }, { value: "not_invoiced", label: "Not invoiced yet" }, { value: "refunded", label: "Refunded" }, { value: "cancelled", label: "Invoice cancelled" }];
-const INVOICE_STATE_PILL: Record<string, [string, string]> = { invoiced: ["paid", "Invoiced"], not_invoiced: ["draft", "Not invoiced"], refunded: ["refunded", "Refunded"], cancelled: ["cancelled", "Cancelled"] };
 const STATUS_OPTS = [{ value: "approved", label: "Approved" }, { value: "submitted", label: "Waiting for approval" }, { value: "rejected", label: "Sent back" }, { value: "draft", label: "Draft (not submitted)" }];
 
 /** Every sheet entry in one place, like EPM's Manage Timesheets: search, add any filter, see the totals, approve or send back, export to Excel. */
@@ -33,11 +32,8 @@ export function TimesheetManager() {
   const [userId, setUserId] = useState<string | null>(null);
   const [f, setF] = useState<Partial<Record<FilterKey, string | null>>>({});
   const [shown, setShown] = useState<FilterKey[]>([]);
-  const [menu, setMenu] = useState(false);
   const [view, setView] = useState<"sheets" | "analytics">("sheets");
   const [group, setGroup] = useState<"person" | "project" | "client" | "team" | "activity">("project");
-  const menuRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { const h = (e: MouseEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(false); }; document.addEventListener("mousedown", h); return () => document.removeEventListener("mousedown", h); }, []);
   const users = useUsers();
   const projects = useProjects("");
   const clients = useClients(can("clients.view") || can("projects.view_all") || can("invoices.view"));
@@ -46,7 +42,6 @@ export function TimesheetManager() {
   const acts = useList("activity-types");
   const qc = useQueryClient();
   const act = useAction();
-  const confirm = useConfirm();
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(25);
   const params = { from: range.from, to: range.to, userId, search: q2 || undefined, ...f };
@@ -65,12 +60,6 @@ export function TimesheetManager() {
   const removeFilter = (k: FilterKey) => { setShown((s) => s.filter((x) => x !== k)); setF((x) => { const n = { ...x }; delete n[k]; return n; }); };
   const reset = () => { setF({}); setShown([]); setUserId(null); setSearch(""); };
   const anyFilter = !!(userId || search || Object.values(f).some(Boolean));
-  const decide = async (r: any, action: "approve" | "reject") => {
-    if (action === "reject" && await confirm({ title: `Send back ${r.user_name}'s sheet for ${fmtDate(r.date)}?`, body: "The whole day goes back to them to fix and submit again.", confirm: "Send back", danger: true }) === false) return;
-    if (await act.run(() => post(`/approvals/sheets/${r.sheet_id}/${action}`), action === "approve" ? "Sheet approved" : "Sheet sent back")) {
-      qc.invalidateQueries({ queryKey: ["rep-master"] }); qc.invalidateQueries({ queryKey: ["approvals"] });
-    }
-  };
   const decideMany = async (ids: string[], action: "approve" | "reject") => {
     if (await act.run(() => post("/approvals/sheets/bulk", { ids, action }), action === "approve" ? `${ids.length} sheet(s) approved` : `${ids.length} sheet(s) sent back`)) {
       ["rep-master", "approvals", "approvals-count", "dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
@@ -89,7 +78,7 @@ export function TimesheetManager() {
         {anyFilter && <Button variant="ghost" onClick={reset}><RotateCcw />Reset</Button>}
         <div className="ml-auto flex items-center gap-2">
           <Button variant="secondary" onClick={() => download(`/reporting/entries${qs({ ...params, format: "xlsx" })}`, `timesheets-${range.from}-to-${range.to}.xlsx`)}><Download />Export to Excel</Button>
-          <Segmented value={view} onChange={setView} options={[{ id: "sheets", label: "Sheets" }, { id: "analytics", label: "Analytics" }]} />
+          <Segmented<"sheets" | "analytics"> value={view} onChange={setView} options={[{ id: "sheets", label: "Sheets" }, { id: "analytics", label: "Analytics" }]} />
         </div>
       </div>
       {shown.length > 0 && (
@@ -126,7 +115,7 @@ export function TimesheetManager() {
               <Card title="Kind of work"><SplitBar format={hrs} parts={CATS.map((c) => ({ key: c.key, label: c.label, value: sum((s) => s.category === c.key), color: c.color }))} />
                 <div className="mt-5"><BarChart title="Hours per day" data={d.groups.date} x={(x) => fmtDate(x.label, { day: "numeric", month: "short" })} series={[{ key: "minutes", label: "Hours", color: "var(--series-1)" }]} format={(v) => formatMinutes(v)} height={190} /></div>
               </Card>
-              <Card title="Top" actions={<Segmented value={group} onChange={setGroup} options={[{ id: "project", label: "Projects" }, { id: "person", label: "People" }, { id: "client", label: "Clients" }, { id: "team", label: "Teams" }, { id: "activity", label: "Work types" }]} />}>
+              <Card title="Top" actions={<Segmented<"person" | "project" | "client" | "team" | "activity"> value={group} onChange={setGroup} options={[{ id: "project", label: "Projects" }, { id: "person", label: "People" }, { id: "client", label: "Clients" }, { id: "team", label: "Teams" }, { id: "activity", label: "Work types" }]} />}>
                 <RankList format={hrs} rows={d.groups[group].map((g: any) => ({ key: g.key, label: g.label, value: g.minutes, sub: g.billable ? `${hrs(g.billable)} billable approved` : undefined }))} />
               </Card>
             </div>
@@ -208,7 +197,7 @@ export function LeaveReporting() {
               <RankList format={(v) => days(v)} rows={[...d.people].filter((p: any) => p.days > 0).sort((a: any, b: any) => b.days - a.days).slice(0, 8).map((p: any) => ({ key: p.id, label: <Link to={`/people/${p.id}?tab=leave`} className="hover:underline">{p.name}</Link>, value: p.days, sub: p.team_name ?? undefined }))} empty="Nobody has taken leave in these dates." />
             </Card>
           </div>
-          <div className="mb-3"><Segmented value={view} onChange={setView} options={[{ id: "people", label: "By person" }, { id: "requests", label: `Requests (${d.requests.length})` }]} /></div>
+          <div className="mb-3"><Segmented<"people" | "requests"> value={view} onChange={setView} options={[{ id: "people", label: "By person" }, { id: "requests", label: `Requests (${d.requests.length})` }]} /></div>
           {view === "people" ? (
             <DataTable dateFilter={false} rows={d.people} rowKey={(p: any) => p.id} rowHref={(p: any) => `/people/${p.id}?tab=leave`} exportName="leave-report" searchPlaceholder="Search people" pageSize={50} initialSort={{ key: "total", dir: "desc" }}
               columns={[

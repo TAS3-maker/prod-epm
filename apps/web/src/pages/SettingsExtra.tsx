@@ -74,12 +74,6 @@ export function SecurityFields({ a, up }: { a: any; up: (sec: string, patch: any
 }
 
 // ---------- company lists ----------
-const LISTS = [
-  { id: "activity-types", label: "Work types", hint: "Picked on each sheet entry, e.g. Development, Meeting." },
-  { id: "project-sources", label: "Project sources", hint: "Where projects come from, e.g. Upwork, Direct." },
-  { id: "project-accounts", label: "Source accounts", hint: "Accounts on a source, e.g. your Upwork agency profiles." },
-  { id: "communication-types", label: "Communication types", hint: "How you talk to clients, e.g. Slack, Email." },
-];
 export function ListsTab() {
   const [tab, setTab] = useState("activity-types");
   return (

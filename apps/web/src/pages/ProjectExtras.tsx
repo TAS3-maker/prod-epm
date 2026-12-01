@@ -6,14 +6,8 @@ import { del, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
 import { AccountPicker, ChannelPicker, SourcePicker } from "../components/Masters";
 import { ProjectActivityFeed } from "./ProjectParts";
-import { Choose, Button, Card, Checkbox, ErrorNote, Field, Input, Pill, Select, Table, Textarea, cx, fmtDate, useToast, RichText } from "../components/ui";
+import { Choose, Button, Card, Checkbox, ErrorNote, Field, Input, Pill, Table, Textarea, cx, fmtDate, useToast, RichText } from "../components/ui";
 
-const ACTION_LABEL: Record<string, string> = {
-  "project.create": "created the project", "project.update": "changed the project", "project.status": "changed the status",
-  "billing_line.create": "added a billing line", "billing_line.update": "changed a billing line", "billing_line.delete": "removed a billing line",
-  "extra_hours.add": "added extra hours", "note.create": "added a note", "invoice.cancel": "cancelled an invoice", "invoice.refund": "refunded an invoice",
-  "invoice.correct": "issued a corrected invoice", "payment.record": "recorded a payment", "invoice.update": "changed an invoice", "invoice.send": "emailed an invoice",
-};
 
 /** The activity timeline (sheets, approvals, comments, changes) next to the project notes (pinned first). */
 export function ProjectActivity({ project }: { project: any }) {
@@ -51,7 +45,6 @@ export function ProjectActivity({ project }: { project: any }) {
     </div>
   );
 }
-const fmt = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : Array.isArray(v) ? v.join(", ") || "—" : typeof v === "object" ? JSON.stringify(v) : String(v));
 
 /** Where the project came from, how the client talks to us, tracking IDs, offline hours. */
 export function ProjectAbout({ project: p, onChange }: { project: any; onChange: () => void }) {

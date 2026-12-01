@@ -8,7 +8,7 @@ import { AccountPicker, ChannelPicker, ClientPicker, CurrencyPicker, DueDaysPick
 import { useList } from "../lib/hooks";
 import { CyclePicker } from "../components/CyclePicker";
 import { useSession } from "../lib/session";
-import { Button, Choose, Combobox, ErrorNote, Field, Input, MoneyInput, Textarea, asFieldErrors, cx, fmtDate, focusFirstError, Spinner, useToast } from "../components/ui";
+import { Button, Choose, Combobox, ErrorNote, Field, Input, MoneyInput, Textarea, cx, fmtDate, focusFirstError, Spinner, useToast } from "../components/ui";
 
 /**
  * New project, as in the Lead to Payment guide:

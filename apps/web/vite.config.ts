@@ -5,6 +5,18 @@ import tailwind from "@tailwindcss/vite";
 // In development open http://demo.localhost:5173 for the demo company and http://admin.localhost:5173 for the platform console.
 export default defineConfig({
   plugins: [react(), tailwind()],
+  build: {
+    rollupOptions: {
+      output: {
+        onlyExplicitManualChunks: true,
+        manualChunks(id) {
+          if (/\/node_modules\/(?:react|react-dom|scheduler|motion|framer-motion|motion-dom|motion-utils)\//.test(id)) {
+            return "react-motion";
+          }
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     allowedHosts: true,

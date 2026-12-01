@@ -8,7 +8,7 @@ import { get, post, put, qs } from "../lib/api";
 import { useSession } from "../lib/session";
 import { CountrySelect, CurrencyPicker, IndustryPicker, LostReasonPicker, ServicePicker, SourcePicker, UserPicker } from "../components/Masters";
 import {
-  asFieldErrors, focusFirstError, Choose, Button, Card, Checkbox, Combobox, cx, DataTable, ErrorNote, Field, Input, Modal, MoneyInput, PageHeader, Pill, Segmented, Select, Spinner, Tabs, Textarea,
+  asFieldErrors, focusFirstError, Choose, Button, Card, Checkbox, Combobox, cx, DataTable, ErrorNote, Field, Input, Modal, MoneyInput, PageHeader, Pill, Segmented, Spinner, Tabs, Textarea,
   fmtDate, fmtDateTime, useToast, RichText, type Column,
 } from "../components/ui";
 
@@ -387,7 +387,7 @@ export function LeadDetail() {
       {/* The pipeline in one place: where the lead is, moving it, and closing it. */}
       <Card className="mb-5">
         <ol className="grid" style={{ gridTemplateColumns: `repeat(${rejected ? 2 : BAR.length}, minmax(0, 1fr))` }} aria-label="Lead stage">
-          {(rejected ? ["pending_approval", "rejected"] : BAR).map((s, i, all) => {
+          {(rejected ? ["pending_approval", "rejected"] : BAR).map((s, i) => {
             const done = rejected ? i === 0 : l.status !== "lost" && i < at;
             const now = rejected ? i === 1 : l.status !== "lost" && i === at;
             const clickable = canStage && (LEAD_MANUAL_STAGES as readonly string[]).includes(s) && !now && !busy;

@@ -1,30 +1,44 @@
-import { ActivityPage, MastersPage, RolesPage } from "./pages/Admin";
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { OrgChart } from "./pages/OrgChart";
 import { SessionProvider, useSession } from "./lib/session";
 import { Layout } from "./components/Layout";
 import { Spinner } from "./components/ui";
 import { AcceptInvite, Forgot, Login, Reset } from "./pages/Auth";
 import { Dashboard } from "./pages/Dashboard";
-import { MySheet } from "./pages/Sheet";
-import { Approvals } from "./pages/Approvals";
-import { Leave } from "./pages/Leave";
-import { LeadDetail, Leads } from "./pages/Leads";
-import { ClientDetail, Clients } from "./pages/Clients";
-import { ProjectDetail, Projects } from "./pages/Projects";
-import { NewProject } from "./pages/NewProject";
-import { InvoiceDetail, Invoices, NewInvoice, PendingPayments } from "./pages/Invoices";
-import { Performance, Rates, Reports } from "./pages/Insights";
-import { People } from "./pages/People";
-import { EmployeeDetail } from "./pages/EmployeeDetail";
-import { Assignments } from "./pages/Assignments";
-import { Handover } from "./pages/Handover";
-import { NotesPage } from "./pages/Notes";
-import { SettingsPage } from "./pages/Settings";
 import { Profile, TwoFactorCard } from "./pages/Profile";
-import { ConsoleApp } from "./console/Console";
-import { AccessoriesPage, CalendarPage, StandupPage } from "./pages/Workspace";
-import { Site } from "./site/Site";
+
+const ActivityPage = lazy(() => import("./pages/Admin").then((module) => ({ default: module.ActivityPage })));
+const MastersPage = lazy(() => import("./pages/Admin").then((module) => ({ default: module.MastersPage })));
+const RolesPage = lazy(() => import("./pages/Admin").then((module) => ({ default: module.RolesPage })));
+const OrgChart = lazy(() => import("./pages/OrgChart").then((module) => ({ default: module.OrgChart })));
+const MySheet = lazy(() => import("./pages/Sheet").then((module) => ({ default: module.MySheet })));
+const Approvals = lazy(() => import("./pages/Approvals").then((module) => ({ default: module.Approvals })));
+const Leave = lazy(() => import("./pages/Leave").then((module) => ({ default: module.Leave })));
+const LeadDetail = lazy(() => import("./pages/Leads").then((module) => ({ default: module.LeadDetail })));
+const Leads = lazy(() => import("./pages/Leads").then((module) => ({ default: module.Leads })));
+const ClientDetail = lazy(() => import("./pages/Clients").then((module) => ({ default: module.ClientDetail })));
+const Clients = lazy(() => import("./pages/Clients").then((module) => ({ default: module.Clients })));
+const ProjectDetail = lazy(() => import("./pages/Projects").then((module) => ({ default: module.ProjectDetail })));
+const Projects = lazy(() => import("./pages/Projects").then((module) => ({ default: module.Projects })));
+const NewProject = lazy(() => import("./pages/NewProject").then((module) => ({ default: module.NewProject })));
+const InvoiceDetail = lazy(() => import("./pages/Invoices").then((module) => ({ default: module.InvoiceDetail })));
+const Invoices = lazy(() => import("./pages/Invoices").then((module) => ({ default: module.Invoices })));
+const NewInvoice = lazy(() => import("./pages/Invoices").then((module) => ({ default: module.NewInvoice })));
+const PendingPayments = lazy(() => import("./pages/Invoices").then((module) => ({ default: module.PendingPayments })));
+const Performance = lazy(() => import("./pages/Insights").then((module) => ({ default: module.Performance })));
+const Rates = lazy(() => import("./pages/Insights").then((module) => ({ default: module.Rates })));
+const Reports = lazy(() => import("./pages/Insights").then((module) => ({ default: module.Reports })));
+const People = lazy(() => import("./pages/People").then((module) => ({ default: module.People })));
+const EmployeeDetail = lazy(() => import("./pages/EmployeeDetail").then((module) => ({ default: module.EmployeeDetail })));
+const Assignments = lazy(() => import("./pages/Assignments").then((module) => ({ default: module.Assignments })));
+const Handover = lazy(() => import("./pages/Handover").then((module) => ({ default: module.Handover })));
+const NotesPage = lazy(() => import("./pages/Notes").then((module) => ({ default: module.NotesPage })));
+const SettingsPage = lazy(() => import("./pages/Settings").then((module) => ({ default: module.SettingsPage })));
+const ConsoleApp = lazy(() => import("./console/Console").then((module) => ({ default: module.ConsoleApp })));
+const AccessoriesPage = lazy(() => import("./pages/Workspace").then((module) => ({ default: module.AccessoriesPage })));
+const CalendarPage = lazy(() => import("./pages/Workspace").then((module) => ({ default: module.CalendarPage })));
+const StandupPage = lazy(() => import("./pages/Workspace").then((module) => ({ default: module.StandupPage })));
+const Site = lazy(() => import("./site/Site").then((module) => ({ default: module.Site })));
 
 /**
  * One React app serves every host:
@@ -38,6 +52,14 @@ const isConsole = host.startsWith("admin.");
 const isSite = host === "localhost" || host === "127.0.0.1" || host === baseDomain || host === `www.${baseDomain}`;
 
 export function App() {
+  return (
+    <Suspense fallback={<Spinner />}>
+      <HostApp />
+    </Suspense>
+  );
+}
+
+function HostApp() {
   if (isConsole) return <ConsoleApp />;
   if (isSite) return <Site />;
   return (
