@@ -5,6 +5,7 @@ import { Check, CheckCheck, ChevronDown, ChevronRight, Download, Undo2 } from "l
 import { Person } from "./Avatar";
 import { CATS } from "./Charts";
 import { Button, Card, Pill, cx, fmtDate, hrs, plainText, useConfirm } from "./ui";
+import { EntryReviewButtons, ReviewBadge, useEntryReview } from "./EntryReview";
 
 /**
  * Timesheets shown the same way everywhere: one row per person per day (a sheet), collapsed by default, that opens to
@@ -14,6 +15,7 @@ import { Button, Card, Pill, cx, fmtDate, hrs, plainText, useConfirm } from "./u
 export type SheetEntry = {
   id: string; project_id: string; project_name: string; client_name?: string | null; category?: string | null; activity?: string | null;
   task?: string | null; description?: string | null; minutes: number; invoice_state?: string | null; offline?: boolean; offline_reason?: string | null;
+  review?: string | null; review_note?: string | null; reviewed_by_name?: string | null;
 };
 export type SheetDay = {
   id: string; date: string; status?: string | null; minutes: number; entries: SheetEntry[]; entryCount?: number;
@@ -70,6 +72,7 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
   loading?: boolean;
 }) {
   const confirm = useConfirm();
+  const er = useEntryReview();
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [sel, setSel] = useState<Set<string>>(new Set());
   const waiting = onDecide ? days.filter((d) => d.status === "submitted") : [];
@@ -139,6 +142,9 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
                   : <span className="w-[150px] shrink-0 text-[13.5px] font-semibold">{fmtDate(x.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>}
                 <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-[12.5px] text-[var(--muted)]">
                   <span>{count} {count === 1 ? "entry" : "entries"}</span>
+                  {canAct && x.entries.some((e) => e.review) && (
+                    <span className="font-semibold">· {x.entries.filter((e) => e.review === "approved").length} approved{x.entries.some((e) => e.review === "rejected") ? `, ${x.entries.filter((e) => e.review === "rejected").length} rejected` : ""}</span>
+                  )}
                   {[...byKind].map(([k, m]) => <span key={k} className={cx("rounded-md px-1.5 py-0.5 font-semibold", KIND_CHIP[k] ?? KIND_CHIP.billable)}>{kindLabel(k)} {hrs(m)}</span>)}
                   {x.wfh && <Pill status="wfh">WFH</Pill>}
                 </span>
@@ -173,9 +179,13 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
                           <div className="min-w-0 text-[13.5px]">
                             <p className="line-clamp-3 whitespace-pre-line">{plainText(r.description ?? "") || <span className="italic text-[var(--muted)]">No notes</span>}</p>
                             {r.task && <p className="mt-0.5 truncate text-[12.5px] text-[var(--muted)]">Task: {r.task}</p>}
+                            {x.status !== "approved" && <div className="mt-1"><ReviewBadge e={r} /></div>}
                           </div>
                           <div className="flex items-start justify-between gap-3 sm:flex-col sm:items-end">
-                            <b className="text-[15px] tabnum">{hrs(r.minutes)}</b>
+                            <span className="inline-flex items-center gap-3">
+                              <b className="text-[15px] tabnum">{hrs(r.minutes)}</b>
+                              {canAct && <EntryReviewButtons e={r} busy={er.busy} onReview={er.review} />}
+                            </span>
                             {r.invoice_state !== undefined && <Pill status={ist}>{ilabel}</Pill>}
                           </div>
                         </li>

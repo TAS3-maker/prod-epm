@@ -1,3 +1,4 @@
+import { ReviewBadge } from "../components/EntryReview";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,7 +13,9 @@ import { CATS } from "../components/Charts";
 
 /** Client work, internal work (In-House, Product-Lab…), or time not on any project (no work, meetings, research). */
 type Kind = "client" | "internal" | "nonproject";
-interface Row { key: number; kind: Kind; projectId: string; taskId: string | null; minutes: number | null; description: string; source: string; activityTypeId: string | null; category: "billable" | "inhouse" | "no_work" | null; trackerId: string | null; offline: boolean; offlineReason: string; nonprojectActivityId: string | null; relatedProjectId: string | null; open?: boolean; existing?: boolean }
+interface Row { key: number; kind: Kind; projectId: string; taskId: string | null; minutes: number | null; description: string; source: string; activityTypeId: string | null; category: "billable" | "inhouse" | "no_work" | null; trackerId: string | null; offline: boolean; offlineReason: string; nonprojectActivityId: string | null; relatedProjectId: string | null; open?: boolean; existing?: boolean;
+  /** The approver's decision on this entry (shown only; editing it clears an approval on the server). */
+  review?: string | null; review_note?: string | null; reviewed_by_name?: string | null }
 const KINDS: { id: Kind; label: string; icon: React.ReactNode; hint: string }[] = [
   { id: "client", label: "Client", icon: <Building2 />, hint: "Work for a client. Billable unless you pick in-house." },
   { id: "internal", label: "Internal", icon: <Folder />, hint: "Your company's own projects. Never billed." },
@@ -154,7 +157,8 @@ function DaySheet() {
     const kindOf = (pid: string): Kind => (pid === np ? "nonproject" : q.data.projects.find((x: any) => x.id === pid)?.isInternal ? "internal" : "client");
     setRows(q.data.entries.map((e: any, i: number) => ({ key: i, kind: kindOf(e.project_id), projectId: e.project_id, taskId: e.task_id, minutes: e.minutes, description: e.description, source: e.source,
       activityTypeId: e.activity_type_id, category: e.chosen_category ?? e.category ?? null, trackerId: e.tracker_id, offline: e.offline, offlineReason: e.offline_reason,
-      nonprojectActivityId: e.nonproject_activity_id ?? null, relatedProjectId: e.related_project_id ?? null, open: false, existing: true })));
+      nonprojectActivityId: e.nonproject_activity_id ?? null, relatedProjectId: e.related_project_id ?? null, open: false, existing: true,
+      review: e.review, review_note: e.review_note, reviewed_by_name: e.reviewed_by_name })));
     setErr(null);
     if (!q.data.entries.length && !(q.data.sheet && ["submitted", "approved"].includes(q.data.sheet.status)) && q.data.editable) {
       setRows([newRow(q.data.projects, q.data.nonProject)]);
@@ -578,6 +582,7 @@ function EntrySummary({ r, p, cat, task, activity, onEdit }: { r: Row; p: any; c
           {r.offline && <Pill status="amber">Offline</Pill>}
         </div>
         <p className={cx("truncate text-[13px]", r.description.trim() ? "text-[var(--muted)]" : "italic text-[#9c3a19]")}>{r.description.trim() ? plainText(r.description) : "Add what you did"}</p>
+        {r.review && <div className="mt-1"><ReviewBadge e={r} /></div>}
       </div>
       <span className="shrink-0 font-display text-[15px] font-bold tabnum">{r.minutes ? formatMinutes(r.minutes) : "—"}</span>
     </Tag>

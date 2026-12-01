@@ -1,3 +1,4 @@
+import { htmlToMd } from "../components/RichEditor";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -62,14 +63,6 @@ function Section({ n, title, sub, children }: { n: string; title: string; sub: s
 }
 
 /** New project, or Edit project when there's an :id in the address: the same form, filled in from the project. */
-/** Imported descriptions are HTML; show them as plain text with paragraph breaks. */
-function plainText(html: string | null | undefined): string {
-  if (!html) return "";
-  if (!/<[a-z][^>]*>/i.test(html)) return html;
-  const doc = new DOMParser().parseFromString(html.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h[1-6])>/gi, "$&\n"), "text/html");
-  return (doc.body.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim();
-}
-
 export function NewProject() {
   const { id: editId } = useParams();
   const editing = useQuery({ queryKey: ["project", editId], queryFn: () => get<any>(`/projects/${editId}`), enabled: !!editId });
@@ -106,7 +99,7 @@ export function NewProject() {
     setKind(p.is_internal ? "internal" : "client");
     const billing: Billing = p.type === "fixed" ? "fixed" : p.type === "retainer" ? "retainer" : "hourly";
     setF((x) => ({ ...x,
-      clientId: p.client_id ?? "", name: p.name ?? "", description: plainText(p.description), sourceId: p.source_id ?? null, accountId: p.account_id ?? null,
+      clientId: p.client_id ?? "", name: p.name ?? "", description: htmlToMd(p.description), sourceId: p.source_id ?? null, accountId: p.account_id ?? null,
       communicationTypeIds: p.communication_type_ids ?? [], startDate: String(p.start_date ?? x.startDate).slice(0, 10),
       ndaStatus: p.nda_status ?? "not_needed", ndaSignedOn: String(p.nda_signed_on ?? "").slice(0, 10), msaStatus: p.msa_status ?? "not_needed", msaSignedOn: String(p.msa_signed_on ?? "").slice(0, 10),
       internalTag: p.internal_tag || "In-House", budgetMinutes: p.task_budget_minutes ?? null,
@@ -198,7 +191,7 @@ export function NewProject() {
       <div className="grid gap-4 sm:grid-cols-2">
         {isC && <Field label="Client" required error={E.clientId}><ClientPicker value={f.clientId || null} onChange={(x) => set({ clientId: x ?? "" })} /></Field>}
         <Field label="Project name" required error={E.name} className={isC ? "" : "sm:col-span-2"}><Input value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder={isC ? "e.g. Website redesign" : "e.g. TAS website, lookOn v2"} /></Field>
-        <Field label="Description" className="sm:col-span-2"><Textarea plain rows={3} value={f.description} onChange={(e) => set({ description: e.target.value })} placeholder="Scope, goals and what is delivered." /></Field>
+        <Field label="Description" className="sm:col-span-2"><Textarea rows={5} value={f.description} onChange={(e) => set({ description: e.target.value })} placeholder="Scope, goals and what is delivered." /></Field>
         {isC
           ? <Field label="Source" hint={prefill.data ? "Copied from the lead." : "Where this project came from. Not there? Type it and choose Add."}><SourcePicker value={f.sourceId} onChange={(x) => set({ sourceId: x, accountId: null })} placeholder="Choose…" /></Field>
           : <Field label="Activity tag" hint="Every hour on this project gets this tag."><Combobox value={f.internalTag} clearable={false} onChange={(x) => set({ internalTag: x ?? "In-House" })} onCreate={async (n) => n} options={[...new Set(["In-House", "Product-Lab", f.internalTag])].map((t) => ({ value: t, label: t }))} /></Field>}

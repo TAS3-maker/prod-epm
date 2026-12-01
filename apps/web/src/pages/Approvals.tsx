@@ -10,6 +10,7 @@ import { useSession } from "../lib/session";
 import { useAction } from "../lib/hooks";
 import { CATS } from "../components/Charts";
 import { SheetDays } from "../components/SheetDays";
+import { EntryReviewButtons, ReviewBadge, useEntryReview } from "../components/EntryReview";
 import {
   Button, Card, DataTable, DateRange, Empty, ErrorNote, PageHeader, Pager, Pill, SearchInput, Select, Spinner, Stat, StatGrid, Table, Tabs, cx, fmtDate, fmtDateTime, hrs, rangeFor, useConfirm, usePaged, useRange, RichText } from "../components/ui";
 
@@ -159,6 +160,8 @@ const colorFor = (id: string) => PROJECT_COLORS[[...String(id)].reduce((a, c) =>
 
 function SheetCard({ s, showName, open, late, onToggle, selected, onSelect, onApprove, onReject, busy }: any) {
   const d = new Date(`${s.date}T00:00:00`);
+  const er = useEntryReview();
+  const decided = s.entries.filter((e: any) => e.review).length;
   const cats = CATS.map((c) => ({ ...c, m: s.entries.filter((e: any) => (e.category ?? "billable") === c.key).reduce((a: number, e: any) => a + e.minutes, 0) })).filter((c) => c.m > 0);
   const offline = s.entries.filter((e: any) => e.offline).length;
   const noNotes = s.entries.filter((e: any) => !String(e.description ?? "").trim()).length;
@@ -180,6 +183,7 @@ function SheetCard({ s, showName, open, late, onToggle, selected, onSelect, onAp
           </span>
           <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-[var(--muted)]">
             <span>{s.entries.length} {s.entries.length === 1 ? "entry" : "entries"}</span>
+            {decided > 0 && <span className="font-semibold text-[var(--text)]">{s.entries.filter((e: any) => e.review === "approved").length} approved{s.entries.some((e: any) => e.review === "rejected") ? `, ${s.entries.filter((e: any) => e.review === "rejected").length} rejected` : ""} · {s.entries.length - decided} to check</span>}
             <span>Submitted {fmtDateTime(s.submitted_at)}</span>
             {offline > 0 && <span className="font-semibold text-[#9c3a19] dark:text-[#f3a98c]">{offline} offline</span>}
             {noNotes > 0 && <span className="font-semibold text-[#8a5300] dark:text-[#f0a531]">{noNotes} without narration</span>}
@@ -218,8 +222,12 @@ function SheetCard({ s, showName, open, late, onToggle, selected, onSelect, onAp
                       {e.offline && <span className="rounded-md bg-[#fbe5dc] px-1.5 py-0.5 text-[11.5px] font-semibold text-[#9c3a19] dark:bg-[#9c3a19]/25 dark:text-[#f3a98c]">Offline: {e.offline_reason}</span>}
                     </div>
                     <div className="mt-1 text-[13px] text-[var(--muted)]">{e.description ? <RichText text={e.description} /> : <i>No narration</i>}</div>
+                    {e.review && <div className="mt-1.5"><ReviewBadge e={e} /></div>}
                   </div>
-                  <span className="whitespace-nowrap text-right text-[14px] font-bold tabnum">{formatMinutes(e.minutes)}</span>
+                  <span className="flex items-start gap-3">
+                    <span className="whitespace-nowrap text-right text-[14px] font-bold tabnum">{formatMinutes(e.minutes)}</span>
+                    <EntryReviewButtons e={e} busy={er.busy || busy} onReview={er.review} />
+                  </span>
                 </li>
               ))}
             </ul>

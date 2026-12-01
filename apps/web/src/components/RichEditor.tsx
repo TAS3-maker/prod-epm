@@ -103,12 +103,41 @@ function inline(s: string) {
   h = h.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/(^|[^\w])_([^_]+)_(?!\w)/g, "$1<em>$2</em>").replace(/~~([^~]+)~~/g, "<s>$1</s>");
   return h;
 }
+/** Text from the old system (and some pastes) is HTML: turn it into the editor's light markdown. Plain text comes back as is. */
+export const looksLikeHtml = (t: string) => /<\/?(p|br|div|ul|ol|li|strong|b|em|i|u|a|h[1-6]|span|blockquote)\b[^>]*>/i.test(t);
+export function htmlToMd(t: string | null | undefined): string {
+  const text = String(t ?? "");
+  if (!looksLikeHtml(text) || typeof DOMParser === "undefined") return text;
+  const doc = new DOMParser().parseFromString(text, "text/html");
+  const walk = (n: Node, listKind?: "ul" | "ol", idx = { i: 0 }): string => {
+    if (n.nodeType === 3) return (n.textContent ?? "").replace(/\s+/g, " ");
+    if (n.nodeType !== 1) return "";
+    const el = n as HTMLElement, tag = el.tagName.toLowerCase();
+    const kids = (k?: "ul" | "ol") => { const c = { i: 0 }; return [...el.childNodes].map((x) => walk(x, k, c)).join(""); };
+    switch (tag) {
+      case "br": return "\n";
+      case "strong": case "b": { const v = kids().trim(); return v ? `**${v}**` : ""; }
+      case "em": case "i": { const v = kids().trim(); return v ? `_${v}_` : ""; }
+      case "s": case "strike": case "del": { const v = kids().trim(); return v ? `~~${v}~~` : ""; }
+      case "code": return `\`${kids()}\``;
+      case "a": { const href = el.getAttribute("href") ?? "", v = kids().trim(); return /^https?:/i.test(href) && v && v !== href ? `[${v}](${href})` : href || v; }
+      case "h1": case "h2": case "h3": case "h4": case "h5": case "h6": return `\n## ${kids().trim()}\n`;
+      case "blockquote": return `\n${kids().trim().split("\n").map((l) => `> ${l}`).join("\n")}\n`;
+      case "ul": case "ol": return `\n${kids(tag)}\n`;
+      case "li": { idx.i += 1; return `${listKind === "ol" ? `${idx.i}.` : "-"} ${kids().trim()}\n`; }
+      case "p": case "div": return `\n${kids().trim()}\n`;
+      default: return kids(listKind);
+    }
+  };
+  return walk(doc.body).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 /** Shows text written with the editor: headings, lists, quotes, bold, italic, code and links. Safe: everything else is escaped. */
 export function RichText({ text, className }: { text: string; className?: string }) {
   const out: string[] = [];
   let list: "ul" | "ol" | null = null;
   const close = () => { if (list) { out.push(`</${list}>`); list = null; } };
-  for (const raw of String(text ?? "").split("\n")) {
+  for (const raw of htmlToMd(text).split("\n")) {
     const line = raw.trimEnd();
     const ul = /^\s*[-*]\s+(.*)$/.exec(line), ol = /^\s*\d+\.\s+(.*)$/.exec(line), q = /^>\s?(.*)$/.exec(line), hd = /^(#{1,3})\s+(.*)$/.exec(line);
     if (ul || ol) {

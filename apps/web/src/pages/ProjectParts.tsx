@@ -1,3 +1,4 @@
+import { RichEditor, htmlToMd } from "../components/RichEditor";
 import { phrase } from "../components/ActivityLog";
 import { Fragment, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -138,11 +139,11 @@ export function ProjectDescription({ project: p, onChange, canEdit }: { project:
   const template = "- Client is hired over: \n- Client communication: \n- Call taken by: \n- Hours estimated: \n- Project understanding given to: \n- Client website: ";
   return (
     <Card title="Description" sub="What the project is, how the client was hired and anything the team needs to know."
-      actions={canEdit && !edit ? <Button size="sm" variant="secondary" onClick={() => { setV(p.description ?? ""); setEdit(true); }}><Pencil />Edit</Button> : undefined}>
+      actions={canEdit && !edit ? <Button size="sm" variant="secondary" onClick={() => { setV(htmlToMd(p.description)); setEdit(true); }}><Pencil />Edit</Button> : undefined}>
       {edit ? (
         <div className="grid gap-3">
-          <Textarea value={v} onChange={(e) => setV(e.target.value)} className="min-h-72 font-[inherit] leading-relaxed" placeholder={template} autoFocus />
-          <p className="text-[12.5px] text-[var(--muted)]">Start a line with “- ” for a bullet or “1.” for a numbered list. Links become clickable. Wrap words in **double stars** for bold.</p>
+          <RichEditor value={v} onChange={(e) => setV(e.target.value)} rows={12} placeholder={template} autoFocus />
+          <p className="text-[12.5px] text-[var(--muted)]">Use the bar for bold, headings, lists and links (or Ctrl+B, Ctrl+I, Ctrl+K). Links you paste become clickable.</p>
           {!v && <div><Button size="sm" variant="ghost" onClick={() => setV(template)}>Use the hiring details template</Button></div>}
           <ErrorNote error={act.err} />
           <div className="flex gap-2">

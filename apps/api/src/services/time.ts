@@ -179,14 +179,25 @@ export async function saveSheet(db: Db, tenantId: string, userId: string, date: 
   }
   if (problems.length) throw conflict("Some hours are over a cap", { problems });
 
+  // Entries an approver already ticked keep the tick when they come back unchanged, so after a day is sent back only the
+  // rejected or edited entries need looking at again.
+  const fp = (x: { project_id?: string; projectId?: string; task_id?: string | null; taskId?: string | null; minutes: number; description: string;
+    activity_type_id?: string | null; activityTypeId?: string | null; category?: string | null; offline?: boolean }) =>
+    [x.projectId ?? x.project_id, x.taskId ?? x.task_id ?? "", x.minutes, x.description.trim(), x.activityTypeId ?? x.activity_type_id ?? "", x.category ?? "", !!x.offline].join("|");
+  const kept = new Map<string, { reviewed_by: string | null }[]>();
+  for (const o of (await db.query("SELECT * FROM time_entries WHERE sheet_id = $1 AND review = 'approved'", [sheet.id])).rows) {
+    const k = fp(o);
+    kept.set(k, [...(kept.get(k) ?? []), o]);
+  }
   await db.query("DELETE FROM time_entries WHERE sheet_id = $1", [sheet.id]);
   for (const e of entries) {
+    const prev = kept.get(fp(e as any))?.shift();
     await db.query(
       `INSERT INTO time_entries (tenant_id, sheet_id, user_id, project_id, task_id, date, minutes, description, source, activity_type_id, tracker_id, offline, offline_reason, category,
-         nonproject_activity_id, related_project_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+         nonproject_activity_id, related_project_id, review, reviewed_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
       [tenantId, sheet.id, userId, e.projectId, e.taskId ?? null, date, e.minutes, e.description, e.source || "eszy", e.activityTypeId ?? null, e.trackerId ?? null, !!e.offline, e.offline ? (e.offlineReason ?? "") : "", e.category ?? null,
-        e.nonprojectActivityId ?? null, e.relatedProjectId ?? null],
+        e.nonprojectActivityId ?? null, e.relatedProjectId ?? null, prev ? "approved" : null, prev?.reviewed_by ?? null],
     );
   }
   if (sheet.status === "rejected") await db.query("UPDATE sheets SET status = 'draft', decided_by = NULL, decided_at = NULL WHERE id = $1", [sheet.id]);
@@ -222,6 +233,11 @@ export async function submitSheet(db: Db, userId: string, date: string, settings
   if (total === 0 && exp.minutes === 0) throw badRequest("Add at least one entry before submitting");
   await db.query("UPDATE sheets SET status = 'submitted', submitted_at = now(), reminder_sent_at = NULL WHERE id = $1", [sheet.id]);
   await db.query("UPDATE sheet_requests SET status = 'used' WHERE user_id = $1 AND date = $2 AND status = 'approved'", [userId, date]);
+  // Every entry was already approved one by one (e.g. the rejected one was removed): the day needs no second look.
+  const r = (await db.query(
+    `SELECT count(*) FILTER (WHERE review IS DISTINCT FROM 'approved')::int AS open, (array_agg(reviewed_by) FILTER (WHERE reviewed_by IS NOT NULL))[1] AS by
+     FROM time_entries WHERE sheet_id = $1`, [sheet.id])).rows[0];
+  if (r.open === 0 && r.by) { await approveSheet(db, sheet.id, r.by); return { ...sheet, status: "approved" }; }
   return sheet;
 }
 
@@ -251,6 +267,8 @@ export async function assertCanApprove(db: Db, approver: { id: string; permissio
 export async function approveSheet(db: Db, sheetId: string, approverId: string) {
   const sheet = (await db.query("UPDATE sheets SET status = 'approved', decided_by = $2, decided_at = now() WHERE id = $1 AND status = 'submitted' RETURNING *", [sheetId, approverId])).rows[0];
   if (!sheet) throw conflict("Only a submitted sheet can be approved");
+  // Approving the day approves every entry in it (including any that had been rejected).
+  await db.query("UPDATE time_entries SET review = 'approved', review_note = '', reviewed_by = coalesce(CASE WHEN review = 'approved' THEN reviewed_by END, $2) WHERE sheet_id = $1", [sheetId, approverId]);
   const entries = (await db.query("SELECT * FROM time_entries WHERE sheet_id = $1 ORDER BY created_at", [sheetId])).rows;
   for (const e of entries) await allocateEntry(db, e);
   return sheet;
@@ -273,6 +291,31 @@ export async function allocateEntry(db: Db, e: { id: string; project_id: string;
     need -= take;
   }
   if (need > 0) await db.query("INSERT INTO time_allocations (tenant_id, entry_id, billing_line_id, minutes) VALUES ($1,$2,NULL,$3)", [e.tenant_id, e.id, need]);
+}
+
+/**
+ * Approve or reject single entries of submitted days. Once every entry of a day has a decision the day is settled:
+ * all approved -> the day is approved (and billed); any rejected -> the day goes back to the employee.
+ * Returns what happened to each day touched.
+ */
+export async function reviewEntries(db: Db, entryIds: string[], action: "approve" | "reject", note: string, approverId: string) {
+  const rows = (await db.query(
+    `SELECT e.id, e.sheet_id, s.status, s.user_id FROM time_entries e JOIN sheets s ON s.id = e.sheet_id WHERE e.id = ANY($1::uuid[])`, [entryIds])).rows;
+  if (rows.length !== new Set(entryIds).size) throw notFound("Some entries weren't found");
+  if (rows.some((r: any) => r.status !== "submitted")) throw conflict("Only entries of a submitted day can be approved or rejected");
+  if (action === "reject" && !note.trim()) throw badRequest("Say why the entry is rejected");
+  await db.query("UPDATE time_entries SET review = $2, review_note = $3, reviewed_by = $4 WHERE id = ANY($1::uuid[])",
+    [entryIds, action === "approve" ? "approved" : "rejected", action === "reject" ? note.trim() : "", approverId]);
+  const out: { sheetId: string; userId: string; result: "pending" | "approved" | "rejected" }[] = [];
+  for (const sheetId of [...new Set(rows.map((r: any) => r.sheet_id as string))]) {
+    const st = (await db.query(
+      `SELECT count(*) FILTER (WHERE review IS NULL)::int AS open, count(*) FILTER (WHERE review = 'rejected')::int AS rejected FROM time_entries WHERE sheet_id = $1`, [sheetId])).rows[0];
+    const userId = rows.find((r: any) => r.sheet_id === sheetId)!.user_id;
+    if (st.open > 0) out.push({ sheetId, userId, result: "pending" });
+    else if (st.rejected > 0) { await rejectSheet(db, sheetId, approverId); out.push({ sheetId, userId, result: "rejected" }); }
+    else { await approveSheet(db, sheetId, approverId); out.push({ sheetId, userId, result: "approved" }); }
+  }
+  return out;
 }
 
 export async function rejectSheet(db: Db, sheetId: string, approverId: string) {

@@ -8,7 +8,7 @@ import { badRequest, conflict, forbidden, notFound } from "../lib/errors";
 import { audit, notify } from "../lib/audit";
 import { getSettings } from "../lib/settings";
 import { addMonths, dayOfWeek, eachDay, todayIn } from "../lib/dates";
-import { approveSheet, approverFor, assertCanApprove, assertCanReopen, expectedMinutes, hasOpenBackdate, nonProjectId, projectRemaining, rejectSheet, saveSheet, submitSheet } from "../services/time";
+import { approveSheet, reviewEntries, approverFor, assertCanApprove, assertCanReopen, expectedMinutes, hasOpenBackdate, nonProjectId, projectRemaining, rejectSheet, saveSheet, submitSheet } from "../services/time";
 import { fireAlerts } from "../lib/alerts";
 import { auditChange, snapshot } from "../lib/audit";
 
@@ -20,6 +20,7 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const ENTRY_SQL = `SELECT e.id, e.project_id, p.name AS project_name, c.name AS client_name, e.task_id, t.title AS task_title, e.minutes, e.description, e.source,
     e.nonproject_activity_id, na.name AS nonproject_activity, e.related_project_id, rp.name AS related_project_name,
     e.activity_type_id, at.name AS activity_type, e.category AS chosen_category, e.tracker_id, tr.label AS tracker_label, e.offline, e.offline_reason,
+    e.review, e.review_note, (SELECT name FROM users rv WHERE rv.id = e.reviewed_by) AS reviewed_by_name,
     CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(at.category, 'billable') END AS category
   FROM time_entries e JOIN projects p ON p.id = e.project_id JOIN clients c ON c.id = p.client_id LEFT JOIN tasks t ON t.id = e.task_id
   LEFT JOIN activity_types at ON at.id = e.activity_type_id LEFT JOIN project_trackers tr ON tr.id = e.tracker_id
@@ -92,6 +93,7 @@ timeRouter.post("/sheets/day/submit", requirePerm("time.own"), h(async (req, db)
   const { date: d } = z.object({ date }).parse(req.body);
   const s = await getSettings(db);
   const sheet = await submitSheet(db, userId(req), d, s);
+  if (sheet.status === "approved") return { ok: true, sheetId: sheet.id, approved: true };
   const lead = await approverFor(db, userId(req));
   await notify(db, [lead], { kind: "sheet.submitted", title: `${req.user!.name} submitted ${d}`, link: `/approvals` });
   await fireAlerts(db, "sheet.submitted", { key: `${sheet.id}:${Date.now()}`, title: `${req.user!.name} submitted the sheet for ${d}`, link: "/approvals", ownerIds: [lead] });
@@ -159,6 +161,31 @@ timeRouter.post("/approvals/sheets/bulk", h(async (req, db) => {
   const { ids, action } = z.object({ ids: z.array(uuid).min(1).max(200), action: z.enum(["approve", "reject"]) }).parse(req.body);
   for (const id of ids) await decide(req, db, id, action);
   return { ok: true, count: ids.length };
+}));
+
+/** Approve or reject single entries. A day is settled once every entry has a decision (see reviewEntries). */
+timeRouter.post("/approvals/entries/review", h(async (req, db) => {
+  const b = z.object({ ids: z.array(uuid).min(1).max(500), action: z.enum(["approve", "reject"]), note: z.string().max(1000).default("") }).parse(req.body);
+  const owners = (await db.query("SELECT DISTINCT s.id, s.user_id, s.date FROM time_entries e JOIN sheets s ON s.id = e.sheet_id WHERE e.id = ANY($1::uuid[])", [b.ids])).rows;
+  for (const o of owners) await assertCanApprove(db, req.user!, o.user_id);
+  const before = new Map<string, any>();
+  for (const o of owners) before.set(o.id, await snapshot(db, "sheets", o.id));
+  const out = await reviewEntries(db, b.ids, b.action, b.note, userId(req));
+  for (const r of out) {
+    const o = owners.find((x: any) => x.id === r.sheetId)!;
+    if (r.result === "pending") continue;
+    const notes = r.result === "rejected"
+      ? (await db.query("SELECT p.name, e.review_note FROM time_entries e JOIN projects p ON p.id = e.project_id WHERE e.sheet_id = $1 AND e.review = 'rejected'", [r.sheetId])).rows
+      : [];
+    await notify(db, [o.user_id], {
+      kind: `sheet.${r.result}`,
+      title: r.result === "approved" ? `Your sheet for ${o.date} was approved` : `Some entries on ${o.date} were sent back. Fix them and submit again.`,
+      body: notes.map((n: any) => `${n.name}: ${n.review_note}`).join("\n") || undefined,
+      link: `/sheet?date=${o.date}`,
+    });
+    await auditChange(db, req, `sheet.${r.result === "approved" ? "approve" : "reject"}`, "sheets", r.sheetId, before.get(r.sheetId));
+  }
+  return { ok: true, days: out.map(({ sheetId, result }) => ({ sheetId, result })) };
 }));
 
 /** Reopen an approved sheet, as the company's "editing approved sheets" setting allows. Its hours come off the billing lines again. */
