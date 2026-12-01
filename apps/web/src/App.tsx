@@ -53,16 +53,15 @@ const baseDomain = (import.meta.env.VITE_BASE_DOMAIN as string | undefined) ?? "
 const isConsole = host.startsWith("admin.");
 const isSite = host === "localhost" || host === "127.0.0.1" || host === baseDomain || host === `www.${baseDomain}`;
 
-export function App() {
+export function App({ openConsole = false }: { openConsole?: boolean }) {
   return (
     <Suspense fallback={<Spinner />}>
-      <HostApp />
+      {isConsole || openConsole ? <ConsoleApp /> : <HostApp />}
     </Suspense>
   );
 }
 
 function HostApp() {
-  if (isConsole) return <ConsoleApp />;
   if (isSite) return <Site />;
   return (
     <SessionProvider>
