@@ -193,3 +193,8 @@ input, select, textarea { font: inherit; color: inherit; }
 }
 @keyframes skeleton { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .skeleton, .skeleton-dark { animation: none; } }
+
+/* The thin loading bar at the top of the page. */
+.loading-bar { animation: loading-bar 1.1s ease-in-out infinite; }
+@keyframes loading-bar { from { transform: translateX(-110%); } to { transform: translateX(320%); } }
+@media (prefers-reduced-motion: reduce) { .loading-bar { animation: none; width: 100%; opacity: .6; } }

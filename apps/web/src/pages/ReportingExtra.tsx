@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useState } from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, RotateCcw, X } from "lucide-react";
@@ -10,7 +10,7 @@ import { opts, pct, useAction, useClients, useDepartments, useList, useProjects,
 import { BarChart, CATS, RankList, SplitBar } from "../components/Charts";
 import { Person } from "../components/Avatar";
 import {
-  AddFilter, Button, Card, Combobox, DataTable, DateRange, Pager, ErrorNote, cx, Pill, SearchInput, Segmented, Select, Spinner, Stat, StatGrid, fmtDate, hrs, useRange,
+  AddFilter, Button, Card, ListSkeleton, Skeleton, Combobox, DataTable, DateRange, Pager, ErrorNote, cx, Pill, SearchInput, Segmented, Select, Spinner, Stat, StatGrid, fmtDate, hrs, useRange,
 } from "../components/ui";
 
 // ------------------------------------------------------------------------------------------------ timesheets manager
@@ -47,6 +47,12 @@ export function TimesheetManager() {
   const params = { from: range.from, to: range.to, userId, search: q2 || undefined, ...f };
   useEffect(() => setPage(0), [JSON.stringify(params)]); // eslint-disable-line react-hooks/exhaustive-deps
   const q = useQuery({ queryKey: ["rep-master", params, page, size, view], queryFn: () => get(`/reporting/entries${qs({ ...params, page, size, group: view === "sheets" ? "day" : undefined })}`), placeholderData: (prev: any) => prev });
+  // While new filters or dates load, the old numbers would still be on screen: show skeletons instead. Turning a page
+  // only fades the list.
+  const loadedFor = useRef("");
+  const paramsKey = JSON.stringify([params, view]);
+  if (q.data && !q.isPlaceholderData) loadedFor.current = paramsKey;
+  const refiltering = q.isFetching && q.isPlaceholderData && loadedFor.current !== paramsKey;
   const d = q.data;
   const sum = (pred: (s: any) => boolean, field: "minutes" | "refunded" | "cancelled" | "offline" = "minutes") => (d?.sums ?? []).filter(pred).reduce((a: number, s: any) => a + (s[field] ?? 0), 0);
   const managers = userOpts(users.data).filter((o) => (users.data ?? []).some((u) => u.reporting_manager_id === o.value || u.team_lead_id === o.value));
@@ -93,7 +99,7 @@ export function TimesheetManager() {
         </div>
       )}
 
-      {q.isLoading || !d ? <Spinner /> : (
+      {q.isLoading || !d || refiltering ? <ReportSkeleton /> : (
         <>
           <div className="mb-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
             <Stat label="Expected hours" value={hrs(st?.expected ?? 0)} info="Working hours for the people in this filter after holidays, leave and half days." sub={`${st?.people ?? 0} people`} />
@@ -126,6 +132,24 @@ export function TimesheetManager() {
         </>
       )}
     </>
+  );
+}
+
+/** Number tiles and rows while the timesheet report loads. */
+function ReportSkeleton() {
+  return (
+    <div role="status" aria-label="Loading">
+      <span className="sr-only">Loading…</span>
+      <div className="mb-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
+        {Array.from({ length: 12 }, (_, i) => (
+          <div key={i} className="flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4">
+            <Skeleton className="size-10 shrink-0 rounded-xl" />
+            <div className="grid flex-1 gap-2"><Skeleton className="h-3 w-20" /><Skeleton className="h-5 w-16" /></div>
+          </div>
+        ))}
+      </div>
+      <Card><ListSkeleton rows={6} /></Card>
+    </div>
   );
 }
 

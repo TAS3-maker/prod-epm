@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "./magic";
 import { useReducedMotion } from "motion/react";
 import { AstraButton, AstraPanel } from "./Astra";
 import { ThemeChoices, ThemeToggle } from "./ThemeToggle";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bell, BarChart3, CalendarDays, Laptop, MessageSquare, Briefcase, CalendarCheck, CheckSquare, ClipboardList, Gauge, Home, LogOut, Menu, PhoneCall,
   Receipt, Settings, Users, Wallet, X, Building2, Percent, Network, StickyNote, ChevronsUpDown, CalendarRange, Activity, Sheet, PanelLeftClose, PanelLeftOpen, Workflow, ListTree, KeyRound, UserRound, History, Columns3,
@@ -215,6 +215,7 @@ export function Layout() {
             <Notifications />
           </div>
         </header>
+        <LoadingBar />
         <AnimatePresence mode="wait">
           <motion.main key={loc.pathname} className="mx-auto max-w-[1380px] px-4 py-7 lg:px-8"
             initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? undefined : { opacity: 0, y: -4 }} transition={{ duration: 0.22, ease: [0.2, 0.7, 0.2, 1] }}>
@@ -336,6 +337,26 @@ function Notifications() {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * A thin bar along the top of the page while data is loading (a filter changed, a page of results, a save), so it's
+ * always clear something is on its way. Background refreshes of badges don't show it. It waits a moment before
+ * showing, so instant loads don't flicker.
+ */
+function LoadingBar() {
+  const busy = useIsFetching({ predicate: (q) => !["approvals-count", "notifications"].includes(String(q.queryKey[0])) && !(q.queryKey[0] === "leads" && q.queryKey[1] === "pending-count") }) > 0;
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    if (!busy) { setShow(false); return; }
+    const t = setTimeout(() => setShow(true), 150);
+    return () => clearTimeout(t);
+  }, [busy]);
+  return (
+    <div aria-hidden className={cx("pointer-events-none fixed inset-x-0 top-0 z-[60] h-[3px] overflow-hidden transition-opacity duration-200", show ? "opacity-100" : "opacity-0")}>
+      <div className="loading-bar h-full w-1/3 rounded-full bg-gradient-to-r from-[var(--brand-2)] via-[var(--brand)] to-[var(--neon,var(--brand-2))]" />
     </div>
   );
 }
