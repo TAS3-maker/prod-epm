@@ -1,3 +1,4 @@
+import { RateBadge } from "../components/ui";
 import { describeSchedule } from "@eszy/shared";
 import { InvoiceScheduleFields, scheduleBody, scheduleFromProject, type ScheduleValue } from "../components/InvoiceSchedule";
 import { useEffect, useRef, useState } from "react";
@@ -70,7 +71,7 @@ export function Projects() {
     { key: "h", header: "Hours", cell: (p) => (p.line_count ? <CapBar used={p.logged_minutes} cap={p.cap_minutes} /> : <span className="tabnum">{hrs(p.logged_minutes)}</span>), sort: (p) => (p.cap_minutes ? p.logged_minutes / p.cap_minutes : 0), className: "min-w-44" },
     { key: "w", header: "Last 7 days", cell: (p) => hrs(p.week_minutes), sort: (p) => p.week_minutes, align: "right" },
     { key: "r", header: "Rate / price", cell: (p) => (p.type === "retainer" ? `${pmoney(p, p.price_minor)}/${p.invoice_frequency ?? "period"}` : p.type === "fixed" ? pmoney(p, p.price_minor) : `${pmoney(p, p.hourly_rate_minor)}/h`), align: "right", hide: !moneyOn },
-    { key: "ar", header: "Average rate", cell: (p) => (p.avg_rate_minor != null ? `${pmoney(p, p.avg_rate_minor)}/h` : <span className="text-[var(--muted)]">—</span>), sort: (p) => Number(p.avg_rate_minor ?? -1), align: "right", hide: !moneyOn },
+    { key: "ar", header: "Average rate", cell: (p) => <RateBadge value={p.avg_rate_minor != null ? `${pmoney(p, p.avg_rate_minor)}/h` : null} />, sort: (p) => Number(p.avg_rate_minor ?? -1), align: "right", hide: !moneyOn },
     { key: "stg", header: "Stage", cell: (p) => <span className="text-[13px]">{p.stage_name ?? "—"}</span>, sort: (p) => p.stage_name ?? "" },
     { key: "st", header: "Status", cell: (p) => <Pill status={p.status} />, sort: (p) => p.status },
     { key: "act", header: "", align: "right", cell: (p) => (
@@ -398,7 +399,7 @@ export function ProjectDetail() {
       {tab === "files" && <ProjectFiles project={p} onChange={refresh} />}
 
       {tab === "team" && (
-        <div className="grid gap-5">
+        <div className="grid min-w-0 gap-5 [&>*]:min-w-0">
           <ProjectPeople project={p} onChange={refresh} />
           <Card title="Everyone on the project" sub="PMs assign Team Leads; each TL assigns the employees who log hours."
             actions={canTeam && <Button size="sm" variant="secondary" onClick={() => setModal("team")}><Users />Edit in bulk</Button>}>
@@ -916,7 +917,7 @@ function ProjectProperties({ p, money, moneyOn, amPm, canTeam, canStatus, pms, t
         <Prop icon={<ListTodo />} color="#4f46e5" label="Open tasks"><button type="button" onClick={() => onTab("tasks")} className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-[#4f46e5]/10 px-2 font-bold text-[#4f46e5] hover:bg-[#4f46e5]/20 dark:text-[#a5b4fc]">{openTasks}</button></Prop>
         {moneyOn && <Prop icon={<Wallet />} color="#16a34a" label={p.type === "retainer" ? "Fee" : p.type === "fixed" ? "Price" : "Rate"}>
           <span className="font-medium">{p.type === "retainer" ? `${money(p.price_minor)} / ${p.invoice_frequency ?? "period"}` : p.type === "fixed" ? money(p.price_minor) : `${money(p.hourly_rate_minor)}/h`}</span>
-          <span className="ml-2 text-[12.5px] text-[var(--muted)]">avg {p.rate?.rate_minor != null ? `${money(p.rate.rate_minor)}/h` : "—"}</span>
+          <span className="ml-2 inline-flex items-center gap-1 text-[12px] text-[var(--muted)]">avg <RateBadge value={p.rate?.rate_minor != null ? `${money(p.rate.rate_minor)}/h` : null} /></span>
         </Prop>}
         <Prop icon={<Tag />} color="#db2777" label="Tags"><span className="flex flex-wrap gap-1">{chips.map((t) => <Chip key={t} text={t} big />)}</span></Prop>
       </div>

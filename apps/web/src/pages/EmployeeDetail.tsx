@@ -1,3 +1,4 @@
+import { RateBadge } from "../components/ui";
 import { ActivityLog } from "../components/ActivityLog";
 import { DeactivateButton } from "../components/Deactivate";
 import { useMemo, useState } from "react";
@@ -252,15 +253,15 @@ export function EntriesTable({ rows, name, showPerson }: { rows: any[]; name: st
 /** Average rate and what their hours earned, for money roles: these dates and all time. */
 function RateStrip({ rate }: { rate: any }) {
   const { money } = useSession();
-  const cell = (label: string, value: string, sub?: string) => (
-    <div className="min-w-0 px-5 py-4"><div className="text-[12.5px] font-medium text-[var(--muted)]">{label}</div><div className="mt-1 whitespace-nowrap text-[16px] font-semibold tabnum">{value}</div>{sub && <div className="mt-0.5 truncate text-[12px] text-[var(--muted)]">{sub}</div>}</div>
+  const cell = (label: string, value: string, sub?: string, rate?: boolean) => (
+    <div className="min-w-0 px-5 py-4"><div className="text-[12.5px] font-medium text-[var(--muted)]">{label}</div><div className="mt-1 whitespace-nowrap text-[16px] font-semibold tabnum">{rate ? <RateBadge big value={value === "—" ? null : value} /> : value}</div>{sub && <div className="mt-0.5 truncate text-[12px] text-[var(--muted)]">{sub}</div>}</div>
   );
   const p = rate.period, a = rate.all;
   return (
     <section className="mb-6 grid overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)] sm:grid-cols-2 lg:grid-cols-5 [&>div:not(:last-child)]:border-b sm:[&>div:not(:last-child)]:border-r [&>div]:border-[var(--line)] lg:[&>div]:border-b-0">
       <div className="flex items-center gap-3 bg-[var(--brand-soft)]/50 px-5 py-4"><span className="grid size-10 place-items-center rounded-xl bg-brand-gradient text-white"><Wallet className="size-5" /></span><div><div className="text-[13px] font-bold">Average rate</div><div className="text-[12px] text-[var(--muted)]">Their hours × each project's rate</div></div></div>
-      {cell("In these dates", p?.rate_minor != null ? `${money(p.rate_minor)}/h` : "—", p?.minutes ? `over ${hrs(p.minutes)} approved` : "No approved hours")}
-      {cell("All time", a?.rate_minor != null ? `${money(a.rate_minor)}/h` : "—", a?.minutes ? `over ${hrs(a.minutes)} approved` : undefined)}
+      {cell("In these dates", p?.rate_minor != null ? `${money(p.rate_minor)}/h` : "—", p?.minutes ? `over ${hrs(p.minutes)} approved` : "No approved hours", true)}
+      {cell("All time", a?.rate_minor != null ? `${money(a.rate_minor)}/h` : "—", a?.minutes ? `over ${hrs(a.minutes)} approved` : undefined, true)}
       {cell("Earned in these dates", p ? money(p.revenue_minor) : "—", p && p.cost_minor ? `cost ${money(p.cost_minor)}` : undefined)}
       {cell("Margin in these dates", p && p.revenue_minor ? `${Math.round(((p.revenue_minor - p.cost_minor) / p.revenue_minor) * 100)}%` : "—", p ? money(p.revenue_minor - p.cost_minor) : undefined)}
     </section>
