@@ -1,6 +1,6 @@
 import { RichEditor, htmlToMd, plainText } from "../components/RichEditor";
 import { phrase } from "../components/ActivityLog";
-import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -291,8 +291,8 @@ const dayKey = (at: string) => new Date(at).toLocaleDateString(undefined, { week
 const time = (at: string) => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
 /** Sheets submitted on the project with what people wrote, who approved or sent them back, task and team changes, and comments. */
-export function ActivityFeed({ items: everything, compact, onDelete, taskView, projectId, onReply, onChanged }: {
-  items: any[]; compact?: boolean; onDelete?: (a: any) => void; taskView?: boolean; projectId?: string | null; onReply?: (a: any) => void; onChanged?: () => void;
+export function ActivityFeed({ items: everything, compact, onDelete, taskView, projectId, onReply, onChanged, chat }: {
+  items: any[]; compact?: boolean; chat?: boolean; onDelete?: (a: any) => void; taskView?: boolean; projectId?: string | null; onReply?: (a: any) => void; onChanged?: () => void;
 }) {
   const { me, can } = useSession();
   const [shown, setShown] = useState(30);
@@ -306,7 +306,8 @@ export function ActivityFeed({ items: everything, compact, onDelete, taskView, p
     for (const l of replies.values()) l.sort((x, y) => String(x.at).localeCompare(String(y.at)));
     return { all: everything.filter((a) => !(a.kind === "comment" && a.parent_id && ids.has(a.parent_id))), replies };
   }, [everything]);
-  const items = compact ? all : all.slice(0, shown);
+  // Chat order (the side panels): oldest at the top, newest at the bottom next to the comment box.
+  const items = compact ? all : chat ? all.slice(0, shown).reverse() : all.slice(0, shown);
   const canDel = (a: any) => onDelete && (a.created_by === me!.user.id || can("projects.manage"));
   // Replying to a sheet, approval or change starts a comment that quotes it and tags the person it's about.
   const reply = (a: any) => {
@@ -340,6 +341,7 @@ export function ActivityFeed({ items: everything, compact, onDelete, taskView, p
   let last = "";
   return (
     <div className="grid gap-1">
+      {chat && !compact && all.length > shown && <div className="flex justify-center pb-2"><Button variant="secondary" size="sm" onClick={() => setShown((n) => n + 30)}>Show older ({all.length - shown})</Button></div>}
       {items.map((a) => {
         const d = dayKey(a.at);
         const sep = d !== last ? (last = d) : null;
@@ -363,7 +365,7 @@ export function ActivityFeed({ items: everything, compact, onDelete, taskView, p
           </Fragment>
         );
       })}
-      {!compact && all.length > shown && <div className="flex justify-center pt-2"><Button variant="secondary" size="sm" onClick={() => setShown((n) => n + 30)}>Show more ({all.length - shown} older)</Button></div>}
+      {!chat && !compact && all.length > shown && <div className="flex justify-center pt-2"><Button variant="secondary" size="sm" onClick={() => setShown((n) => n + 30)}>Show more ({all.length - shown} older)</Button></div>}
     </div>
   );
 }
@@ -464,6 +466,7 @@ export function ProjectActivityFeed({ project: p, taskId, compact, limit }: { pr
   const q = useQuery({ queryKey: key, queryFn: () => get<any[]>(`/projects/${p.id}/activity?${new URLSearchParams(filters)}`), placeholderData: (prev: any) => prev });
   const items = useMemo(() => (q.data ?? []).filter((a) => kind === "all" || (kind === "sheets" ? a.kind === "sheet" : kind === "comments" ? a.kind === "comment" : a.kind === "change")), [q.data, kind]);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["activity", p.id] }); qc.invalidateQueries({ queryKey: ["project", p.id] }); };
+  const scroller = useStickToBottom([items.length, items[0]?.id, kind]);
   if (compact) return q.isLoading ? <Spinner /> : <ActivityFeed items={(q.data ?? []).slice(0, limit ?? 8)} compact />;
   return (
     <div className="grid gap-4">
@@ -518,6 +521,7 @@ export function ProjectCommentsPanel({ project: p }: { project: any }) {
   const q = useQuery({ queryKey: ["activity", p.id, null, 200], queryFn: () => get<any[]>(`/projects/${p.id}/activity?limit=200`) });
   const items = useMemo(() => (q.data ?? []).filter((a) => kind === "all" || (kind === "sheets" ? a.kind === "sheet" : kind === "comments" ? a.kind === "comment" : a.kind === "change")), [q.data, kind]);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["activity", p.id] }); qc.invalidateQueries({ queryKey: ["project", p.id] }); };
+  const scroller = useStickToBottom([items.length, items[0]?.id, kind]);
   const send = async () => {
     if (comment.trim() && await act.run(() => post(`/projects/${p.id}/comments`, { body: replyTo?.quote ? `> ${replyTo.quote}\n\n${comment}` : comment, taskId: about || null, parentId: replyTo?.kind === "comment" ? replyTo.id : null, mentionIds }), replyTo ? "Reply posted" : "Comment posted")) {
       setComment(""); setMentionIds([]); setReplyTo(null); refresh();
@@ -532,8 +536,8 @@ export function ProjectCommentsPanel({ project: p }: { project: any }) {
       <div className="border-b border-[var(--line)] px-3 py-2">
         <Segmented<"all" | "comments" | "sheets" | "changes"> value={kind} onChange={setKind} options={[{ id: "all", label: "All" }, { id: "comments", label: "Comments" }, { id: "sheets", label: "Sheets" }, { id: "changes", label: "Changes" }]} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 scrollbar-thin">
-        {q.isLoading ? <Spinner /> : items.length ? <ActivityFeed items={items} projectId={p.id} onReply={startReply} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} /> : <p className="py-8 text-center text-[13px] text-[var(--muted)]">Nothing here yet.</p>}
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-3 scrollbar-thin">
+        {q.isLoading ? <Spinner /> : items.length ? <ActivityFeed chat items={items} projectId={p.id} onReply={startReply} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} /> : <p className="py-8 text-center text-[13px] text-[var(--muted)]">Nothing here yet.</p>}
       </div>
       <div className="border-t border-[var(--line)] bg-[var(--bg)]/40 p-3">
         <div className="rounded-xl border border-[var(--line)] bg-[var(--card)] p-2 focus-within:border-[var(--brand)]/50">
@@ -549,6 +553,16 @@ export function ProjectCommentsPanel({ project: p }: { project: any }) {
       </div>
     </aside>
   );
+}
+
+/** Keeps a chat-style list scrolled to the newest message at the bottom when it loads or something new arrives. */
+function useStickToBottom(deps: unknown[]) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    requestAnimationFrame(() => { el.scrollTop = el.scrollHeight; });
+  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  return ref;
 }
 
 /** One row of a ClickUp-style property list: a coloured icon, the label, then the value. */
@@ -599,6 +613,7 @@ export function RecordActivityPanel({ base, created, kinds }: { base: string; cr
   const q = useQuery({ queryKey: ["record-activity", base], queryFn: () => get<any[]>(`${base}/activity`) });
   const items = useMemo(() => (q.data ?? []).filter((a) => kind === "all" || a.kind === kind), [q.data, kind]);
   const refresh = () => qc.invalidateQueries({ queryKey: ["record-activity", base] });
+  const scroller = useStickToBottom([items.length, items[0]?.id, kind]);
   const send = async () => {
     if (comment.trim() && await act.run(() => post(`${base}/comments`, { body: replyTo?.quote ? `> ${replyTo.quote}\n\n${comment}` : comment, parentId: replyTo?.kind === "comment" ? replyTo.id : null, mentionIds }), replyTo ? "Reply posted" : "Comment posted")) {
       setComment(""); setMentionIds([]); setReplyTo(null); refresh();
@@ -613,8 +628,8 @@ export function RecordActivityPanel({ base, created, kinds }: { base: string; cr
       <div className="border-b border-[var(--line)] px-3 py-2">
         <Segmented<string> value={kind} onChange={setKind} options={[{ id: "all", label: "All" }, ...kinds.map(([id, label]) => ({ id, label }))]} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 scrollbar-thin">
-        {q.isLoading ? <Spinner /> : items.length ? <ActivityFeed items={items} projectId={null} onReply={startReply} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} /> : <div className="py-6 text-center"><MessageSquare className="mx-auto mb-2 size-6 text-[var(--muted)] opacity-50" /><p className="text-[13px] font-semibold">No activity yet</p><p className="mt-0.5 text-[12.5px] text-[var(--muted)]">Projects, invoices, payments, changes and comments show up here. Start the conversation below.</p></div>}
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-3 scrollbar-thin">
+        {q.isLoading ? <Spinner /> : items.length ? <ActivityFeed chat items={items} projectId={null} onReply={startReply} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} /> : <div className="py-6 text-center"><MessageSquare className="mx-auto mb-2 size-6 text-[var(--muted)] opacity-50" /><p className="text-[13px] font-semibold">No activity yet</p><p className="mt-0.5 text-[12.5px] text-[var(--muted)]">Projects, invoices, payments, changes and comments show up here. Start the conversation below.</p></div>}
       </div>
       <div className="border-t border-[var(--line)] bg-[var(--bg)]/40 p-3">
         <div className="rounded-xl border border-[var(--line)] bg-[var(--card)] p-2 focus-within:border-[var(--brand)]/50">

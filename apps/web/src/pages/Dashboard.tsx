@@ -1,3 +1,4 @@
+import { Children, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { formatMinutes } from "@eszy/shared";
@@ -82,7 +83,7 @@ export function Dashboard() {
       <DashboardWidgets from={range.from} to={range.to} period={period} />
 
       {/* Cards flow into balanced columns (like a masonry wall), so neither side ends early and leaves a gap. */}
-      <div className="columns-1 gap-5 lg:columns-2 2xl:columns-3 [&>*]:mb-5 [&>*]:break-inside-avoid">
+      <Masonry>
           {e.me && (
             <Card title={range.preset === "month" ? "My month so far" : `My hours ${period}`} sub="Expected hours follow your working days, leave, WFH and holidays.">
               <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
@@ -94,8 +95,6 @@ export function Dashboard() {
             </Card>
           )}
           {chartCards(charts.data, range.preset === "month" ? "last 14 days" : period, money)}
-          {(e.myProjects?.length > 0 || e.myTasks?.length > 0) && (
-            <>
               {e.myProjects?.length > 0 && (
                 <Card title="My projects" actions={<CardLink to="/projects?status=active">All projects</CardLink>}>
                   <ul className="grid gap-4">
@@ -120,8 +119,6 @@ export function Dashboard() {
                   </ul>
                 </Card>
               )}
-            </>
-          )}
           {d.projectsNearCap && (
             <Card title="Projects near their cap" sub="Active projects above 85% of their hours" actions={<CardLink to="/projects">All projects</CardLink>}>
               {d.projectsNearCap.length === 0 ? <p className="text-[13px] text-[var(--muted)]">No active project is above 85% of its hours.</p> : (
@@ -169,8 +166,50 @@ export function Dashboard() {
               {perf.data?.sales && <p className="mt-3 text-[12.5px] text-[var(--muted)]">This month: {perf.data.sales.leads_converted} of {perf.data.sales.leads_brought} of your leads converted; {perf.data.sales.calls_converted} conversions from {perf.data.sales.calls_made} calls.</p>}
             </Card>
           )}
-      </div>
+      </Masonry>
     </>
+  );
+}
+/**
+ * Cards laid out like a wall of bricks: each card goes into the column that's shortest so far (measured, not guessed),
+ * and the last card in each column stretches, so every column ends on the same line with no empty gap.
+ */
+function Masonry({ children }: { children: ReactNode }) {
+  const items = Children.toArray(children).filter(Boolean);
+  const box = useRef<HTMLDivElement>(null);
+  const [cols, setCols] = useState(1);
+  const [heights, setHeights] = useState<Record<string, number>>({});
+  useLayoutEffect(() => {
+    const el = box.current; if (!el) return;
+    const ro = new ResizeObserver(() => { const w = el.clientWidth; setCols(w >= 1500 ? 3 : w >= 860 ? 2 : 1); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // Measure each card's natural height (the stretched last ones are measured by their content).
+  // A stretched (last) card isn't measured, or its stretch would feed back into the layout.
+  const measure = useCallback((key: string, stretched: boolean) => (node: HTMLDivElement | null) => {
+    if (!node || stretched) return;
+    const h = node.offsetHeight;
+    setHeights((x) => (Math.abs((x[key] ?? 0) - h) > 2 ? { ...x, [key]: h } : x));
+  }, []);
+  const columns: { key: string; node: ReactNode }[][] = Array.from({ length: cols }, () => []);
+  const totals = new Array(cols).fill(0);
+  items.forEach((node, i) => {
+    const key = String((node as any).key ?? i);
+    const c = totals.indexOf(Math.min(...totals));
+    columns[c].push({ key, node });
+    totals[c] += (heights[key] ?? 300) + 20;
+  });
+  return (
+    <div ref={box} className="flex items-stretch gap-5">
+      {columns.map((col, ci) => (
+        <div key={ci} className="flex min-w-0 flex-1 flex-col gap-5">
+          {col.map(({ key, node }, i) => (
+            <div key={key} ref={measure(key, i === col.length - 1)} className={cx("min-w-0", i === col.length - 1 && "flex flex-1 flex-col [&>*]:flex-1")}>{node}</div>
+          ))}
+        </div>
+      ))}
+    </div>
   );
 }
 const CardLink = ({ to, children }: { to: string; children: ReactNode }) => <Link to={to} className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]">{children}<ArrowRight className="size-3.5" /></Link>;
