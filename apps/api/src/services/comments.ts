@@ -105,3 +105,14 @@ export async function commentRows(db: any, col: "client_id" | "lead_id", id: str
     `SELECT c.id, 'comment' AS kind, c.body, c.created_at AS at, u.name AS who, c.created_by, c.parent_id, ${REACTIONS_SQL}
      FROM comments c LEFT JOIN users u ON u.id = c.created_by WHERE c.${col} = $1 ORDER BY c.created_at DESC LIMIT $2`, [id, limit])).rows;
 }
+
+/** Adds reactions to feed items that aren't comments (sheets, approvals, changes, calls, events), keyed by item id. */
+export async function withItemReactions(db: any, items: any[]) {
+  const ids = items.filter((x) => x.kind !== "comment").map((x) => String(x.id));
+  if (!ids.length) return items;
+  const rows = (await db.query(
+    "SELECT r.target, r.emoji, r.user_id, u.name FROM activity_reactions r JOIN users u ON u.id = r.user_id WHERE r.target = ANY($1)", [ids])).rows;
+  const by = new Map<string, any[]>();
+  for (const r of rows) by.set(r.target, [...(by.get(r.target) ?? []), { emoji: r.emoji, user_id: r.user_id, name: r.name }]);
+  return items.map((x) => (x.kind === "comment" ? x : { ...x, reactions: by.get(String(x.id)) ?? [] }));
+}

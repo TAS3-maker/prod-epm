@@ -124,7 +124,7 @@ function Thread({ item, onChanged, onUnread }: { item: any; onChanged: () => voi
     catch (e: any) { toast(e?.message ?? "Couldn't send", "err"); } finally { setBusy(false); }
   };
   const Msg = ({ c, big }: { c: any; big?: boolean }) => (
-    <div className="flex gap-3">
+    <div className="group/item relative flex gap-3 rounded-lg">
       <Avatar id={c.created_by ?? c.id} name={c.who ?? "?"} hasPhoto={c.has_photo} size={big ? 32 : 26} />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2"><b className="text-[13px]">{c.who}</b><span className="text-[11.5px] text-[var(--muted)]">{new Date(c.at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span></div>
