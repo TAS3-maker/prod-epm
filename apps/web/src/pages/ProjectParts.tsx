@@ -7,7 +7,7 @@ import {
   ArrowLeft, AtSign, Briefcase, Receipt, Wallet, CheckCircle2, ChevronDown, ChevronsLeft, PhoneCall, Tag, CircleDot, ExternalLink, FileText, FileUp, Link2, ListTodo, MessageSquare, MoveRight, Paperclip, Pencil, Plus, Send, Trash2, Undo2, Users, X,
 } from "lucide-react";
 import { api, del, download, get, post, put } from "../lib/api";
-import { formatMoney } from "@eszy/shared";
+import { ONBOARDING_ITEMS, formatMoney } from "@eszy/shared";
 import { useSession } from "../lib/session";
 import { useAction, useList, useTeams, useUsers, userOpts } from "../lib/hooks";
 import { Avatar } from "../components/Avatar";
@@ -284,9 +284,16 @@ function summaryOf(a: any): string {
   return `${a.who ?? "eszy"} ${CHANGE_LABEL[a.action] ?? (a.entity ? phrase(a) : phrase({ ...a, entity_name: "x" }))}`;
 }
 const CALL_WORD: Record<string, string> = { no_answer: "No answer", interested: "Interested", not_interested: "Not interested", follow_up: "Follow up", converted: "Won" };
-const FIELD: Record<string, string> = { pm_user_id: "main PM", delivery_date: "delivery date", start_date: "start date", hourly_rate_minor: "hourly rate", billing_cap_minutes: "billing cap", assignee: "assignee" };
-const STATUS_WORD: Record<string, string> = { todo: "To do", in_progress: "In progress", review: "In review", done: "Done" };
-const val = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : Array.isArray(v) ? v.join(", ") || "—" : typeof v === "object" ? JSON.stringify(v) : STATUS_WORD[String(v)] ?? String(v));
+/** Onboarding checklist items that changed between two saved checklists, by their names. */
+function checklistDiff(before: any, after: any): [string, boolean][] {
+  const parse = (x: any) => (typeof x === "string" ? (() => { try { return JSON.parse(x); } catch { return {}; } })() : x ?? {});
+  const a = parse(before), b = parse(after);
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !!a[k] !== !!b[k])
+    .map((k) => [ONBOARDING_ITEMS.find((i) => i.key === k)?.label ?? k.replace(/_/g, " "), !!b[k]]);
+}
+const FIELD: Record<string, string> = { nda_status: "NDA", msa_status: "MSA", nda_signed_on: "NDA signed on", msa_signed_on: "MSA signed on", pm_user_id: "main PM", delivery_date: "delivery date", start_date: "start date", hourly_rate_minor: "hourly rate", billing_cap_minutes: "billing cap", assignee: "assignee" };
+const STATUS_WORD: Record<string, string> = { todo: "To do", in_progress: "In progress", review: "In review", done: "Done", not_needed: "Not needed", signed: "Signed", sent: "Sent", pending: "Pending", true: "Yes", false: "No" };
+const val = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : Array.isArray(v) ? v.join(", ") || "—" : typeof v === "object" ? (Object.entries(v as Record<string, unknown>).filter(([, x]) => x).map(([k, x]) => (x === true ? k.replace(/_/g, " ") : `${k.replace(/_/g, " ")}: ${x}`)).join(", ") || "—") : STATUS_WORD[String(v)] ?? String(v));
 const dayKey = (at: string) => new Date(at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 const time = (at: string) => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
@@ -436,7 +443,12 @@ function Body({ a, compact, taskView, names }: { a: any; compact?: boolean; task
     const long = (v: unknown) => typeof v === "string" && v.length > 60;
     return (
       <ul className="mt-1 text-[13px]">
-        {Object.entries(d.changes).slice(0, 6).map(([k, v]: any) => (
+        {Object.entries(d.changes).slice(0, 6).map(([k, v]: any) => k === "onboarding" ? (
+          // The checklist is saved as {item: true}; show which items were ticked or unticked, by name.
+          <Fragment key={k}>{checklistDiff(v[0], v[1]).map(([label, on]) => (
+            <li key={label} className="flex items-center gap-1.5">{on ? <CheckCircle2 className="size-3.5 text-[#1c7a4f]" /> : <Undo2 className="size-3.5 text-[var(--muted)]" />}<span className={on ? "" : "text-[var(--muted)]"}>{label}</span><span className="text-[var(--muted)]">{on ? "done" : "unticked"}</span></li>
+          ))}</Fragment>
+        ) : (
           <li key={k}>
             <span className="text-[var(--muted)]">{FIELD[k] ?? k.replace(/_/g, " ")}:</span>{" "}
             {k === "assignee" ? <b>{val(v[1])}</b> : long(v[0]) || long(v[1]) ? <span>updated</span> : <>{val(v[0])} → <b>{val(v[1])}</b></>}

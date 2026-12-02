@@ -109,7 +109,7 @@ function Revenue({ r, period }: { r: any; period: string }) {
   const inv = Number(r.invoiced), prev = Number(r.previous);
   const change = prev > 0 ? Math.round(((inv - prev) / prev) * 100) : null;
   return (
-    <Widget icon={<Banknote />} title="Revenue" sub={`${cap(period)} · before tax`} to="/reports?tab=revenue" cta="Revenue report">
+    <Widget icon={<Banknote />} title="Revenue" sub={`${cap(period)} · before tax`} to="/invoices" cta="Invoices">
       <Figures wide items={[
         ["Invoiced", <span className="inline-flex items-baseline gap-1.5">{money(inv)}{change !== null && <span className={cx("inline-flex items-center text-[12px] font-semibold", change >= 0 ? "text-[#1c7a4f]" : "text-[#b4441f]")}>{change >= 0 ? <ArrowUpRight className="size-3.5" /> : <ArrowDownRight className="size-3.5" />}{Math.abs(change)}%</span>}</span>],
         ["Collected", money(Number(r.collected)), "text-[#1c7a4f]"],
