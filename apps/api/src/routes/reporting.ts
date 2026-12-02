@@ -371,37 +371,76 @@ reportingRouter.get("/reporting/person/:id/role", h(async (req, db) => {
     });
   }
 
-  // Projects they run as PM or Team Lead.
+  // Projects they run as PM or Team Lead: hours in these dates (approved, billable, waiting), people, tasks and the client cap.
+  const CAT = "CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END";
   const projects = (await db.query(
-    `SELECT p.id, p.name, p.status, c.name AS client_name, CASE WHEN p.pm_user_id = $1 OR m.role = 'pm' THEN 'pm' ELSE 'tl' END AS as_role,
-       st.name AS stage_name, p.delivery_date,
-       (SELECT coalesce(sum(e.minutes),0)::int FROM time_entries e WHERE e.project_id = p.id AND e.date BETWEEN $2 AND $3) AS minutes,
-       (SELECT coalesce(sum(e.minutes),0)::int FROM time_entries e JOIN sheets sh ON sh.id = e.sheet_id AND sh.status = 'approved' WHERE e.project_id = p.id AND e.date BETWEEN $2 AND $3) AS approved,
-       (SELECT count(*)::int FROM tasks tk WHERE tk.project_id = p.id AND tk.status <> 'done') AS open_tasks,
-       (SELECT count(*)::int FROM tasks tk WHERE tk.project_id = p.id AND tk.status <> 'done' AND tk.due_date < $4) AS late_tasks,
+    `WITH mine AS (
+       SELECT p.id, bool_or(p.pm_user_id = $1 OR m.role = 'pm') AS is_pm FROM projects p
+       LEFT JOIN project_members m ON m.project_id = p.id AND m.user_id = $1 AND m.role IN ('pm','tl')
+       WHERE p.status <> 'ended' AND (p.pm_user_id = $1 OR m.user_id IS NOT NULL) GROUP BY p.id),
+     hrs AS (
+       SELECT e.project_id, sum(e.minutes)::int AS minutes,
+         coalesce(sum(e.minutes) FILTER (WHERE sh.status = 'approved'),0)::int AS approved,
+         coalesce(sum(e.minutes) FILTER (WHERE sh.status = 'submitted'),0)::int AS waiting,
+         coalesce(sum(e.minutes) FILTER (WHERE sh.status = 'approved' AND ${CAT} = 'billable'),0)::int AS billable,
+         count(DISTINCT e.user_id)::int AS people_logged
+       FROM time_entries e JOIN sheets sh ON sh.id = e.sheet_id JOIN projects p ON p.id = e.project_id LEFT JOIN activity_types a ON a.id = e.activity_type_id
+       WHERE e.project_id IN (SELECT id FROM mine) AND e.date BETWEEN $2 AND $3 GROUP BY 1),
+     used AS (SELECT project_id, sum(minutes)::int AS minutes FROM time_entries WHERE project_id IN (SELECT id FROM mine) GROUP BY 1),
+     tk AS (SELECT project_id, count(*) FILTER (WHERE status <> 'done')::int AS open_tasks, count(*) FILTER (WHERE status <> 'done' AND due_date < $4)::int AS late_tasks,
+              count(*) FILTER (WHERE status = 'done' AND updated_at::date BETWEEN $2 AND $3)::int AS done_tasks
+            FROM tasks WHERE project_id IN (SELECT id FROM mine) GROUP BY 1)
+     SELECT p.id, p.name, p.status, coalesce(nullif(c.company,''), c.name) AS client_name, CASE WHEN mine.is_pm THEN 'pm' ELSE 'tl' END AS as_role,
+       st.name AS stage_name, p.delivery_date, p.client_cap_minutes AS cap_minutes, coalesce(used.minutes,0) AS used_minutes,
+       coalesce(hrs.minutes,0) AS minutes, coalesce(hrs.approved,0) AS approved, coalesce(hrs.waiting,0) AS waiting, coalesce(hrs.billable,0) AS billable,
+       coalesce(hrs.people_logged,0) AS people_logged, coalesce(tk.open_tasks,0) AS open_tasks, coalesce(tk.late_tasks,0) AS late_tasks, coalesce(tk.done_tasks,0) AS done_tasks,
        (SELECT count(*)::int FROM project_members pm WHERE pm.project_id = p.id) AS people
-     FROM projects p JOIN clients c ON c.id = p.client_id LEFT JOIN project_members m ON m.project_id = p.id AND m.user_id = $1 LEFT JOIN project_stages st ON st.id = p.stage_id
-     WHERE p.status <> 'ended' AND (p.pm_user_id = $1 OR m.role IN ('pm','tl'))
-     ORDER BY minutes DESC`, [id, from, to, today])).rows;
+     FROM mine JOIN projects p ON p.id = mine.id JOIN clients c ON c.id = p.client_id LEFT JOIN project_stages st ON st.id = p.stage_id
+     LEFT JOIN hrs ON hrs.project_id = p.id LEFT JOIN used ON used.project_id = p.id LEFT JOIN tk ON tk.project_id = p.id
+     ORDER BY coalesce(hrs.minutes,0) DESC, p.name`, [id, from, to, today])).rows;
   if (projects.length) {
+    const sum = (k: string) => projects.reduce((a: number, p: any) => a + Number(p[k] ?? 0), 0);
+    const worked = projects.filter((p: any) => p.minutes > 0);
+    // Who logged the hours on their projects in these dates.
+    const people = (await db.query(
+      `SELECT u.id AS user_id, u.name, u.designation, sum(e.minutes)::int AS minutes, coalesce(sum(e.minutes) FILTER (WHERE sh.status = 'approved'),0)::int AS approved,
+         count(DISTINCT e.project_id)::int AS projects
+       FROM time_entries e JOIN sheets sh ON sh.id = e.sheet_id JOIN users u ON u.id = e.user_id
+       WHERE e.project_id = ANY($1) AND e.date BETWEEN $2 AND $3 GROUP BY u.id ORDER BY minutes DESC LIMIT 50`, [worked.map((p: any) => p.id), from, to])).rows;
     sections.push({
-      kind: "projects", title: "Projects they run", rows: projects,
-      totals: { projects: projects.length, minutes: projects.reduce((a, p) => a + p.minutes, 0), open_tasks: projects.reduce((a, p) => a + p.open_tasks, 0), late_tasks: projects.reduce((a, p) => a + p.late_tasks, 0) },
+      kind: "projects", title: "Projects they run",
+      // The table lists projects with hours in these dates first; quiet ones are counted but only the first 200 are sent.
+      rows: projects.slice(0, Math.max(200, worked.length)), people,
+      totals: {
+        projects: projects.length, as_pm: projects.filter((p: any) => p.as_role === "pm").length, as_tl: projects.filter((p: any) => p.as_role === "tl").length,
+        with_hours: worked.length, minutes: sum("minutes"), approved: sum("approved"), billable: sum("billable"), waiting: sum("waiting"),
+        open_tasks: sum("open_tasks"), late_tasks: sum("late_tasks"), done_tasks: sum("done_tasks"),
+        over_cap: projects.filter((p: any) => p.cap_minutes && p.used_minutes > p.cap_minutes).length,
+      },
     });
   }
 
-  // Sales: leads brought, called and converted.
+  // Sales: projects they sold, called or estimated (how the old EPM tracked sales), plus leads, calls and conversions.
+  const sold = (await db.query(
+    `SELECT p.id, p.name, p.status, p.created_at, coalesce(nullif(c.company,''), c.name) AS client_name,
+       p.sales_user_id = $1 AS sold, p.caller_user_id = $1 AS called, p.estimator_user_id = $1 AS estimated,
+       (SELECT coalesce(sum(e.minutes),0)::int FROM time_entries e WHERE e.project_id = p.id AND e.date BETWEEN $2 AND $3) AS minutes,
+       (SELECT coalesce(sum(i.subtotal_minor),0)::bigint FROM invoices i WHERE i.project_id = p.id AND i.issue_date BETWEEN $2 AND $3 AND i.status IN ('unpaid','partially_paid','paid')) AS invoiced_minor
+     FROM projects p JOIN clients c ON c.id = p.client_id
+     WHERE NOT p.is_internal AND p.system_kind IS NULL AND (p.sales_user_id = $1 OR p.caller_user_id = $1 OR p.estimator_user_id = $1)
+     ORDER BY p.created_at DESC`, [id, from, to])).rows;
   const sales = perms.has("leads.create") || perms.has("leads.view_all") || u.role_keys.some((k: string) => k.startsWith("sales"));
-  // Others only get this section when they did sales work in these dates (brought, converted or called a lead).
-  const leadCount = sales ? 1 : (await db.query(
+  // Others only get this section when they did sales work (brought, converted or called a lead, or sold a project).
+  const leadCount = sales || sold.length ? 1 : (await db.query(
     `SELECT (SELECT count(*) FROM leads WHERE (bringer_id = $1 AND created_at::date BETWEEN $2 AND $3) OR (converter_id = $1 AND converted_at::date BETWEEN $2 AND $3))
           + (SELECT count(*) FROM lead_calls WHERE caller_id = $1 AND called_at::date BETWEEN $2 AND $3) AS n`, [id, from, to])).rows[0].n;
-  if (sales || Number(leadCount) > 0) {
+  if (sales || sold.length || Number(leadCount) > 0) {
     const l = (await db.query(
       `SELECT count(*) FILTER (WHERE bringer_id = $1 AND created_at::date BETWEEN $2 AND $3)::int AS brought,
          count(*) FILTER (WHERE converter_id = $1 AND converted_at::date BETWEEN $2 AND $3)::int AS converted,
-         count(*) FILTER (WHERE caller_id = $1 AND status NOT IN ('converted','lost','onboarded'))::int AS open_assigned,
-         count(*) FILTER (WHERE (caller_id = $1 OR bringer_id = $1) AND next_follow_up_at < now() AND status NOT IN ('converted','lost','onboarded'))::int AS overdue,
+         count(*) FILTER (WHERE (bringer_id = $1 OR caller_id = $1) AND lost_at::date BETWEEN $2 AND $3)::int AS lost,
+         count(*) FILTER (WHERE caller_id = $1 AND status NOT IN ('converted','lost','onboarded','rejected'))::int AS open_assigned,
+         count(*) FILTER (WHERE (caller_id = $1 OR bringer_id = $1) AND next_follow_up_at < now() AND status NOT IN ('converted','lost','onboarded','rejected'))::int AS overdue,
          coalesce(sum(estimated_value_minor) FILTER (WHERE converter_id = $1 AND converted_at::date BETWEEN $2 AND $3),0)::bigint AS converted_value_minor
        FROM leads`, [id, from, to])).rows[0];
     const calls = (await db.query(
@@ -409,7 +448,21 @@ reportingRouter.get("/reporting/person/:id/role", h(async (req, db) => {
     const recent = (await db.query(
       `SELECT id, title, company, status, created_at, converted_at, CASE WHEN converter_id = $1 THEN 'converted' WHEN bringer_id = $1 THEN 'brought' ELSE 'calling' END AS how
        FROM leads WHERE bringer_id = $1 OR caller_id = $1 OR converter_id = $1 ORDER BY greatest(created_at, coalesce(converted_at, created_at)) DESC LIMIT 8`, [id])).rows;
-    sections.push({ kind: "sales", title: "Sales", totals: { ...l, converted_value_minor: money ? l.converted_value_minor : null, calls: calls.reduce((a, c) => a + c.n, 0) }, calls, recent });
+    const inRange = (p: any) => { const d = new Date(p.created_at).toISOString().slice(0, 10); return d >= from && d <= to; };
+    const soldRows = sold.map((p: any) => ({ ...p, invoiced_minor: money ? p.invoiced_minor : null, is_new: inRange(p) }));
+    sections.push({
+      kind: "sales", title: sales ? "Sales" : "Sales calls and estimates",
+      totals: {
+        ...l, converted_value_minor: money ? l.converted_value_minor : null, calls: calls.reduce((a, c) => a + c.n, 0),
+        projects_sold: sold.filter((p: any) => p.sold).length, projects_called: sold.filter((p: any) => p.called).length, projects_estimated: sold.filter((p: any) => p.estimated).length,
+        new_projects: soldRows.filter((p: any) => p.is_new && p.sold).length, active_projects: sold.filter((p: any) => p.sold && p.status === "active").length,
+        project_minutes: sold.reduce((a: number, p: any) => a + p.minutes, 0),
+        project_invoiced_minor: money ? sold.reduce((a: number, p: any) => a + Number(p.invoiced_minor), 0) : null,
+      },
+      calls, recent,
+      // Projects started in these dates first, then by hours (up to 1,000).
+      projects: soldRows.sort((a: any, b: any) => Number(b.is_new) - Number(a.is_new) || b.minutes - a.minutes).slice(0, 1000),
+    });
   }
 
   // Billing: invoices they raised and payments they recorded.

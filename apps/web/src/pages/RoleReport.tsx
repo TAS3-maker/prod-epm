@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { BadgeIndianRupee, Briefcase, PhoneCall, UserCog, Users } from "lucide-react";
@@ -5,7 +6,7 @@ import { get, qs } from "../lib/api";
 import { useSession } from "../lib/session";
 import { pct } from "../lib/hooks";
 import { Person } from "../components/Avatar";
-import { Card, DataTable, Pill, Spinner, Stat, cx, fmtDate, hrs } from "../components/ui";
+import { CapBar, Card, DataTable, Pill, Segmented, Spinner, Stat, cx, fmtDate, hrs } from "../components/ui";
 import { motion } from "../components/magic";
 
 const ICON: Record<string, any> = { team: Users, projects: Briefcase, sales: PhoneCall, billing: BadgeIndianRupee, hr: UserCog };
@@ -62,7 +63,7 @@ function TeamSection({ s }: { s: any }) {
   const t = s.totals;
   return (
     <>
-      <div className="mb-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <Stat label="People" value={s.people.length} />
         <Stat label="Expected" value={hrs(t.expected)} />
         <Stat label="Approved billable" value={hrs(t.billable)} tone="paid" />
@@ -91,55 +92,114 @@ const Util = ({ v }: { v: number | null }) => (
 );
 
 function ProjectsSection({ s }: { s: any }) {
+  const t = s.totals;
+  const [view, setView] = useState<"worked" | "all" | "people">(t.with_hours ? "worked" : "all");
+  const rows = view === "worked" ? s.rows.filter((p: any) => p.minutes > 0) : s.rows;
+  const lead = [t.as_pm && `${t.as_pm} as PM`, t.as_tl && `${t.as_tl} as TL`].filter(Boolean).join(" · ");
   return (
     <>
-      <div className="mb-4 grid gap-3 sm:grid-cols-4">
-        <Stat label="Projects they run" value={s.totals.projects} />
-        <Stat label="Hours on them" value={hrs(s.totals.minutes)} />
-        <Stat label="Open tasks" value={s.totals.open_tasks} />
-        <Stat label="Late tasks" value={s.totals.late_tasks} tone={s.totals.late_tasks ? "late" : "paid"} />
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <Stat label="Projects they run" value={t.projects} sub={lead} />
+        <Stat label="Worked on in these dates" value={t.with_hours} />
+        <Stat label="Hours logged" value={hrs(t.minutes)} sub={`${hrs(t.approved)} approved`} />
+        <Stat label="Billable approved" value={hrs(t.billable)} tone="paid" sub={t.approved ? `${pct((t.billable / t.approved) * 100)} of approved` : undefined} />
+        <Stat label="Waiting for approval" value={hrs(t.waiting)} tone={t.waiting ? "amber" : undefined} />
+        <Stat label="Over the client cap" value={t.over_cap} tone={t.over_cap ? "late" : undefined} sub={`${t.open_tasks} open tasks${t.late_tasks ? `, ${t.late_tasks} late` : ""}`} />
       </div>
-      <DataTable rows={s.rows} rowKey={(p: any) => p.id} rowHref={(p: any) => `/projects/${p.id}`} pageSize={10} search={false}
-        columns={[
-          { key: "n", header: "Project", cell: (p: any) => <><b>{p.name}</b><div className="text-[12.5px] text-[var(--muted)]">{p.client_name}</div></>, sort: (p: any) => p.name },
-          { key: "r", header: "As", cell: (p: any) => (p.as_role === "pm" ? "Project Manager" : "Team Lead") },
-          { key: "s", header: "Stage", cell: (p: any) => p.stage_name ?? "—" },
-          { key: "h", header: "Hours", cell: (p: any) => <>{hrs(p.minutes)}<div className="text-[12px] text-[var(--muted)]">{hrs(p.approved)} approved</div></>, sort: (p: any) => p.minutes, align: "right" },
-          { key: "t", header: "Open tasks", cell: (p: any) => <>{p.open_tasks}{p.late_tasks > 0 && <span className="ml-1 text-[12px] font-semibold text-[#b4441f]">{p.late_tasks} late</span>}</>, sort: (p: any) => p.open_tasks, align: "right" },
-          { key: "d", header: "Delivery", cell: (p: any) => fmtDate(p.delivery_date), sort: (p: any) => p.delivery_date ?? "" },
-        ]} />
+      <div className="mb-3"><Segmented<"worked" | "all" | "people"> value={view} onChange={setView} options={[
+        { id: "worked", label: "Worked on", count: t.with_hours }, { id: "all", label: "All their projects", count: t.projects }, { id: "people", label: "Who logged the hours", count: s.people.length },
+      ]} /></div>
+      {view === "people" ? (
+        <DataTable key="people" rows={s.people} rowKey={(p: any) => p.user_id} rowHref={(p: any) => `/people/${p.user_id}?tab=timesheet`} pageSize={10} searchPlaceholder="Search people" empty="Nobody logged hours on their projects in these dates."
+          columns={[
+            { key: "n", header: "Person", cell: (p: any) => <Person id={p.user_id} name={p.name} sub={p.designation || undefined} size={28} />, sort: (p: any) => p.name, text: (p: any) => p.name },
+            { key: "h", header: "Hours on their projects", cell: (p: any) => hrs(p.minutes), sort: (p: any) => p.minutes, align: "right" },
+            { key: "a", header: "Approved", cell: (p: any) => hrs(p.approved), sort: (p: any) => p.approved, align: "right" },
+            { key: "p", header: "Projects", cell: (p: any) => p.projects, sort: (p: any) => p.projects, align: "right" },
+          ]} />
+      ) : (
+        <DataTable key={view} rows={rows} rowKey={(p: any) => p.id} rowHref={(p: any) => `/projects/${p.id}`} pageSize={10} searchPlaceholder="Search projects or clients"
+          empty={view === "worked" ? "No hours on their projects in these dates." : "No projects."}
+          columns={[
+            { key: "n", header: "Project", cell: (p: any) => <span className="block max-w-[320px]"><b className="block truncate" title={p.name}>{p.name}</b><span className="block truncate text-[12.5px] text-[var(--muted)]">{p.client_name}</span></span>, sort: (p: any) => p.name, text: (p: any) => `${p.name} ${p.client_name}` },
+            { key: "r", header: "As", cell: (p: any) => <span className="text-[13px]">{p.as_role === "pm" ? "PM" : "TL"}</span>, sort: (p: any) => p.as_role },
+            { key: "h", header: "Hours", cell: (p: any) => <>{hrs(p.minutes)}<div className="text-[12px] text-[var(--muted)]">{hrs(p.approved)} approved</div></>, sort: (p: any) => p.minutes, align: "right" },
+            { key: "b", header: "Billable", cell: (p: any) => (p.billable ? hrs(p.billable) : "—"), sort: (p: any) => p.billable, align: "right" },
+            { key: "w", header: "Waiting", cell: (p: any) => (p.waiting ? <span className="text-[#8a5300]">{hrs(p.waiting)}</span> : "—"), sort: (p: any) => p.waiting, align: "right" },
+            { key: "pp", header: "People", cell: (p: any) => <span className="tabnum">{p.people_logged}<span className="text-[var(--muted)]"> / {p.people}</span></span>, sort: (p: any) => p.people_logged, align: "right" },
+            { key: "c", header: "Client cap", cell: (p: any) => (p.cap_minutes ? <div className="w-36"><CapBar used={p.used_minutes} cap={p.cap_minutes} /></div> : <span className="text-[12.5px] text-[var(--muted)]">No cap · {hrs(p.used_minutes)}</span>), sort: (p: any) => (p.cap_minutes ? p.used_minutes / p.cap_minutes : -1) },
+            { key: "t", header: "Open tasks", cell: (p: any) => <>{p.open_tasks || "—"}{p.late_tasks > 0 && <span className="ml-1 text-[12px] font-semibold text-[#b4441f]">{p.late_tasks} late</span>}</>, sort: (p: any) => p.open_tasks, align: "right" },
+          ]} />
+      )}
     </>
   );
 }
 
 function SalesSection({ s, money }: { s: any; money: (n: number) => string }) {
   const t = s.totals;
+  const hasLeads = t.brought || t.converted || t.calls || t.open_assigned || s.recent.length;
+  const [view, setView] = useState<"new" | "all">(t.new_projects ? "new" : "all");
+  const rows = view === "new" ? s.projects.filter((p: any) => p.is_new || p.minutes > 0) : s.projects;
+  const part = (p: any) => [p.sold && "Sold", p.called && "Called", p.estimated && "Estimated"].filter(Boolean) as string[];
   return (
-    <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
+    <div className="grid gap-6">
       <div>
+        <h3 className="mb-3 text-[13.5px] font-bold">Projects they brought in</h3>
         <div className="mb-4 grid gap-3 sm:grid-cols-3">
-          <Stat label="Leads brought" value={t.brought} />
-          <Stat label="Converted" value={t.converted} tone="paid" sub={t.converted_value_minor != null && t.converted_value_minor > 0 ? `${money(t.converted_value_minor)} estimated` : undefined} />
-          <Stat label="Calls made" value={t.calls} />
-          <Stat label="Open leads assigned" value={t.open_assigned} />
-          <Stat label="Follow-ups overdue" value={t.overdue} tone={t.overdue ? "late" : undefined} />
-          <Stat label="Conversion" value={t.brought ? pct((t.converted / t.brought) * 100) : "—"} />
+          <Stat label="Projects sold" value={t.projects_sold} sub={`${t.new_projects} new in these dates`} tone={t.new_projects ? "paid" : undefined} />
+          <Stat label="Sales calls taken" value={t.projects_called} />
+          <Stat label="Estimates made" value={t.projects_estimated} />
+          <Stat label="Sold and still active" value={t.active_projects} />
+          <Stat label="Hours on them" value={hrs(t.project_minutes)} sub="In these dates" />
+          <Stat label="Invoiced on them" value={t.project_invoiced_minor == null ? "—" : money(t.project_invoiced_minor)} sub="Before tax, in these dates" />
         </div>
-        {s.calls.length > 0 && (
-          <div className="flex flex-wrap gap-2">{s.calls.map((c: any) => <span key={c.outcome} className="rounded-lg bg-[var(--bg)] px-2.5 py-1 text-[13px]"><b className="tabnum">{c.n}</b> {OUTCOME[c.outcome] ?? c.outcome}</span>)}</div>
-        )}
+        <div className="mb-3"><Segmented<"new" | "all"> value={view} onChange={setView} options={[
+          { id: "new", label: "New or worked on", count: s.projects.filter((p: any) => p.is_new || p.minutes > 0).length }, { id: "all", label: "All", count: s.projects.length },
+        ]} /></div>
+        <DataTable key={view} rows={rows} rowKey={(p: any) => p.id} rowHref={(p: any) => `/projects/${p.id}`} pageSize={10} searchPlaceholder="Search projects or clients"
+          empty={view === "new" ? "No new projects and no hours on their projects in these dates." : "No projects yet."}
+          columns={[
+            { key: "n", header: "Project", cell: (p: any) => <span className="block max-w-[320px]"><b className="block truncate" title={p.name}>{p.name}</b><span className="block truncate text-[12.5px] text-[var(--muted)]">{p.client_name}</span></span>, sort: (p: any) => p.name, text: (p: any) => `${p.name} ${p.client_name}` },
+            { key: "r", header: "Their part", cell: (p: any) => <span className="flex flex-wrap gap-1">{part(p).map((x) => <span key={x} className="rounded-md bg-[var(--brand-soft)] px-1.5 py-px text-[12px] font-semibold text-[var(--brand)] dark:text-white">{x}</span>)}</span>, text: (p: any) => part(p).join(" ") },
+            { key: "d", header: "Started", cell: (p: any) => <>{fmtDate(String(p.created_at).slice(0, 10))}{p.is_new && <span className="ml-1.5 text-[12px] font-semibold text-[#1c7a4f]">new</span>}</>, sort: (p: any) => p.created_at },
+            { key: "s", header: "Status", cell: (p: any) => <Pill status={p.status} />, sort: (p: any) => p.status },
+            { key: "h", header: "Hours", cell: (p: any) => (p.minutes ? hrs(p.minutes) : "—"), sort: (p: any) => p.minutes, align: "right" },
+            ...(t.project_invoiced_minor == null ? [] : [{ key: "i", header: "Invoiced", cell: (p: any) => (Number(p.invoiced_minor) ? money(Number(p.invoiced_minor)) : "—"), sort: (p: any) => Number(p.invoiced_minor), align: "right" as const }]),
+          ]} />
       </div>
-      <div>
-        <h3 className="mb-2 text-[13.5px] font-bold">Recent leads</h3>
-        <ul className="divide-y divide-[var(--line)]">
-          {s.recent.map((l: any) => (
-            <li key={l.id} className="flex items-center justify-between gap-2 py-2">
-              <Link to={`/leads/${l.id}`} className="min-w-0"><span className="block truncate font-semibold hover:underline">{l.title}</span><span className="text-[12.5px] text-[var(--muted)]">{l.company || "—"} · {l.how}</span></Link>
-              <Pill status={l.status} />
-            </li>
-          ))}
-          {!s.recent.length && <li className="py-3 text-[13.5px] text-[var(--muted)]">No leads yet.</li>}
-        </ul>
+      <div className="grid gap-5 border-t border-[var(--line)] pt-5 lg:grid-cols-[1.3fr_1fr]">
+        <div>
+          <h3 className="mb-3 text-[13.5px] font-bold">Leads</h3>
+          {!hasLeads ? <p className="text-[13.5px] text-[var(--muted)]">No leads in eszy for them yet. Leads, calls and follow-ups show here once they're added under Leads.</p> : (
+            <>
+              <div className="mb-4 grid gap-3 sm:grid-cols-3">
+                <Stat label="Leads brought" value={t.brought} />
+                <Stat label="Converted" value={t.converted} tone="paid" sub={t.converted_value_minor != null && t.converted_value_minor > 0 ? `${money(t.converted_value_minor)} estimated` : undefined} />
+                <Stat label="Lost" value={t.lost} tone={t.lost ? "late" : undefined} />
+                <Stat label="Calls made" value={t.calls} />
+                <Stat label="Open leads assigned" value={t.open_assigned} />
+                <Stat label="Follow-ups overdue" value={t.overdue} tone={t.overdue ? "late" : undefined} />
+              </div>
+              {s.calls.length > 0 && (
+                <div className="flex flex-wrap gap-2">{s.calls.map((c: any) => <span key={c.outcome} className="rounded-lg bg-[var(--bg)] px-2.5 py-1 text-[13px]"><b className="tabnum">{c.n}</b> {OUTCOME[c.outcome] ?? c.outcome}</span>)}</div>
+              )}
+            </>
+          )}
+        </div>
+        {hasLeads ? (
+          <div>
+            <h3 className="mb-2 text-[13.5px] font-bold">Recent leads</h3>
+            <ul className="divide-y divide-[var(--line)]">
+              {s.recent.map((l: any) => (
+                <li key={l.id} className="flex items-center justify-between gap-2 py-2">
+                  <Link to={`/leads/${l.id}`} className="min-w-0"><span className="block truncate font-semibold hover:underline">{l.title}</span><span className="text-[12.5px] text-[var(--muted)]">{l.company || "—"} · {l.how}</span></Link>
+                  <Pill status={l.status} />
+                </li>
+              ))}
+              {!s.recent.length && <li className="py-3 text-[13.5px] text-[var(--muted)]">No leads yet.</li>}
+            </ul>
+          </div>
+        ) : null}
       </div>
     </div>
   );

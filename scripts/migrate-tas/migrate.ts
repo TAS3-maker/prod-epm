@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 /**
  * Moves TAS's data from the current EPM (Laravel, MySQL) into an eszy company.
  *
@@ -249,6 +250,8 @@ async function main() {
         if (pid && uid && t === "project_manager_project") await pgc.query("UPDATE projects SET pm_user_id = coalesce(pm_user_id, $2) WHERE id = $1", [pid, uid]);
       }
     }
+    // The old assignee lists mix the PM, TLs and employees: their roles tell them apart (same as migration 024).
+    await pgc.query(readFileSync(new URL("../../packages/db/migrations/024_project_leads_from_roles.sql", import.meta.url), "utf8"));
 
     // ---------- tasks ----------
     const taskMap = new Map<number, string>();
