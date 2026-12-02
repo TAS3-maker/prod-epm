@@ -115,26 +115,26 @@ describe("reporting", () => {
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     const me = r.body.people.find((p: any) => p.user_id === emp.id);
     expect(me).toMatchObject({ expected: 510, billable: 300, no_work: 60, inhouse: 150, approved: 510, unfilled: 0 });
-    const tom = r.body.people.find((p: any) => p.user_id === tl.id);
-    expect(tom.unfilled).toBe(510);
-    expect(tom.unfilled_days).toEqual([d]);
-    expect(r.body.teams.find((t: any) => t.team_name === "Web").people).toBe(2);
+    // Only plain employees fill sheets: Tom is a Team Lead (and leads the team), so he isn't counted.
+    expect(r.body.people.find((p: any) => p.user_id === tl.id)).toBeUndefined();
+    expect(r.body.teams.find((t: any) => t.team_name === "Web").people).toBe(1);
   });
   it("lets a TL see only their people, and an employee only themself", async () => {
     const d = lastWorkday(-1);
     const asEmp = (await api("get", `/reporting/utilization?from=${d}&to=${d}`, emp)).body.people;
     expect(asEmp.map((p: any) => p.user_id)).toEqual([emp.id]);
     const asTl = (await api("get", `/reporting/utilization?from=${d}&to=${d}`, tl)).body.people.map((p: any) => p.user_id).sort();
-    expect(asTl).toEqual([emp.id, tl.id].sort());
+    expect(asTl).toEqual([emp.id]);
     expect((await api("get", `/reporting/person/${tl.id}`, emp)).status).toBe(403);
   });
   it("returns attendance, unfilled sheets, the master report and a person report", async () => {
     const d = lastWorkday(-1);
     const att = (await api("get", `/reporting/attendance?from=${d}&to=${d}`, owner)).body;
     expect(att.people.find((p: any) => p.user_id === emp.id).days[0].status).toBe("present");
-    expect(att.people.find((p: any) => p.user_id === tl.id).days[0].status).toBe("absent");
+    expect(att.people.find((p: any) => p.user_id === tl.id)).toBeUndefined();
+    // Unfilled sheets list employees only, never the Team Lead.
     const un = (await api("get", `/reporting/unfilled?from=${d}&to=${d}`, owner)).body;
-    expect(un.rows.map((r: any) => r.user_id)).toContain(tl.id);
+    expect(un.rows.map((r: any) => r.user_id)).not.toContain(tl.id);
     const m = (await api("get", `/reporting/entries?from=${d}&to=${d}&category=no_work`, owner)).body;
     expect(m.rows).toHaveLength(1);
     expect(m.rows[0].minutes).toBe(60);

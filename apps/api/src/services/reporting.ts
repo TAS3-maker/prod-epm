@@ -33,11 +33,15 @@ export interface PersonStats {
 }
 
 /**
- * SQL test for "this person fills a daily sheet": a role with time.own, unless their access switches it off,
- * or their access switches it on (e.g. a TL who also logs hours). Only these people have expected hours.
+ * SQL test for "this person fills a daily sheet": plain employees only. That means every role they have logs hours
+ * (time.own), so an Employee who is also a Team Lead, PM, manager, HR, sales or admin doesn't count, and they don't
+ * lead or manage a team. Their access can still switch it off ("hidden"/"view"), or on ("edit", e.g. a TL who logs
+ * hours). Only these people have expected hours, unfilled sheets and sheet reminders.
  */
 export const fillsSheets = (u = "u") =>
   `((EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ${u}.id AND 'time.own' = ANY(r.permissions))
+     AND NOT EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ${u}.id AND NOT ('time.own' = ANY(r.permissions)))
+     AND NOT EXISTS (SELECT 1 FROM teams lt WHERE lt.lead_user_id = ${u}.id OR lt.manager_user_id = ${u}.id)
      AND coalesce(${u}.permission_overrides->>'own_timesheet', '') NOT IN ('hidden','view')) OR ${u}.permission_overrides->>'own_timesheet' = 'edit')`;
 
 export interface Scope { userIds?: string[]; teamId?: string | null; departmentId?: string | null; managerId?: string | null; includeInactive?: boolean }
