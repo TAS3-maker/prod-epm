@@ -489,7 +489,7 @@ export const STAGE_TONES = ["#0f9d8a", "#ea580c", "#7c3aed", "#0d9488", "#dc2626
 function Chip({ text, tone }: { text: string; tone?: string }) {
   const palette = ["#2563eb", "#0891b2", "#7c3aed", "#db2777", "#ea580c", "#16a34a", "#0d9488", "#9333ea", "#c2410c", "#4f46e5"];
   const c = tone ?? palette[[...text].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % palette.length];
-  return <span className="max-w-[140px] truncate rounded-full px-2 py-px text-[11.5px] font-medium text-white" style={{ background: c }} title={text}>{text}</span>;
+  return <span className="max-w-[110px] shrink-0 truncate rounded-full px-1.5 py-px text-[11px] font-medium leading-[16px] text-white" style={{ background: c }} title={text}>{text}</span>;
 }
 
 export function ProjectBoard({ projects, canMove, onMoved, canAdd = false }: { projects: any[]; canMove: (p: any) => boolean; onMoved: () => void; canAdd?: boolean }) {
@@ -520,7 +520,7 @@ export function ProjectBoard({ projects, canMove, onMoved, canAdd = false }: { p
   const toggle = (sid: string) => setFolded((f) => { const n = { ...f, [sid]: !f[sid] }; try { localStorage.setItem("eszy.board.folded", JSON.stringify(n)); } catch { /* storage off */ } return n; });
   return (
     <div className="-mx-1 overflow-x-auto pb-3">
-      <div className="flex min-w-max items-start gap-3 px-1">
+      <div className="flex min-w-full items-start gap-3 px-1">
         {cols.map((c, ci) => {
           const all = inCol(c.id);
           const limit = shown[c.id] ?? 40;
@@ -531,18 +531,18 @@ export function ProjectBoard({ projects, canMove, onMoved, canAdd = false }: { p
             return (
               <button key={c.id} type="button" onClick={() => toggle(c.id)} title={`Show ${c.name}`}
                 onDragOver={(e) => { if (dragId) e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); drop(c.id, all.length); }}
-                className="flex w-10 shrink-0 flex-col items-center gap-2 rounded-xl py-2 hover:bg-black/[.04] dark:hover:bg-white/5">
+                className="mx-1 flex min-h-[260px] w-11 shrink-0 flex-col items-center gap-2 self-stretch rounded-xl bg-black/[.03] py-2.5 hover:bg-black/[.06] dark:bg-white/[.04] dark:hover:bg-white/[.08]">
                 <span className="rounded-md px-1 py-2 text-[11.5px] font-bold uppercase tracking-[.04em] text-white [writing-mode:vertical-rl]" style={{ background: tone }}>{c.name}</span>
                 <span className="text-[12px] font-bold tabnum [writing-mode:vertical-rl]" style={{ color: tone }}>{all.length.toLocaleString()}</span>
               </button>
             );
           }
           return (
-            <section key={c.id} className={cx("flex w-[264px] shrink-0 flex-col rounded-xl", over?.stage === c.id && "bg-[var(--brand)]/[.06] ring-2 ring-[var(--brand)]/30")}
+            <section key={c.id} className={cx("flex max-w-[340px] flex-1 basis-0 flex-col rounded-xl", all.length ? "min-w-[216px]" : "min-w-[168px]", over?.stage === c.id && "bg-[var(--brand)]/[.06] ring-2 ring-[var(--brand)]/30")}
               onDragOver={(e) => { if (!dragId) return; e.preventDefault(); if (!list.length || over?.stage !== c.id) setOver({ stage: c.id, index: list.length }); }}
               onDrop={(e) => { e.preventDefault(); drop(c.id, over?.stage === c.id ? over!.index : list.length); }}>
               <header className="group flex items-center gap-2 px-1.5 pb-2.5 pt-1">
-                <span className="inline-flex max-w-[190px] items-center gap-1.5 rounded-md px-2 py-1 text-[12px] font-bold uppercase tracking-[.03em] text-white" style={{ background: tone }}>
+                <span className="inline-flex min-w-0 max-w-[calc(100%-3.25rem)] items-center gap-1.5 rounded-md px-2 py-1 text-[12px] font-bold uppercase tracking-[.03em] text-white" style={{ background: tone }}>
                   <span className="size-2.5 shrink-0 rounded-full border-2 border-white/90" /><span className="truncate">{c.name}</span>
                 </span>
                 <span className="text-[13px] font-bold tabnum" style={{ color: tone }}>{all.length.toLocaleString()}</span>
@@ -553,37 +553,28 @@ export function ProjectBoard({ projects, canMove, onMoved, canAdd = false }: { p
                 {list.map((p, i) => {
                   const movable = canMove(p);
                   const people = [...(p.pms ?? []), ...(p.tls ?? [])];
-                  const chips = [p.account_name, p.source_name].filter(Boolean) as string[];
+                  const chips = [p.source_name, p.account_name].filter(Boolean) as string[];
                   return (
                     <Fragment key={p.id}>
                       {over?.stage === c.id && over?.index === i && dragId && dragId !== p.id && <div className="h-1 rounded" style={{ background: tone }} />}
                       <article draggable={movable} onDragStart={(e) => { setDragId(p.id); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => { setDragId(null); setOver(null); }}
                         onDragOver={(e) => { if (!dragId) return; e.preventDefault(); e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setOver({ stage: c.id, index: e.clientY < r.top + r.height / 2 ? i : i + 1 }); }}
                         onClick={() => nav(`/projects/${p.id}`)}
-                        className={cx("min-w-0 cursor-pointer rounded-lg border border-[var(--line)] bg-[var(--card)] px-3 py-2.5 shadow-[0_1px_2px_rgba(16,24,40,.06)] transition hover:shadow-[0_4px_12px_-4px_rgba(16,24,40,.18)]", movable && "active:cursor-grabbing", dragId === p.id && "opacity-40")}>
-                        <h4 className="line-clamp-2 text-[13.5px] font-medium leading-snug">{p.name}</h4>
-                        {/* Imported projects are often named after the client: only show the client when it adds something. */}
-                        {(p.client_name && !norm(p.name).includes(norm(p.client_name))) || p.code ? (
-                          <p className="mt-0.5 truncate text-[12px] text-[var(--muted)]">{[p.client_name && !norm(p.name).includes(norm(p.client_name)) ? p.client_name : "", p.code].filter(Boolean).join(" · ")}</p>
-                        ) : null}
-                        <div className="mt-2 flex items-center gap-1.5 text-[12px] text-[var(--muted)]">
-                          <AtSign className="size-3.5 shrink-0" />
-                          {people.length ? (
-                            <span className="flex -space-x-1.5">
-                              {people.slice(0, 3).map((u: any) => <span key={u.id} title={u.name} className="rounded-full ring-2 ring-[var(--card)]"><Avatar id={u.id} name={u.name} size={22} /></span>)}
-                              {people.length > 3 && <span className="grid size-[22px] place-items-center rounded-full bg-[var(--bg)] text-[10px] font-bold ring-2 ring-[var(--card)]">+{people.length - 3}</span>}
-                            </span>
-                          ) : <span>No PM yet</span>}
-                          <span className="ml-auto shrink-0 font-semibold tabnum text-[var(--text)]">{hrs(p.logged_minutes)}</span>
-                        </div>
+                        className={cx("min-w-0 cursor-pointer rounded-lg border border-[var(--line)] bg-[var(--card)] px-2.5 py-2 shadow-[0_1px_2px_rgba(16,24,40,.05)] transition hover:border-[var(--brand)]/40 hover:shadow-[0_4px_12px_-4px_rgba(16,24,40,.16)]", movable && "active:cursor-grabbing", dragId === p.id && "opacity-40")}>
+                        <h4 className="line-clamp-2 text-[13px] font-medium leading-snug" title={p.name}>{p.name}</h4>
                         <div className="mt-1.5 flex min-w-0 items-center gap-1.5">
-                          <Tag className="size-3.5 shrink-0 text-[var(--muted)]" />
-                          <span className="flex min-w-0 flex-wrap gap-1">
+                          {people.length > 0 && (
+                            <span className="flex shrink-0 -space-x-1.5">
+                              {people.slice(0, 3).map((u: any) => <span key={u.id} title={u.name} className="rounded-full ring-2 ring-[var(--card)]"><Avatar id={u.id} name={u.name} size={22} /></span>)}
+                              {people.length > 3 && <span className="grid size-[22px] place-items-center rounded-full bg-[var(--bg)] text-[9.5px] font-bold ring-2 ring-[var(--card)]">+{people.length - 3}</span>}
+                            </span>
+                          )}
+                          <span className="flex h-[18px] min-w-0 flex-1 flex-wrap gap-1 overflow-hidden">
                             <Chip text={p.is_internal ? "internal" : p.type === "fixed" ? "fixed" : p.type === "retainer" ? "retainer" : "hourly"} />
-                            {chips.slice(0, 2).map((t) => <Chip key={t} text={t} />)}
-                            {p.open_tasks > 0 && <Chip text={`${p.open_tasks} task${p.open_tasks === 1 ? "" : "s"}`} tone="#64748b" />}
+                            {chips[0] && <Chip text={chips[0]} />}
                             {p.status !== "active" && <Chip text={p.status.replace(/_/g, " ")} tone="#b45309" />}
                           </span>
+                          <span className="shrink-0 text-[12px] font-semibold tabnum">{hrs(p.logged_minutes)}</span>
                         </div>
                       </article>
                     </Fragment>
