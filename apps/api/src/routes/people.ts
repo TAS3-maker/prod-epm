@@ -135,6 +135,14 @@ async function sendInvite(db: any, req: any, uid: string) {
   return token;
 }
 
+/** A person's department follows their team's: the team is set with its department, so it isn't picked twice. */
+async function departmentFromTeam(db: any, userIds: string[]) {
+  if (!userIds.length) return;
+  await db.query(
+    `UPDATE users u SET department_id = t.department_id FROM teams t
+     WHERE u.id = ANY($1) AND t.id = u.team_id AND t.department_id IS NOT NULL AND u.department_id IS DISTINCT FROM t.department_id`, [userIds]);
+}
+
 peopleRouter.post("/users", requirePerm("users.manage"), h(async (req, db) => {
   const b = userInputSchema.parse(req.body);
   await checkSeats(db, req.tenant!.id);
@@ -148,6 +156,7 @@ peopleRouter.post("/users", requirePerm("users.manage"), h(async (req, db) => {
         b.probationEndsOn ?? null, b.noticeStartsOn ?? null, b.lastWorkingDay ?? null],
     )
   ).rows[0];
+  await departmentFromTeam(db, [u.id]);
   await setRoles(db, req, u.id, b.roleIds);
   await creditLeave(db, req.tenant!.id, u.id);
   await db.query("UPDATE users SET employee_code = $2, designation = $3, employment_status = $4, reporting_manager_id = $5, inactive_from = $6 WHERE id = $1",
@@ -250,6 +259,7 @@ peopleRouter.put("/users/:id", requirePerm("users.manage"), h(async (req, db) =>
   }
   const opt = (k: keyof typeof b, col: string) => (b[k] !== undefined ? db.query(`UPDATE users SET ${col} = $2 WHERE id = $1`, [id, b[k] ?? null]) : null);
   await opt("departmentId", "department_id");
+  await departmentFromTeam(db, [id]);
   await opt("dateOfBirth", "date_of_birth");
   await opt("probationEndsOn", "probation_ends_on");
   await opt("noticeStartsOn", "notice_starts_on");
@@ -376,6 +386,7 @@ peopleRouter.post("/teams", requirePerm("teams.manage"), h(async (req, db) => {
   const t = (await db.query("INSERT INTO teams (tenant_id, name, lead_user_id) VALUES ($1,$2,$3) RETURNING *", [req.tenant!.id, b.name, b.leadUserId ?? null])).rows[0];
   await db.query("UPDATE teams SET manager_user_id = $2, department_id = $3 WHERE id = $1", [t.id, b.managerUserId ?? null, b.departmentId ?? null]);
   await saveTeamMembers(db, t.id, b.memberIds, b.leadUserId);
+  await departmentFromTeam(db, (await db.query("SELECT id FROM users WHERE team_id = $1", [t.id])).rows.map((r: any) => r.id));
   await audit(db, req, "team.create", "team", t.id, b);
   return t;
 }));
@@ -386,6 +397,7 @@ peopleRouter.put("/teams/:id", requirePerm("teams.manage"), h(async (req, db) =>
   if (b.managerUserId !== undefined) await db.query("UPDATE teams SET manager_user_id = $2 WHERE id = $1", [id, b.managerUserId]);
   if (b.departmentId !== undefined) await db.query("UPDATE teams SET department_id = $2 WHERE id = $1", [id, b.departmentId]);
   await saveTeamMembers(db, id, b.memberIds, b.leadUserId);
+  await departmentFromTeam(db, (await db.query("SELECT id FROM users WHERE team_id = $1", [id])).rows.map((r: any) => r.id));
   await audit(db, req, "team.update", "team", id, b);
   return { ok: true };
 }));
