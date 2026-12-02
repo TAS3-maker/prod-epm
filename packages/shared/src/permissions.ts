@@ -26,7 +26,7 @@ export const PERMISSIONS = {
   "projects.billing": "Set up project billing and add extra hours",
   "projects.assign": "Assign Project Managers and Team Leads to projects",
   "tasks.manage": "Create and edit tasks",
-  "time.own": "Fill in own daily sheet",
+  "time.own": "Fill in own daily sheet (only people who log hours: employees, or anyone given it on their access)",
   "time.approve_team": "Approve sheets of own team",
   "time.approve_all": "Approve any sheet",
   "leave.request": "Request leave and WFH",
@@ -50,17 +50,22 @@ export const PERMISSIONS = {
 
 export type Permission = keyof typeof PERMISSIONS;
 export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
+/**
+ * Only people who log hours fill a daily sheet: the Employee role, or anyone switched on under their access
+ * ("Fills a daily timesheet"). Admins, PMs, TLs, sales, HR and billing don't, so they never count as unfilled.
+ */
+export const ADMIN_PERMISSIONS = ALL_PERMISSIONS.filter((p) => p !== "time.own");
 
 /** Default roles created for every new company. Companies can rename or change them. */
 export const DEFAULT_ROLES: { key: string; name: string; permissions: Permission[] }[] = [
-  { key: "admin", name: "Admin", permissions: ALL_PERMISSIONS },
+  { key: "admin", name: "Admin", permissions: ADMIN_PERMISSIONS },
   {
     key: "billing_manager",
     name: "Billing Manager",
     permissions: ["dashboard.revenue", "dashboard.projects", "dashboard.clients", 
       "dashboard.view", "users.view", "clients.view", "clients.manage", "projects.view_all", "projects.billing", "projects.assign",
       "invoices.view", "invoices.manage", "payments.record", "refunds.manage", "money.view", "expenses.manage",
-      "reports.view", "performance.view", "import_export", "time.own", "leave.request",
+      "reports.view", "performance.view", "import_export", "leave.request",
     ],
   },
   {
@@ -68,26 +73,26 @@ export const DEFAULT_ROLES: { key: string; name: string; permissions: Permission
     name: "Sales TL",
     permissions: ["dashboard.leads", "dashboard.clients", "dashboard.projects", 
       "dashboard.view", "users.view", "leads.view_all", "leads.create", "leads.approve", "leads.assign", "leads.manage",
-      "clients.view", "clients.manage", "projects.view_all", "projects.manage", "projects.assign", "time.own", "leave.request",
+      "clients.view", "clients.manage", "projects.view_all", "projects.manage", "projects.assign", "leave.request",
     ],
   },
-  { key: "sales", name: "Salesperson", permissions: ["dashboard.view", "leads.create", "clients.view", "time.own", "leave.request"] },
+  { key: "sales", name: "Salesperson", permissions: ["dashboard.view", "leads.create", "clients.view", "leave.request"] },
   {
     key: "project_manager",
     name: "Project Manager",
-    permissions: ["dashboard.projects", "dashboard.clients", "dashboard.view", "users.view", "clients.view", "projects.view_all", "projects.manage", "tasks.manage", "reports.view", "time.own", "leave.request", "standup.view_all"],
+    permissions: ["dashboard.projects", "dashboard.clients", "dashboard.view", "clients.view", "projects.view_all", "projects.manage", "tasks.manage", "leave.request"],
   },
   {
     key: "team_lead",
     name: "Team Lead",
-    permissions: ["dashboard.view", "users.view", "time.approve_team", "leave.approve_team", "performance.view_team", "tasks.manage", "time.own", "leave.request"],
+    permissions: ["dashboard.view", "time.approve_team", "leave.approve_team", "performance.view_team", "tasks.manage", "leave.request"],
   },
   {
     key: "reporting_manager",
     name: "Reporting Manager",
-    permissions: ["dashboard.view", "users.view", "time.approve_team", "leave.approve_team", "performance.view_team", "standup.view_all", "reports.view", "time.own", "leave.request"],
+    permissions: ["dashboard.view", "time.approve_team", "leave.approve_team", "performance.view_team", "leave.request"],
   },
-  { key: "hr", name: "HR", permissions: ["dashboard.people", "dashboard.view", "users.view", "users.manage", "teams.manage", "roles.view", "leave.manage", "time.own", "leave.request", "reports.view", "assets.manage", "events.manage", "standup.view_all"] },
+  { key: "hr", name: "HR", permissions: ["dashboard.people", "dashboard.view", "users.view", "users.manage", "teams.manage", "roles.view", "leave.manage", "leave.request", "reports.view", "assets.manage", "events.manage", "standup.view_all"] },
   { key: "employee", name: "Employee", permissions: ["dashboard.view", "time.own", "leave.request"] },
 ];
 
@@ -123,6 +128,7 @@ export const ACCESS_MODULES: AccessModule[] = [
   { key: "assign", group: "Projects", label: "Project assignment", info: "Assign Project Managers and Team Leads to any project.", view: [], edit: ["projects.assign"] },
   { key: "tasks", group: "Projects", label: "Tasks", info: "Create, assign and edit tasks on projects.", view: [], edit: ["tasks.manage"] },
   { key: "project_billing", group: "Projects", label: "Project billing", info: "Billing lines, caps and extra hours.", view: [], edit: ["projects.billing"] },
+  { key: "own_timesheet", group: "Timesheets", label: "Fills a daily timesheet", info: "Logs their own hours every working day. On for employees; switch it on for a TL or PM who also logs hours. Only people with this count towards expected and unfilled hours.", view: [], edit: ["time.own"] },
   { key: "approve_team", group: "Timesheets", label: "Approve own team's sheets", info: "Approve or send back sheets of people who report to them.", view: [], edit: ["time.approve_team"] },
   { key: "approve_all", group: "Timesheets", label: "Approve any sheet", info: "Approve or send back anyone's sheet.", view: [], edit: ["time.approve_all"] },
   { key: "standups", group: "Timesheets", label: "Everyone's standups", info: "See standups and the morning report for everyone.", view: ["standup.view_all"], edit: [] },

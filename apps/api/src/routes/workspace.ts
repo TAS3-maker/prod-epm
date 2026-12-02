@@ -581,7 +581,7 @@ workspaceRouter.get("/charts", h(async (req, db) => {
     out.teamHours = (await db.query(
       `SELECT d::date AS date, coalesce(sum(e.minutes),0)::int AS minutes FROM generate_series($1::date, $2::date, interval '1 day') d
        LEFT JOIN time_entries e ON e.date = d::date AND e.user_id IN (
-         SELECT u.id FROM users u LEFT JOIN teams t ON t.id = u.team_id WHERE $4 OR coalesce(u.reporting_manager_id, t.lead_user_id) = $3)
+         SELECT u.id FROM users u LEFT JOIN teams t ON t.id = u.team_id WHERE $4 OR u.id IN (SELECT reports_under($3)))
        GROUP BY d ORDER BY d`, [from, today, uid, can(req, "time.approve_all") || can(req, "performance.view")],
     )).rows;
   }

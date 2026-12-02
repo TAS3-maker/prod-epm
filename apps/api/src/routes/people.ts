@@ -1,9 +1,9 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { ACCESS_MODULES, ALL_PERMISSIONS, PERMISSIONS, FEATURES, accessFor, applyAccessOverrides, userInputSchema } from "../../../../packages/shared/src/index.ts";
+import { ACCESS_MODULES, ADMIN_PERMISSIONS, ALL_PERMISSIONS, PERMISSIONS, FEATURES, accessFor, applyAccessOverrides, userInputSchema } from "../../../../packages/shared/src/index.ts";
 import { creditLeave, withPlatform } from "../../../../packages/db/src/index.ts";
-import { can, h, pool, userId } from "../lib/context.ts";
+import { can, h, pool, teamOnly, userId } from "../lib/context.ts";
 import { requirePerm } from "../lib/auth.ts";
 import { badRequest, conflict, forbidden, notFound } from "../lib/errors.ts";
 import { getSettings, maskSettings, saveSettings } from "../lib/settings.ts";
@@ -28,7 +28,7 @@ peopleRouter.get("/me", h(async (req, db) => {
   const unread = (await db.query("SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 AND read_at IS NULL", [u.id])).rows[0].n;
   const prof = (await db.query("SELECT has_photo, address, emergency_contact_name, emergency_contact_phone, date_of_birth, totp_enabled, phone FROM users WHERE id = $1", [u.id])).rows[0];
   return {
-    user: { id: u.id, name: u.name, email: u.email, isOwner: u.isOwner, teamId: u.teamId, roles: u.roleKeys, leadsTeamIds: u.leadsTeamIds, ...prof,
+    user: { id: u.id, name: u.name, email: u.email, isOwner: u.isOwner, teamId: u.teamId, roles: u.roleKeys, leadsTeamIds: u.leadsTeamIds, teamOnly: u.teamOnly, ...prof,
       mustSetUpTwoFactor: s.auth.twoFactor === "required" && !prof.totp_enabled },
     permissions: [...u.permissions],
     tenant: { id: req.tenant!.id, slug: req.tenant!.slug, name: req.tenant!.name, status: req.tenant!.status, features: [...req.tenant!.features] },
@@ -81,14 +81,23 @@ peopleRouter.get("/users", h(async (req, db) => {
   const full = can(req, "users.view");
   const money = can(req, "money.view");
   const rows = (await db.query(`SELECT ${USER_COLS}, u.cost_per_hour_minor FROM users u LEFT JOIN teams t ON t.id = u.team_id LEFT JOIN departments d ON d.id = u.department_id ${full ? "" : "WHERE u.status = 'active'"} ORDER BY u.name`)).rows;
+  // A TL / reporting manager / PM without company-wide "See people" gets full details only for their own team;
+  // everyone else stays name-only (the name pickers need them). in_team tells the People page whom to list.
+  const mine = full && teamOnly(req) ? new Set<string>((await db.query("SELECT reports_under($1) AS id", [userId(req)])).rows.map((x) => x.id)) : null;
   return rows.map((r) => {
     if (!money) delete r.cost_per_hour_minor;
+    if (mine && !mine.has(r.id) && r.id !== userId(req)) {
+      if (r.status !== "active") return null;
+      return { id: r.id, name: r.name, designation: r.designation, employee_code: r.employee_code, reporting_manager_name: r.reporting_manager_name, team_id: r.team_id, team_name: r.team_name, department_name: r.department_name, has_photo: r.has_photo, in_team: false };
+    }
+    if (mine) r.in_team = r.id !== userId(req);
     if (!full) return { id: r.id, name: r.name, designation: r.designation, employee_code: r.employee_code, reporting_manager_name: r.reporting_manager_name, team_id: r.team_id, team_name: r.team_name, department_name: r.department_name, has_photo: r.has_photo, roles: r.roles };
     return r;
-  });
+  }).filter(Boolean);
 }));
 
 peopleRouter.get("/users/:id", requirePerm("users.view"), h(async (req, db) => {
+  if (teamOnly(req) && req.params.id !== userId(req) && !(await db.query("SELECT 1 FROM reports_under($1) x WHERE x = $2", [userId(req), req.params.id])).rowCount) throw forbidden("You can see the profiles of your own team");
   const r = (await db.query(`SELECT ${USER_COLS}, u.cost_per_hour_minor FROM users u LEFT JOIN teams t ON t.id = u.team_id LEFT JOIN departments d ON d.id = u.department_id WHERE u.id = $1`, [uuid.parse(req.params.id)])).rows[0];
   if (!r) throw notFound();
   if (!can(req, "money.view")) delete r.cost_per_hour_minor;
@@ -276,7 +285,7 @@ peopleRouter.get("/users/:id/access", requirePerm("roles.view", "roles.manage"),
      FROM users u WHERE u.id = $1`, [id])).rows[0];
   if (!u) throw notFound();
   const fromRoles = new Set<string>(u.perms);
-  const effective = applyAccessOverrides(new Set(fromRoles), u.is_owner ? {} : u.permission_overrides);
+  const effective = applyAccessOverrides(new Set(fromRoles), u.is_owner ? (u.permission_overrides?.own_timesheet ? { own_timesheet: u.permission_overrides.own_timesheet } : {}) : u.permission_overrides);
   return {
     id: u.id, name: u.name, isOwner: u.is_owner, roles: u.role_names, overrides: u.permission_overrides,
     modules: ACCESS_MODULES.map((m) => ({ ...m, fromRole: accessFor(m, fromRoles), effective: accessFor(m, effective), override: u.permission_overrides?.[m.key] ?? null })),
@@ -293,7 +302,7 @@ peopleRouter.get("/access/overview", requirePerm("roles.view", "roles.manage"), 
     modules: ACCESS_MODULES.map((m) => ({ key: m.key, label: m.label, group: m.group, view: m.view.length > 0, edit: m.edit.length > 0 })),
     people: rows.map((u) => {
       const fromRoles = new Set<string>(u.perms);
-      const eff = u.is_owner ? new Set<string>(ALL_PERMISSIONS) : applyAccessOverrides(new Set(fromRoles), u.permission_overrides);
+      const eff = u.is_owner ? new Set<string>([...ADMIN_PERMISSIONS, ...(u.permission_overrides?.own_timesheet === "edit" ? ["time.own"] : [])]) : applyAccessOverrides(new Set(fromRoles), u.permission_overrides);
       return {
         id: u.id, name: u.name, email: u.email, designation: u.designation, team_name: u.team_name, is_owner: u.is_owner, roles: u.roles,
         overrides: Object.keys(u.permission_overrides ?? {}).length,
@@ -308,7 +317,8 @@ peopleRouter.put("/users/:id/access", requirePerm("roles.manage"), h(async (req,
   const b = z.object({ overrides: z.record(z.enum(keys), z.enum(["hidden", "view", "edit"])) }).parse(req.body);
   const u = (await db.query("SELECT id, is_owner, permission_overrides FROM users WHERE id = $1", [id])).rows[0];
   if (!u) throw notFound();
-  if (u.is_owner) throw badRequest("The owner always has full access");
+  // The owner always has full access; the one thing that can change for them is whether they fill a daily sheet.
+  if (u.is_owner && Object.keys(b.overrides).some((k) => k !== "own_timesheet")) throw badRequest("The owner always has full access");
   if (id === userId(req) && b.overrides.roles === "hidden") throw badRequest("You can't remove your own access to permissions");
   await db.query("UPDATE users SET permission_overrides = $2 WHERE id = $1", [id, JSON.stringify(b.overrides)]);
   await audit(db, req, "user.access", "users", id, { before: u.permission_overrides, after: b.overrides });

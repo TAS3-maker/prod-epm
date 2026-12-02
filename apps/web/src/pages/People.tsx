@@ -16,6 +16,7 @@ import { Person } from "../components/Avatar";
 export function People() {
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") ?? "people";
+  const { me } = useSession();
   const users = useUsers();
   const teams = useTeams();
   const depts = useDepartments();
@@ -23,7 +24,7 @@ export function People() {
     <>
       <PageHeader title="Employees and teams" sub="Everyone in the company, their teams and departments. Open a person to see their hours, projects, leave and accessories." />
       <Tabs value={tab} onChange={(t) => setParams({ tab: t })} tabs={[
-        { id: "people", label: "Employees", count: users.data?.filter((u) => u.status !== "disabled").length },
+        { id: "people", label: me?.user.teamOnly ? "My team" : "Employees", count: users.data?.filter((u: any) => u.status !== "disabled" && (!me?.user.teamOnly || u.in_team)).length },
         { id: "teams", label: "Teams", count: teams.data?.length },
         { id: "departments", label: "Departments", count: depts.data?.length },
       ]} />
@@ -36,7 +37,7 @@ export function People() {
 
 // ------------------------------------------------------------------------------------------------ employees
 function Employees() {
-  const { can } = useSession();
+  const { can, me } = useSession();
   const nav = useNavigate();
   const users = useUsers();
   const teams = useTeams();
@@ -50,7 +51,8 @@ function Employees() {
   const [edit, setEdit] = useState<any | null>(null);
   const [importing, setImporting] = useState(false);
   const [accessFor, setAccessFor] = useState<string | null>(null);
-  const all = users.data ?? [];
+  // A TL / reporting manager / PM sees only the people under them here.
+  const all = (users.data ?? []).filter((u: any) => !me?.user.teamOnly || u.in_team);
   const rows = all.filter((u) =>
     (status === "all" || (status === "active" ? u.status !== "disabled" : u.status === status)) &&
     (!emp || u.employment_status === emp) && (!team || u.team_id === team) && (!dept || u.department_id === dept) && (!role || u.roles?.some((r: any) => r.id === role)));

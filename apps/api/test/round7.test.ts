@@ -25,6 +25,9 @@ const ids: Record<string, string> = {};
 beforeAll(async () => {
   await request(app).post("/api/v1/public/signup").send({ companyName: "Round Seven", slug: T, name: "Ola", email: "ola@r7.test", password: "password123", seats: 30 });
   owner = await login("ola@r7.test");
+  // Owners don't fill daily sheets unless switched on; these tests log time as the owner.
+  expect((await api("put", `/users/${owner.id}/access`, owner).send({ overrides: { own_timesheet: "edit" } })).status).toBe(200);
+  owner = await login("ola@r7.test");
   const roles = (await api("get", "/roles", owner)).body as any[];
   const role = (k: string) => roles.find((r) => r.key === k).id;
   const add = async (name: string, email: string, keys: string[]) => {

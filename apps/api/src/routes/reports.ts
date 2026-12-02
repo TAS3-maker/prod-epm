@@ -33,7 +33,7 @@ reportsRouter.get("/performance/people", requireFeature("performance_rates"), re
   const { from, to } = await range(req, db);
   let ids: string[] | undefined;
   if (!can(req, "performance.view")) {
-    ids = (await db.query("SELECT u.id FROM users u LEFT JOIN teams t ON t.id = u.team_id WHERE coalesce(u.reporting_manager_id, t.lead_user_id) = $1", [userId(req)])).rows.map((r) => r.id);
+    ids = (await db.query("SELECT u.id FROM users u LEFT JOIN teams t ON t.id = u.team_id WHERE u.id IN (SELECT reports_under($1))", [userId(req)])).rows.map((r) => r.id);
   }
   const rows = await peopleStats(db, from, to, ids);
   const days = daysBetween(from, to) + 1;

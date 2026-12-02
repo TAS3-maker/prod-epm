@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { can, h, userId } from "../lib/context.ts";
+import { can, h, teamOnly, userId } from "../lib/context.ts";
 import { requirePerm } from "../lib/auth.ts";
 import { badRequest, forbidden, notFound } from "../lib/errors.ts";
 import { audit, notify, usersWithPermission } from "../lib/audit.ts";
@@ -18,8 +18,8 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 epmRouter.get("/users/:id/overview", h(async (req, db) => {
   const id = uuid.parse(req.params.id);
   const self = id === userId(req);
-  const lead = (await db.query("SELECT 1 FROM users u LEFT JOIN teams t ON t.id = u.team_id WHERE u.id = $1 AND coalesce(u.reporting_manager_id, t.lead_user_id) = $2", [id, userId(req)])).rowCount;
-  if (!self && !lead && !can(req, "users.view")) throw forbidden();
+  const lead = (await db.query("SELECT 1 FROM users u LEFT JOIN teams t ON t.id = u.team_id WHERE u.id = $1 AND u.id IN (SELECT reports_under($2))", [id, userId(req)])).rowCount;
+  if (!self && !lead && !(can(req, "users.view") && !teamOnly(req))) throw forbidden();
   const s = await getSettings(db);
   const today = todayIn(s.locale.timezone);
   const q = z.object({ from: date.optional(), to: date.optional() }).parse(req.query);

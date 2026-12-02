@@ -22,12 +22,15 @@ export function EmployeeDetail() {
   const { can, me, money } = useSession();
   const [params, setParams] = useSearchParams();
   const [lv, setLv] = useView<"leave" | "wfh">("leave", ["leave", "wfh"]);
-  const tab = params.get("tab") ?? "overview";
+  const rawTab = params.get("tab") ?? "overview";
   const [range, setRange] = useRange("month");
   const [edit, setEdit] = useState(false);
   const [access, setAccess] = useState(false);
   const q = useQuery({ queryKey: ["employee", id, range.from, range.to], queryFn: () => get(`/users/${id}/overview${qs({ from: range.from, to: range.to })}`) });
   const full = useQuery({ queryKey: ["user", id], queryFn: () => get(`/users/${id}`), enabled: can("users.view") });
+  // Only people who fill daily sheets have Timesheet and Attendance tabs (no sheet stats means they don't).
+  const fills = q.data ? !!q.data.stats : true;
+  const tab = !fills && (rawTab === "timesheet" || rawTab === "attendance") ? "overview" : rawTab;
   const [month, setMonth] = useState(() => rangeFor("month"));
   const att = useQuery({ queryKey: ["employee-att", id, month.from], queryFn: () => get(`/reporting/person/${id}${qs({ from: month.from, to: month.to })}`), enabled: tab === "attendance" });
   const sheets = useQuery({ queryKey: ["employee-entries", id, range.from, range.to], queryFn: () => get(`/reporting/person/${id}${qs({ from: range.from, to: range.to })}`), enabled: tab === "timesheet" });
@@ -63,7 +66,7 @@ export function EmployeeDetail() {
 
       <Tabs value={tab} onChange={(t) => setParams({ tab: t })} tabs={[
         { id: "overview", label: "Overview" },
-        { id: "timesheet", label: "Timesheet", group: "Work" }, { id: "attendance", label: "Attendance", group: "Work" }, { id: "leave", label: "Leave and WFH", count: d.leaves.length, group: "Work" },
+        { id: "timesheet", label: "Timesheet", group: "Work", hide: !fills }, { id: "attendance", label: "Attendance", group: "Work", hide: !fills }, { id: "leave", label: "Leave and WFH", count: d.leaves.length, group: "Work" },
         { id: "projects", label: "Projects", count: d.projects.length, group: "Assigned" }, { id: "accessories", label: "Accessories", count: d.assets.length, group: "Assigned" },
         { id: "profile", label: "Profile", group: "About" }, { id: "activity", label: "Activity", group: "About" },
       ]} />
@@ -73,9 +76,14 @@ export function EmployeeDetail() {
 
       {tab === "overview" && (
         <>
-          {d.rate && <RateStrip rate={d.rate} />}
+          {fills && d.rate && <RateStrip rate={d.rate} />}
           <RoleReport userId={u.id} from={range.from} to={range.to} />
-          {d.stats ? <HourCards s={d.stats} /> : <p className="mb-6 text-[var(--muted)]">This person doesn't fill timesheets.</p>}
+          {d.stats ? <HourCards s={d.stats} /> : (
+            <p className="mb-6 rounded-xl border border-dashed border-[var(--line)] px-4 py-3 text-[13.5px] text-[var(--muted)]">
+              {u.name.split(" ")[0]} doesn't fill a daily timesheet, so there are no expected hours or unfilled days for them. Their report above follows their role.
+              {can("roles.manage") && " If they do log hours, switch on “Fills a daily timesheet” under Permissions."}
+            </p>
+          )}
           <div className="grid gap-5 lg:grid-cols-3">
             <Card title="Project overview" className="lg:col-span-1">
               <div className="grid grid-cols-3 gap-2">
