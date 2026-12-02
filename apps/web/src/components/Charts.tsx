@@ -84,7 +84,8 @@ export function BarChart({ data, x, series, format, stacked, height = 180, title
           </svg>
           {hover !== null && (
             <div className="pointer-events-none absolute top-0 z-10 min-w-36 rounded-lg border border-[var(--line)] bg-[var(--card)] p-2.5 text-[13px] shadow-lg"
-              style={{ left: `${Math.min(80, ((padL + slot * hover + slot / 2) / W) * 100)}%` }}>
+              // Opens to the right of the bar on the left half and to the left on the right half, so it never runs off the card.
+              style={(() => { const at = ((padL + slot * hover + slot / 2) / W) * 100; return at > 50 ? { right: `calc(${100 - at}% + 10px)` } : { left: `calc(${at}% + 10px)` }; })()}>
               <div className="mb-1 font-semibold">{x(data[hover])}</div>
               {series.map((s) => <div key={s.key} className="flex items-center justify-between gap-3"><span className="inline-flex items-center gap-1.5"><i className="inline-block size-2.5 rounded-sm" style={{ background: s.color }} />{s.label}</span><span className="tabnum font-semibold">{format(Number(data[hover][s.key] ?? 0))}</span></div>)}
             </div>
