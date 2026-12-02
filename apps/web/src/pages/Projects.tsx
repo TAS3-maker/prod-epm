@@ -3,9 +3,9 @@ import { InvoiceScheduleFields, scheduleBody, scheduleFromProject, type Schedule
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ProjectActivity, ProjectAbout, ProjectOnboarding } from "./ProjectExtras";
-import { ProjectActivityFeed, ProjectBoard, ProjectDescription, ProjectFiles, ProjectPeople, RichText, StageSelect } from "./ProjectParts";
+import { STAGE_TONES, ProjectActivityFeed, ProjectBoard, ProjectDescription, ProjectFiles, ProjectPeople, RichText, StageSelect } from "./ProjectParts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Eye, Briefcase, Building2, CalendarClock, LayoutGrid, List, Pencil, Plus, Timer, Upload, Users } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Eye, Briefcase, Rows3, Search, Building2, CalendarClock, LayoutGrid, List, Pencil, Plus, Timer, Upload, Users } from "lucide-react";
 import { FIXED_OPTION_INFO, formatMinutes, formatMoney } from "@eszy/shared";
 import { del, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -13,7 +13,7 @@ import { opts, useAction, useClients, useList, useUsers, userOpts } from "../lib
 import { BarChart, CATS, RankList, SplitBar } from "../components/Charts";
 import { Avatar, Person } from "../components/Avatar";
 import {
-  Button, Card, CapBar, Checkbox, Combobox, DataTable, DetailList, Drawer, Empty, ErrorNote, Field, HoursInput, Input, LinkButton, Modal, MoneyInput, MultiSelect,
+  Button, Card, CapBar, ListSkeleton, Checkbox, Combobox, DataTable, DetailList, Drawer, Empty, ErrorNote, Field, HoursInput, Input, LinkButton, Modal, MoneyInput, MultiSelect,
   Choose, PageHeader, Pill, Progress, Segmented, Select, Spinner, Stat, StatGrid, Table, Tabs, Textarea, cx, fmtDate, hrs, useConfirm, useToast, type Column,
 } from "../components/ui";
 import { ImportModal } from "./People";
@@ -37,7 +37,10 @@ export function Projects() {
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const status = params.get("status") ?? "active";
-  const view = (params.get("view") ?? "list") as "list" | "board";
+  // The board by stage (like ClickUp) is the default; the grouped list and the plain table stay available.
+  const view = (params.get("view") ?? "board") as "grouped" | "list" | "board";
+  const [groupBy, setGroupBy] = useState<"stage" | "pm" | "type" | "client">("stage");
+  const [search, setSearch] = useState("");
   const setParam = (k: string, v: string) => { const n = new URLSearchParams(params); n.set(k, v); setParams(n); };
   const qc = useQueryClient();
   const { me } = useSession();
@@ -75,6 +78,14 @@ export function Projects() {
     ) },
   ];
   const n = (s: string) => all.filter((p) => s === "all" || p.status === s).length;
+  const filterBar = <>
+          <Select value={status} onChange={(e) => setParam("status", e.target.value)} className="w-32" aria-label="Status"><option value="active">Active</option><option value="awaiting_payment">Awaiting payment</option><option value="paused">Paused</option><option value="ended">Ended</option><option value="all">All</option></Select>
+          <Select value={type} onChange={(e) => setType(e.target.value)} className="w-36" aria-label="Type"><option value="">All types</option><option value="prepaid">Hourly prepaid</option><option value="postpaid">Hourly postpaid</option><option value="retainer">Retainer</option><option value="fixed">Fixed price</option><option value="internal">Internal</option></Select>
+          <div className="w-44"><Combobox value={client} onChange={setClient} options={opts(clients.data, "name", "company")} placeholder="Any client" /></div>
+          <div className="w-44"><Combobox value={pm} onChange={setPm} options={userOpts(users.data)} placeholder="Any PM" /></div>
+          <Select value={source} onChange={(e) => setSource(e.target.value)} className="w-32" aria-label="Source"><option value="">Any source</option>{sources.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
+          <Checkbox label="Only mine" checked={mine} onChange={setMine} />
+  </>;
   return (
     <>
       <PageHeader title="Projects" sub="Every project with its team, hours against the cap, and where it came from."
@@ -86,20 +97,16 @@ export function Projects() {
         <Stat label="At 80% of the cap or more" value={near.length} tone={near.length ? "amber" : undefined} sub={near.slice(0, 2).map((p) => p.name).join(", ") || "None"} />
       </StatGrid>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <Segmented value={view} onChange={(v) => setParam("view", v)} options={[{ id: "list", label: <span className="inline-flex items-center gap-1.5"><List className="size-3.5" />List</span> }, { id: "board", label: <span className="inline-flex items-center gap-1.5"><LayoutGrid className="size-3.5" />Board by stage</span> }]} />
+        <Segmented value={view} onChange={(v) => setParam("view", v)} options={[{ id: "board", label: <span className="inline-flex items-center gap-1.5"><LayoutGrid className="size-3.5" />Board</span> }, { id: "grouped", label: <span className="inline-flex items-center gap-1.5"><Rows3 className="size-3.5" />Grouped list</span> }, { id: "list", label: <span className="inline-flex items-center gap-1.5"><List className="size-3.5" />Table</span> }]} />
         {view === "board" && <p className="text-[13px] text-[var(--muted)]">Drag a project to another stage. PMs and Admins can move projects.</p>}
       </div>
-      {view === "board" ? (
+      {view === "grouped" ? (
+        <ProjectGroups rows={rows} loading={q.isLoading} groupBy={groupBy} setGroupBy={setGroupBy} search={search} setSearch={setSearch} filters={filterBar}
+          moneyOn={moneyOn} pmoney={pmoney} canEdit={can("projects.manage") || can("projects.billing")} onOpen={(p) => nav(`/projects/${p.id}`)} />
+      ) : view === "board" ? (
         <>
-          <div className="mb-4 flex flex-wrap items-center gap-2">
-          <Select value={status} onChange={(e) => setParam("status", e.target.value)} className="w-32" aria-label="Status"><option value="active">Active</option><option value="awaiting_payment">Awaiting payment</option><option value="paused">Paused</option><option value="ended">Ended</option><option value="all">All</option></Select>
-          <Select value={type} onChange={(e) => setType(e.target.value)} className="w-36" aria-label="Type"><option value="">All types</option><option value="prepaid">Hourly prepaid</option><option value="postpaid">Hourly postpaid</option><option value="retainer">Retainer</option><option value="fixed">Fixed price</option><option value="internal">Internal</option></Select>
-          <div className="w-44"><Combobox value={client} onChange={setClient} options={opts(clients.data, "name", "company")} placeholder="Any client" /></div>
-          <div className="w-44"><Combobox value={pm} onChange={setPm} options={userOpts(users.data)} placeholder="Any PM" /></div>
-          <Select value={source} onChange={(e) => setSource(e.target.value)} className="w-32" aria-label="Source"><option value="">Any source</option>{sources.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
-          <Checkbox label="Only mine" checked={mine} onChange={setMine} />
-        </div>
-          {q.isLoading ? <Spinner /> : <ProjectBoard projects={rows} canMove={(p) => can("projects.manage") || p.pm_user_id === me!.user.id || (p.pms ?? []).some((x: any) => x.id === me!.user.id)} onMoved={() => qc.invalidateQueries({ queryKey: ["projects"] })} />}
+          <div className="mb-4 flex flex-wrap items-center gap-2">{filterBar}</div>
+          {q.isLoading ? <Spinner /> : <ProjectBoard canAdd={can("projects.manage") || can("projects.billing")} projects={rows} canMove={(p) => can("projects.manage") || p.pm_user_id === me!.user.id || (p.pms ?? []).some((x: any) => x.id === me!.user.id)} onMoved={() => qc.invalidateQueries({ queryKey: ["projects"] })} />}
         </>
       ) : (
         <DataTable rows={rows} columns={cols} rowKey={(p) => p.id} loading={q.isLoading} onRowClick={(p) => nav(`/projects/${p.id}`)} exportName="projects" searchPlaceholder="Search project, code, client, tag"
@@ -113,6 +120,109 @@ export function Projects() {
         </>} empty="No projects match these filters." />
       )}
       <ImportModal open={importing} onClose={() => setImporting(false)} entity="projects" title="Import projects" invalidate={["projects"]} />
+    </>
+  );
+}
+
+const GROUP_TONES = STAGE_TONES;
+/**
+ * Projects grouped like ClickUp's list view: a coloured header per stage (or PM, type, client) with a count,
+ * folding open and shut, and compact rows under it. Each group shows 25 rows, then "Show more".
+ */
+function ProjectGroups({ rows, loading, groupBy, setGroupBy, search, setSearch, filters, moneyOn, pmoney, canEdit, onOpen }: {
+  rows: any[]; loading: boolean; groupBy: "stage" | "pm" | "type" | "client"; setGroupBy: (g: "stage" | "pm" | "type" | "client") => void;
+  search: string; setSearch: (s: string) => void; filters: React.ReactNode; moneyOn: boolean; pmoney: (p: any, m: number | null | undefined) => string;
+  canEdit: boolean; onOpen: (p: any) => void;
+}) {
+  const stages = useList("project-stages");
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
+  const [shown, setShown] = useState<Record<string, number>>({});
+  const term = search.trim().toLowerCase();
+  const list = term ? rows.filter((p) => `${p.name} ${p.code ?? ""} ${p.client_name ?? ""} ${(p.tags ?? []).join(" ")} ${p.pm_name ?? ""}`.toLowerCase().includes(term)) : rows;
+  const activeStages = (stages.data ?? []).filter((x: any) => x.active).sort((a: any, b: any) => a.position - b.position);
+  const groups: { key: string; label: string; tone: string; items: any[] }[] = (() => {
+    const by = new Map<string, { key: string; label: string; tone: string; items: any[] }>();
+    const add = (key: string, label: string, p: any, order = 999) => {
+      if (!by.has(key)) by.set(key, { key, label, tone: GROUP_TONES[(order === 999 ? by.size : order) % GROUP_TONES.length], items: [] });
+      by.get(key)!.items.push(p);
+    };
+    if (groupBy === "stage") {
+      // Projects with no stage sit in the first stage, as on the board.
+      activeStages.forEach((x: any, i: number) => by.set(x.id, { key: x.id, label: x.name, tone: GROUP_TONES[i % GROUP_TONES.length], items: [] }));
+      for (const p of list) { const g = by.get(p.stage_id) ?? (activeStages[0] ? by.get(activeStages[0].id) : null); if (g) g.items.push(p); else add("none", "No stage", p); }
+    } else for (const p of list) {
+      if (groupBy === "pm") add(p.pm_user_id ?? "none", p.pm_name ?? "No PM", p);
+      else if (groupBy === "type") add(p.is_internal ? "internal" : `${p.type}${p.type === "hourly" ? p.billing_type : ""}`, p.is_internal ? "Internal (in-house)" : typeLabel(p), p);
+      else add(p.client_id ?? "none", p.client_name ?? "No client", p);
+    }
+    const out = [...by.values()];
+    for (const g of out) g.items.sort((a, b) => (b.week_minutes ?? 0) - (a.week_minutes ?? 0) || a.name.localeCompare(b.name));
+    return groupBy === "stage" ? out : out.sort((a, b) => b.items.length - a.items.length || a.label.localeCompare(b.label));
+  })();
+  const PAGE = 25;
+  const grid = "grid grid-cols-[minmax(0,2.4fr)_96px_minmax(0,1.1fr)_minmax(0,1fr)_88px_84px_96px_40px] items-center gap-3";
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="relative w-64"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search project, client, tag" className="pl-9" aria-label="Search projects" /></div>
+        <label className="flex items-center gap-2 text-[13px] font-semibold text-[var(--muted)]">Group by
+          <Select value={groupBy} onChange={(e) => setGroupBy(e.target.value as any)} className="w-32" aria-label="Group by"><option value="stage">Stage</option><option value="pm">PM</option><option value="type">Type</option><option value="client">Client</option></Select>
+        </label>
+        {filters}
+        <span className="ml-auto flex gap-2 text-[13px]">
+          <button type="button" className="font-semibold text-[var(--brand)] hover:underline dark:text-white" onClick={() => setClosed({})}>Expand all</button>
+          <button type="button" className="font-semibold text-[var(--brand)] hover:underline dark:text-white" onClick={() => setClosed(Object.fromEntries(groups.map((g) => [g.key, true])))}>Collapse all</button>
+        </span>
+      </div>
+      {loading || stages.isLoading ? <ListSkeleton rows={6} /> : !list.length ? <Empty icon={<Briefcase />} title="No projects match">Change the filters or the search.</Empty> : (
+        <div className="grid gap-4">
+          {groups.map((g) => {
+            const open = !closed[g.key];
+            const limit = shown[g.key] ?? PAGE;
+            return (
+              <section key={g.key} className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)]">
+                <button type="button" onClick={() => setClosed({ ...closed, [g.key]: open })} aria-expanded={open}
+                  className="flex w-full items-center gap-2.5 px-4 py-3 text-left hover:bg-[var(--bg)]">
+                  {open ? <ChevronDown className="size-4 text-[var(--muted)]" /> : <ChevronRight className="size-4 text-[var(--muted)]" />}
+                  <span className="rounded-md px-2 py-0.5 text-[12.5px] font-bold uppercase tracking-[.04em] text-white" style={{ background: g.tone }}>{g.label}</span>
+                  <span className="text-[13px] font-semibold text-[var(--muted)] tabnum">{g.items.length}</span>
+                </button>
+                {open && (
+                  g.items.length === 0 ? <p className="border-t border-[var(--line)] px-11 py-3 text-[13px] text-[var(--muted)]">No projects here.</p> : (
+                  <div className="border-t border-[var(--line)]">
+                    <div className={cx(grid, "hidden px-4 py-2 text-[11.5px] font-semibold uppercase tracking-[.05em] text-[var(--muted)] lg:grid")} style={{ borderLeft: `3px solid ${g.tone}` }}>
+                      <span className="pl-6">Project</span><span>Team</span><span>Type</span><span>Hours</span><span className="text-right">Last 7 days</span><span className="text-right">Open tasks</span><span>Status</span><span />
+                    </div>
+                    {g.items.slice(0, limit).map((p) => (
+                      <div key={p.id} role="link" tabIndex={0} onClick={() => onOpen(p)} onKeyDown={(e) => { if (e.key === "Enter") onOpen(p); }}
+                        className={cx(grid, "cursor-pointer border-t border-[var(--line)] px-4 py-2.5 text-[13.5px] hover:bg-[var(--bg)] focus:bg-[var(--bg)] focus:outline-none")} style={{ borderLeft: `3px solid ${g.tone}` }}>
+                        <span className="flex min-w-0 items-center gap-2.5 pl-1">
+                          <span className="size-2 shrink-0 rounded-full" style={{ background: g.tone }} />
+                          <span className="min-w-0"><span className="block truncate font-semibold" title={p.name}>{p.name}</span><span className="block truncate text-[12px] text-[var(--muted)]">{[p.code, p.client_name].filter(Boolean).join(" · ")}</span></span>
+                        </span>
+                        <span className="flex -space-x-1.5">{[...(p.pms ?? []), ...(p.tls ?? [])].slice(0, 3).map((m: any) => <span key={m.id} title={m.name} className="rounded-full ring-2 ring-[var(--card)]"><Avatar id={m.id} name={m.name} size={24} /></span>)}{!(p.pms?.length || p.tls?.length) && <span className="text-[12.5px] text-[var(--muted)]">—</span>}</span>
+                        <span className="truncate text-[12.5px] text-[var(--muted)]" title={p.is_internal ? "Internal (in-house)" : typeLabel(p)}>{p.is_internal ? "Internal" : p.type === "fixed" ? "Fixed price" : p.type === "retainer" ? "Retainer" : p.billing_type === "prepaid" ? "Hourly, prepaid" : "Hourly"}{moneyOn && !p.is_internal && p.type === "hourly" ? ` · ${pmoney(p, p.hourly_rate_minor)}/h` : ""}</span>
+                        <span className="min-w-0">{p.line_count || p.cap_minutes ? <CapBar used={p.logged_minutes} cap={p.cap_minutes} /> : <span className="tabnum">{hrs(p.logged_minutes)}</span>}</span>
+                        <span className="text-right tabnum">{p.week_minutes ? hrs(p.week_minutes) : <span className="text-[var(--muted)]">—</span>}</span>
+                        <span className="text-right tabnum">{p.open_tasks || <span className="text-[var(--muted)]">—</span>}</span>
+                        <span><Pill status={p.status} /></span>
+                        <span onClick={(e) => e.stopPropagation()} className="flex justify-end">
+                          {canEdit && <Link to={`/projects/${p.id}/edit`} title="Edit project" aria-label={`Edit ${p.name}`} className="grid size-8 place-items-center rounded-lg text-[var(--muted)] hover:bg-[var(--card)] hover:text-[var(--brand)]"><Pencil className="size-4" /></Link>}
+                        </span>
+                      </div>
+                    ))}
+                    {g.items.length > limit && (
+                      <button type="button" onClick={() => setShown({ ...shown, [g.key]: limit + 50 })} className="w-full border-t border-[var(--line)] px-4 py-2.5 text-left text-[13px] font-semibold text-[var(--brand)] hover:bg-[var(--bg)] dark:text-white" style={{ borderLeft: `3px solid ${g.tone}` }}>
+                        Show {Math.min(50, g.items.length - limit)} more of {g.items.length - limit}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </section>
+            );
+          })}
+        </div>
+      )}
     </>
   );
 }
