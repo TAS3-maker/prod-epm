@@ -45,7 +45,6 @@ const NAV: { group: string; section: string; foldable?: boolean; foldedByDefault
     group: "My work", section: "home",
     items: [
       { to: "/sheet", label: "My timesheet", icon: <ClipboardList />, perms: ["time.own"], feature: "people_time" },
-      { to: "/standup", label: "Standup", icon: <MessageSquare />, feature: "people_time" },
       { to: "/leave", label: "Leave and WFH", icon: <CalendarCheck />, perms: ["leave.request", "leave.manage"], feature: "people_time" },
       { to: "/calendar", label: "Calendar", icon: <CalendarDays /> },
       { to: "/notes", label: "Notes", icon: <StickyNote /> },
@@ -263,7 +262,7 @@ export function Layout() {
           </div>
         ))}
       </div>
-      <div className="border-t border-[var(--line)] px-4 py-3"><Brand /></div>
+      <CompanyCard tone={shown.tone} />
     </nav>
   );
 
@@ -306,6 +305,39 @@ export function Layout() {
         </AnimatePresence>
       </div>
       {info.data?.enabled && <AstraPanel open={astra} onClose={() => setAstra(false)} info={info.data} />}
+    </div>
+  );
+}
+
+/**
+ * The foot of the panel: which company you're in and who you're signed in as, on a card tinted with the section's
+ * colour. Owners and admins get a shortcut to the company settings.
+ */
+function CompanyCard({ tone }: { tone: string }) {
+  const { me, can } = useSession();
+  const b = me!.settings.branding;
+  const company = b.displayName || me!.tenant.name;
+  const role = me!.user.isOwner ? "Owner" : me!.user.roles[0] ?? "Member";
+  const inner = (
+    <>
+      {b.logoUrl ? <img src={b.logoUrl} alt="" className="size-9 shrink-0 rounded-lg bg-white object-contain p-0.5" /> : (
+        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg text-[14px] font-bold text-white" style={{ background: `linear-gradient(145deg, ${tone}, #7c3aed)` }}>
+          {company.split(/\s+/).slice(0, 2).map((w: string) => w[0]).join("").toUpperCase()}
+        </span>
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13px] font-bold">{company}</span>
+        <span className="flex items-center gap-1.5 truncate text-[11.5px] text-[var(--muted)]"><span className="size-1.5 shrink-0 rounded-full bg-[#22c55e]" />{me!.user.name.split(" ")[0]} · {role}</span>
+      </span>
+      {can("settings.manage") && <Settings className="size-4 shrink-0 text-[var(--muted)] transition group-hover:rotate-45 group-hover:text-[var(--text)]" />}
+    </>
+  );
+  const cls = "group flex items-center gap-2.5 rounded-xl border border-[var(--line)] p-2.5 transition";
+  return (
+    <div className="p-3">
+      {can("settings.manage")
+        ? <NavLink to="/settings" title="Company settings" className={cx(cls, "hover:border-transparent")} style={{ background: `linear-gradient(135deg, ${tone}12, transparent 70%)` }}>{inner}</NavLink>
+        : <div className={cls} style={{ background: `linear-gradient(135deg, ${tone}12, transparent 70%)` }}>{inner}</div>}
     </div>
   );
 }
