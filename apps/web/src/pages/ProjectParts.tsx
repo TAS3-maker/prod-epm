@@ -12,7 +12,7 @@ import { useSession } from "../lib/session";
 import { useAction, useList, useTeams, useUsers, userOpts } from "../lib/hooks";
 import { Avatar } from "../components/Avatar";
 import { toneFor } from "../lib/colors";
-import { MentionBox, Reactions, useMentionable } from "../components/Comments";
+import { AboutPicker, MentionBox, Reactions, useMentionable } from "../components/Comments";
 import { ANY_RANGE, Button, Card, Combobox, DateRange, Empty, ErrorNote, Field, Input, Modal, MultiSelect, Pill, Segmented, Select, Spinner, Textarea, cx, fmtDate, hrs, useConfirm, useToast, RichText, type Range } from "../components/ui";
 
 // ------------------------------------------------------------------------------------------------ people cards
@@ -276,6 +276,13 @@ const CHANGE_LABEL: Record<string, string> = {
   "project.links": "added a link", "project.note_create": "added a note", "project.notes": "added a note", "project.trackers": "added a tracker", "project.members": "changed the team",
   "project.task_create": "added a task", "project.stage_update": "moved the project", "project.status_update": "changed the status",
 };
+/** One line describing a feed item, quoted at the top of a comment that replies to it. */
+function summaryOf(a: any): string {
+  if (a.kind === "sheet") return a.action === "submitted" ? `${a.who} submitted the sheet for ${fmtDate(a.date)} (${hrs(a.minutes)})` : `${a.who} ${a.action === "approved" ? "approved" : "sent back"} ${a.for}'s sheet for ${fmtDate(a.date)}`;
+  if (a.kind === "call") return `${a.who} logged a call: ${CALL_WORD[a.action] ?? a.action}`;
+  if (a.kind === "event") return `${a.who ?? "eszy"} ${a.verb} ${a.target}`;
+  return `${a.who ?? "eszy"} ${CHANGE_LABEL[a.action] ?? (a.entity ? phrase(a) : phrase({ ...a, entity_name: "x" }))}`;
+}
 const CALL_WORD: Record<string, string> = { no_answer: "No answer", interested: "Interested", not_interested: "Not interested", follow_up: "Follow up", converted: "Won" };
 const FIELD: Record<string, string> = { pm_user_id: "main PM", delivery_date: "delivery date", start_date: "start date", hourly_rate_minor: "hourly rate", billing_cap_minutes: "billing cap", assignee: "assignee" };
 const STATUS_WORD: Record<string, string> = { todo: "To do", in_progress: "In progress", review: "In review", done: "Done" };
@@ -301,26 +308,32 @@ export function ActivityFeed({ items: everything, compact, onDelete, taskView, p
   }, [everything]);
   const items = compact ? all : all.slice(0, shown);
   const canDel = (a: any) => onDelete && (a.created_by === me!.user.id || can("projects.manage"));
-  const extras = (a: any) => a.kind === "comment" && !compact && (
+  // Replying to a sheet, approval or change starts a comment that quotes it and tags the person it's about.
+  const reply = (a: any) => {
+    if (!onReply) return;
+    if (a.kind === "comment") return onReply(a);
+    const person = a.kind === "sheet" && a.user_id ? { id: a.user_id, name: a.action === "submitted" ? a.who : a.for } : null;
+    onReply({ ...a, quote: summaryOf(a), tag: person?.name ? person : null });
+  };
+  const extras = (a: any) => !compact && (
     <>
-      <Reactions commentId={a.id} list={a.reactions ?? []} onChange={() => onChanged?.()} />
-      {(replies.get(a.id) ?? []).length > 0 && (
+      <Reactions commentId={a.kind === "comment" ? a.id : undefined} target={a.kind === "comment" ? undefined : String(a.id)} list={a.reactions ?? []} onChange={() => onChanged?.()} onReply={onReply ? () => reply(a) : undefined} />
+      {a.kind === "comment" && (replies.get(a.id) ?? []).length > 0 && (
         <div className="mt-2 grid gap-2 border-l-2 border-[var(--line)] pl-3">
           {replies.get(a.id)!.map((r) => (
-            <div key={r.id} className="group/r">
+            <div key={r.id} className="group/item relative rounded-lg px-1 py-0.5 hover:bg-[var(--bg)]/60">
               <div className="flex items-start justify-between gap-2 text-[12.5px]">
                 <span className="flex items-center gap-1.5"><Avatar id={r.created_by ?? r.id} name={r.who ?? "?"} size={18} /><b>{r.who}</b></span>
                 <span className="flex shrink-0 items-center gap-2 text-[11.5px] text-[var(--muted)]">{time(r.at)}
-                  {canDel(r) && <button aria-label="Delete reply" onClick={() => onDelete!(r)} className="opacity-0 hover:text-[#9c3a19] group-hover/r:opacity-100"><Trash2 className="size-3" /></button>}
+                  {canDel(r) && <button aria-label="Delete reply" onClick={() => onDelete!(r)} className="opacity-0 hover:text-[#9c3a19] group-hover/item:opacity-100"><Trash2 className="size-3" /></button>}
                 </span>
               </div>
               <RichText className="mt-0.5 text-[13px]" text={r.body} mentions={names} />
-              <Reactions commentId={r.id} list={r.reactions ?? []} onChange={() => onChanged?.()} />
+              <Reactions commentId={r.id} list={r.reactions ?? []} onChange={() => onChanged?.()} onReply={onReply ? () => onReply(a) : undefined} />
             </div>
           ))}
         </div>
       )}
-      {onReply && <button type="button" onClick={() => onReply(a)} className="mt-1 text-[12px] font-semibold text-[var(--muted)] hover:text-[var(--brand)]">Reply{(replies.get(a.id) ?? []).length ? ` · ${replies.get(a.id)!.length} ${replies.get(a.id)!.length === 1 ? "reply" : "replies"}` : ""}</button>}
     </>
   );
   if (!all.length) return <p className="py-6 text-center text-[13.5px] text-[var(--muted)]">Nothing here for these filters. Sheets, comments and changes show up here.</p>;
@@ -336,7 +349,7 @@ export function ActivityFeed({ items: everything, compact, onDelete, taskView, p
             <div className="relative flex gap-3 pb-1 pl-1">
               <span aria-hidden className="absolute bottom-0 left-[20px] top-10 w-px bg-[var(--line)]" />
               <Icon a={a} />
-              <div className="min-w-0 flex-1 rounded-xl px-2 py-1.5 text-[13px] transition hover:bg-[var(--bg)]/70">
+              <div className="group/item relative min-w-0 flex-1 rounded-xl px-2 py-1.5 text-[13px] transition hover:bg-[var(--bg)]/70">
                 <div className="flex items-start justify-between gap-3">
                   <span className="min-w-0 leading-snug"><b>{a.who ?? "eszy"}</b> <Headline a={a} taskView={taskView} /></span>
                   <span className="flex shrink-0 items-center gap-2 pt-0.5 text-[12px] text-[var(--muted)] tabnum">{time(a.at)}
@@ -441,6 +454,8 @@ export function ProjectActivityFeed({ project: p, taskId, compact, limit }: { pr
   const [about, setAbout] = useState(taskId ?? "");
   const [mentionIds, setMentionIds] = useState<string[]>([]);
   const [replyTo, setReplyTo] = useState<any>(null);
+  // Replying to a sheet or change tags the person it's about, so it reaches their Inbox.
+  const startReply = (a: any) => { setReplyTo(a); if (a.tag) { setComment(`@${a.tag.name} `); setMentionIds([a.tag.id]); } };
   const act = useAction();
   const [range, setRange] = useState<Range>(ANY_RANGE);
   const [person, setPerson] = useState<string | null>(null);
@@ -457,9 +472,9 @@ export function ProjectActivityFeed({ project: p, taskId, compact, limit }: { pr
         <div className="rounded-xl border border-[var(--line)] px-3 py-2 focus-within:border-[var(--brand)]/50"><MentionBox projectId={p.id} value={comment} onChange={setComment} onMention={(id) => setMentionIds((m) => [...m, id])} placeholder="Write a comment. Type @ to mention someone" className="min-h-14" /></div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           {!taskId ? (
-            <Select className="h-9 w-60" value={about} onChange={(e) => setAbout(e.target.value)} aria-label="About"><option value="">About the project</option>{p.tasks.map((t: any) => <option key={t.id} value={t.id}>Task: {t.title}</option>)}</Select>
+            <AboutPicker value={about} onChange={setAbout} tasks={p.tasks} />
           ) : <span />}
-          <Button size="sm" busy={!!act.busy} disabled={!comment.trim()} onClick={async () => { if (await act.run(() => post(`/projects/${p.id}/comments`, { body: comment, taskId: about || null, parentId: replyTo?.id ?? null, mentionIds }), "Comment posted")) { setComment(""); setMentionIds([]); setReplyTo(null); refresh(); } }}><MessageSquare />{replyTo ? "Reply" : "Comment"}</Button>
+          <Button size="sm" busy={!!act.busy} disabled={!comment.trim()} onClick={async () => { if (await act.run(() => post(`/projects/${p.id}/comments`, { body: replyTo?.quote ? `> ${replyTo.quote}\n\n${comment}` : comment, taskId: about || null, parentId: replyTo?.kind === "comment" ? replyTo.id : null, mentionIds }), "Comment posted")) { setComment(""); setMentionIds([]); setReplyTo(null); refresh(); } }}><MessageSquare />{replyTo ? "Reply" : "Comment"}</Button>
         </div>
         <ErrorNote error={act.err} />
       </div>
@@ -471,7 +486,7 @@ export function ProjectActivityFeed({ project: p, taskId, compact, limit }: { pr
           {(range.from || person) && <button type="button" onClick={() => { setRange(ANY_RANGE); setPerson(null); }} className="text-[12.5px] font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]">Clear filters</button>}
           <span className="ml-auto text-[12.5px] text-[var(--muted)] tabnum">{items.length} {items.length === 1 ? "item" : "items"}</span>
         </div>
-        <div className={cx("p-4", !compact && "max-h-[calc(100vh-13rem)] min-h-64 overflow-y-auto scrollbar-thin")}>{q.isLoading ? <Spinner /> : <ActivityFeed items={items} taskView={!!taskId} projectId={p.id} onReply={setReplyTo} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} />}</div>
+        <div className={cx("p-4", !compact && "max-h-[calc(100vh-13rem)] min-h-64 overflow-y-auto scrollbar-thin")}>{q.isLoading ? <Spinner /> : <ActivityFeed items={items} taskView={!!taskId} projectId={p.id} onReply={startReply} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} />}</div>
       </div>
     </div>
   );
@@ -480,7 +495,7 @@ export function ProjectActivityFeed({ project: p, taskId, compact, limit }: { pr
 function ReplyingTo({ a, onCancel }: { a: any; onCancel: () => void }) {
   return (
     <div className="mb-1.5 flex items-center gap-2 rounded-lg bg-[var(--brand-soft)] px-2.5 py-1.5 text-[12px]">
-      <span className="min-w-0 flex-1 truncate">Replying to <b>{a.who}</b>: <span className="text-[var(--muted)]">{plainText(a.body).slice(0, 80)}</span></span>
+      <span className="min-w-0 flex-1 truncate">{a.quote ? <>Replying to <span className="text-[var(--muted)]">{a.quote}</span></> : <>Replying to <b>{a.who}</b>: <span className="text-[var(--muted)]">{plainText(a.body).slice(0, 80)}</span></>}</span>
       <button type="button" onClick={onCancel} aria-label="Cancel reply" className="rounded p-0.5 hover:bg-black/5"><X className="size-3.5" /></button>
     </div>
   );
@@ -497,12 +512,14 @@ export function ProjectCommentsPanel({ project: p }: { project: any }) {
   const [about, setAbout] = useState("");
   const [mentionIds, setMentionIds] = useState<string[]>([]);
   const [replyTo, setReplyTo] = useState<any>(null);
+  // Replying to a sheet or change tags the person it's about, so it reaches their Inbox.
+  const startReply = (a: any) => { setReplyTo(a); if (a.tag) { setComment(`@${a.tag.name} `); setMentionIds([a.tag.id]); } };
   const act = useAction();
   const q = useQuery({ queryKey: ["activity", p.id, null, 200], queryFn: () => get<any[]>(`/projects/${p.id}/activity?limit=200`) });
   const items = useMemo(() => (q.data ?? []).filter((a) => kind === "all" || (kind === "sheets" ? a.kind === "sheet" : kind === "comments" ? a.kind === "comment" : a.kind === "change")), [q.data, kind]);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["activity", p.id] }); qc.invalidateQueries({ queryKey: ["project", p.id] }); };
   const send = async () => {
-    if (comment.trim() && await act.run(() => post(`/projects/${p.id}/comments`, { body: comment, taskId: about || null, parentId: replyTo?.id ?? null, mentionIds }), replyTo ? "Reply posted" : "Comment posted")) {
+    if (comment.trim() && await act.run(() => post(`/projects/${p.id}/comments`, { body: replyTo?.quote ? `> ${replyTo.quote}\n\n${comment}` : comment, taskId: about || null, parentId: replyTo?.kind === "comment" ? replyTo.id : null, mentionIds }), replyTo ? "Reply posted" : "Comment posted")) {
       setComment(""); setMentionIds([]); setReplyTo(null); refresh();
     }
   };
@@ -516,7 +533,7 @@ export function ProjectCommentsPanel({ project: p }: { project: any }) {
         <Segmented<"all" | "comments" | "sheets" | "changes"> value={kind} onChange={setKind} options={[{ id: "all", label: "All" }, { id: "comments", label: "Comments" }, { id: "sheets", label: "Sheets" }, { id: "changes", label: "Changes" }]} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 scrollbar-thin">
-        {q.isLoading ? <Spinner /> : items.length ? <ActivityFeed items={items} projectId={p.id} onReply={setReplyTo} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} /> : <p className="py-8 text-center text-[13px] text-[var(--muted)]">Nothing here yet.</p>}
+        {q.isLoading ? <Spinner /> : items.length ? <ActivityFeed items={items} projectId={p.id} onReply={startReply} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} /> : <p className="py-8 text-center text-[13px] text-[var(--muted)]">Nothing here yet.</p>}
       </div>
       <div className="border-t border-[var(--line)] bg-[var(--bg)]/40 p-3">
         <div className="rounded-xl border border-[var(--line)] bg-[var(--card)] p-2 focus-within:border-[var(--brand)]/50">
@@ -524,7 +541,7 @@ export function ProjectCommentsPanel({ project: p }: { project: any }) {
           <MentionBox projectId={p.id} value={comment} onChange={setComment} onMention={(id) => setMentionIds((m) => [...m, id])} onSubmit={send} autoFocus={!!replyTo} key={replyTo?.id ?? "new"}
             placeholder={replyTo ? `Reply to ${replyTo.who}…` : "Write a comment. Type @ to mention someone"} className="min-h-14 p-1" />
           <div className="mt-1 flex items-center justify-between gap-2">
-            {replyTo ? <span className="text-[12px] text-[var(--muted)]">Ctrl+Enter to send</span> : <Select className="h-8 w-48 min-w-0 text-[12.5px]" value={about} onChange={(e) => setAbout(e.target.value)} aria-label="About"><option value="">About the project</option>{p.tasks.map((t: any) => <option key={t.id} value={t.id}>Task: {t.title}</option>)}</Select>}
+            {replyTo ? <span className="text-[12px] text-[var(--muted)]">Ctrl+Enter to send</span> : <AboutPicker value={about} onChange={setAbout} tasks={p.tasks} />}
             <Button size="sm" busy={!!act.busy} disabled={!comment.trim()} onClick={send}><Send />{replyTo ? "Reply" : "Comment"}</Button>
           </div>
         </div>
@@ -576,12 +593,14 @@ export function RecordActivityPanel({ base, created, kinds }: { base: string; cr
   const [comment, setComment] = useState("");
   const [mentionIds, setMentionIds] = useState<string[]>([]);
   const [replyTo, setReplyTo] = useState<any>(null);
+  // Replying to a sheet or change tags the person it's about, so it reaches their Inbox.
+  const startReply = (a: any) => { setReplyTo(a); if (a.tag) { setComment(`@${a.tag.name} `); setMentionIds([a.tag.id]); } };
   const act = useAction();
   const q = useQuery({ queryKey: ["record-activity", base], queryFn: () => get<any[]>(`${base}/activity`) });
   const items = useMemo(() => (q.data ?? []).filter((a) => kind === "all" || a.kind === kind), [q.data, kind]);
   const refresh = () => qc.invalidateQueries({ queryKey: ["record-activity", base] });
   const send = async () => {
-    if (comment.trim() && await act.run(() => post(`${base}/comments`, { body: comment, parentId: replyTo?.id ?? null, mentionIds }), replyTo ? "Reply posted" : "Comment posted")) {
+    if (comment.trim() && await act.run(() => post(`${base}/comments`, { body: replyTo?.quote ? `> ${replyTo.quote}\n\n${comment}` : comment, parentId: replyTo?.kind === "comment" ? replyTo.id : null, mentionIds }), replyTo ? "Reply posted" : "Comment posted")) {
       setComment(""); setMentionIds([]); setReplyTo(null); refresh();
     }
   };
@@ -595,7 +614,7 @@ export function RecordActivityPanel({ base, created, kinds }: { base: string; cr
         <Segmented<string> value={kind} onChange={setKind} options={[{ id: "all", label: "All" }, ...kinds.map(([id, label]) => ({ id, label }))]} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 scrollbar-thin">
-        {q.isLoading ? <Spinner /> : items.length ? <ActivityFeed items={items} projectId={null} onReply={setReplyTo} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} /> : <div className="py-6 text-center"><MessageSquare className="mx-auto mb-2 size-6 text-[var(--muted)] opacity-50" /><p className="text-[13px] font-semibold">No activity yet</p><p className="mt-0.5 text-[12.5px] text-[var(--muted)]">Projects, invoices, payments, changes and comments show up here. Start the conversation below.</p></div>}
+        {q.isLoading ? <Spinner /> : items.length ? <ActivityFeed items={items} projectId={null} onReply={startReply} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} /> : <div className="py-6 text-center"><MessageSquare className="mx-auto mb-2 size-6 text-[var(--muted)] opacity-50" /><p className="text-[13px] font-semibold">No activity yet</p><p className="mt-0.5 text-[12.5px] text-[var(--muted)]">Projects, invoices, payments, changes and comments show up here. Start the conversation below.</p></div>}
       </div>
       <div className="border-t border-[var(--line)] bg-[var(--bg)]/40 p-3">
         <div className="rounded-xl border border-[var(--line)] bg-[var(--card)] p-2 focus-within:border-[var(--brand)]/50">

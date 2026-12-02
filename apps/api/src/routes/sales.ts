@@ -12,7 +12,7 @@ import { badRequest, check, forbidden, notFound } from "../lib/errors.ts";
 import { validateCall, validateClient, validateLead } from "../../../../packages/shared/src/index.ts";
 import { audit, notify, usersWithPermission, usersWithRole } from "../lib/audit.ts";
 import { PROJECT_RATES_SQL } from "../services/rates.ts";
-import { commentRows, saveComment } from "../services/comments.ts";
+import { commentRows, saveComment, withItemReactions } from "../services/comments.ts";
 
 export const salesRouter = Router();
 const uuid = z.string().uuid();
@@ -507,7 +507,7 @@ salesRouter.get("/clients/:id/activity", requirePerm("clients.view", "projects.v
          ${money ? ", pay.amount_minor, i.currency" : ""}
        FROM payments pay JOIN invoices i ON i.id = pay.invoice_id LEFT JOIN users u ON u.id = pay.recorded_by WHERE i.client_id = $1`, [id])).rows,
   ] : [];
-  return [...(await commentRows(db, "client_id", id)), ...projects, ...billing, ...changes].sort((a, b) => +new Date(b.at) - +new Date(a.at));
+  return withItemReactions(db, [...(await commentRows(db, "client_id", id)), ...projects, ...billing, ...changes].sort((a, b) => +new Date(b.at) - +new Date(a.at)));
 }));
 /** The lead's panel: comments, calls (with outcome and notes), and every change to the lead. */
 salesRouter.get("/leads/:id/activity", requireFeature("sales_crm"), h(async (req, db) => {
@@ -515,7 +515,7 @@ salesRouter.get("/leads/:id/activity", requireFeature("sales_crm"), h(async (req
   const calls = (await db.query(
     `SELECT lc.id, 'call' AS kind, lc.outcome AS action, lc.notes AS body, lc.called_at AS at, u.name AS who, lc.next_follow_up_at
      FROM lead_calls lc JOIN users u ON u.id = lc.caller_id WHERE lc.lead_id = $1`, [l.id])).rows;
-  return [...(await commentRows(db, "lead_id", l.id)), ...calls, ...(await changeRows(db, "lead", l.id))].sort((a, b) => +new Date(b.at) - +new Date(a.at));
+  return withItemReactions(db, [...(await commentRows(db, "lead_id", l.id)), ...calls, ...(await changeRows(db, "lead", l.id))].sort((a, b) => +new Date(b.at) - +new Date(a.at)));
 }));
 async function linkLead(db: any, leadId: string, clientId: string) {
   const l = (await db.query("SELECT id, status FROM leads WHERE id = $1", [leadId])).rows[0];

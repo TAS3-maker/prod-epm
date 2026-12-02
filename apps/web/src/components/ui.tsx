@@ -20,8 +20,8 @@ export const Button = forwardRef<HTMLButtonElement, BtnProps>(function Button({ 
   const v = {
     primary: "btn-primary shadow-[0_6px_18px_-8px_rgb(109_40_217/.7)] hover:shadow-[0_0_0_1px_rgb(168_85_247/.4),0_8px_26px_-8px_rgb(168_85_247/.75)] hover:brightness-110 active:scale-[.98]",
     accent: "bg-[var(--text)] text-[var(--card)] shadow-sm hover:shadow-[0_0_0_1px_rgb(168_85_247/.5),0_6px_22px_-8px_rgb(168_85_247/.7)] active:scale-[.98]",
-    secondary: "border border-[var(--line)] bg-[var(--card)] text-[var(--text)] shadow-sm hover:bg-[var(--bg)]",
-    outline: "border border-[var(--line)] bg-[var(--card)] text-[var(--text)] shadow-sm hover:bg-[var(--bg)]",
+    secondary: "border border-[var(--line)] bg-[var(--card)] text-[var(--text)] shadow-sm transition hover:border-[var(--brand-2)]/50 hover:bg-[var(--brand-soft)] hover:text-[var(--brand)] hover:shadow-[0_4px_14px_-6px_rgb(124_58_237/.45)] active:translate-y-px dark:hover:text-white",
+    outline: "border border-[var(--line)] bg-[var(--card)] text-[var(--text)] shadow-sm transition hover:border-[var(--brand-2)]/50 hover:bg-[var(--brand-soft)] hover:text-[var(--brand)] hover:shadow-[0_4px_14px_-6px_rgb(124_58_237/.45)] active:translate-y-px dark:hover:text-white",
     ghost: "text-[var(--text)] hover:bg-black/5 dark:hover:bg-white/10",
     danger: "bg-[#b4441f] text-white shadow-sm hover:brightness-110",
   }[variant];

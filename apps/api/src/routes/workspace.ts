@@ -8,7 +8,7 @@ import { getSettings } from "../lib/settings.ts";
 import { addDays, periodBounds, todayIn } from "../lib/dates.ts";
 import { approverFor } from "../services/time.ts";
 import { ALERT_EVENTS } from "../lib/alerts.ts";
-import { REACTIONS_SQL, requireThread, saveComment } from "../services/comments.ts";
+import { REACTIONS_SQL, requireThread, saveComment, withItemReactions } from "../services/comments.ts";
 
 /** Features carried over from the current EPM: departments, lists, project notes and activity, standups, calendar, accessories, profiles, charts. */
 export const workspaceRouter = Router();
@@ -211,6 +211,14 @@ workspaceRouter.get("/mentionable", h(async (_req, db) => {
   return (await db.query("SELECT u.id, u.name, u.has_photo, u.designation, false AS on_project FROM users u WHERE u.status = 'active' ORDER BY u.name")).rows;
 }));
 
+/** React to a feed item that isn't a comment (a sheet, an approval, a change…); the same emoji again takes it back. */
+workspaceRouter.post("/activity-reactions", h(async (req, db) => {
+  const b = z.object({ target: z.string().min(3).max(80).regex(/^[0-9a-f-]{36}(:[a-z])?$|^\d+$/), emoji: z.string().min(1).max(16) }).parse(req.body);
+  const gone = (await db.query("DELETE FROM activity_reactions WHERE target = $1 AND user_id = $2 AND emoji = $3", [b.target, userId(req), b.emoji])).rowCount;
+  if (!gone) await db.query("INSERT INTO activity_reactions (tenant_id, target, user_id, emoji) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING", [req.tenant!.id, b.target, userId(req), b.emoji]);
+  return { ok: true, on: !gone };
+}));
+
 /** React to a comment with an emoji; the same emoji again takes it back. */
 workspaceRouter.post("/comments/:id/reactions", h(async (req, db) => {
   const c = (await db.query("SELECT * FROM comments WHERE id = $1", [uuid.parse(req.params.id)])).rows[0];
@@ -315,7 +323,7 @@ workspaceRouter.get("/projects/:id/activity", h(async (req, db) => {
       }
     }
   }
-  return [...comments, ...events, ...sheets].sort((a, b) => +new Date(b.at) - +new Date(a.at)).slice(0, limit);
+  return withItemReactions(db, [...comments, ...events, ...sheets].sort((a, b) => +new Date(b.at) - +new Date(a.at)).slice(0, limit));
 }));
 
 /** Without money access, keep only the parts of a change that carry no amounts. */
