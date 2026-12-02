@@ -18,9 +18,9 @@ export function Reporting() {
   const [params, setParams] = useSearchParams();
   const money = can("money.view");
   const tabs = [
-    { id: "teams", label: "Team reporting" }, { id: "leave", label: "Leave reporting" }, { id: "sheets", label: "Sheet reporting" },
-    { id: "timesheets", label: "Timesheets" }, { id: "attendance", label: "Attendance" }, { id: "unfilled", label: "Unfilled sheets" },
-    { id: "hours", label: "Hours and payments", hide: !money }, { id: "revenue", label: "Revenue", hide: !money }, { id: "receivables", label: "Money owed", hide: !money },
+    { id: "teams", label: "Teams", group: "Time" }, { id: "sheets", label: "Sheets", group: "Time" }, { id: "timesheets", label: "Timesheets", group: "Time" },
+    { id: "attendance", label: "Attendance", group: "Time" }, { id: "unfilled", label: "Unfilled sheets", group: "Time" }, { id: "leave", label: "Leave", group: "Time" },
+    { id: "hours", label: "Hours and payments", hide: !money, group: "Money" }, { id: "revenue", label: "Revenue", hide: !money, group: "Money" }, { id: "receivables", label: "Money owed", hide: !money, group: "Money" },
     { id: "exports", label: "Exports", hide: !can("import_export") },
   ];
   const raw = params.get("tab") ?? "teams";

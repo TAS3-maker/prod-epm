@@ -15,15 +15,15 @@ import { MASTER_INFO, MasterTable } from "./SettingsExtra";
 // Masters and onboarding
 // =====================================================================================================
 const MASTERS = [
-  { id: "activity-types", label: "Work types", icon: <ListTree /> },
-  { id: "project-sources", label: "Onboarding sources", icon: <Radar /> },
-  { id: "project-accounts", label: "Source accounts", icon: <IdCard /> },
-  { id: "communication-types", label: "Communication types", icon: <MessagesSquare /> },
-  { id: "project-stages", label: "Project stages", icon: <Columns3 /> },
-  { id: "industries", label: "Industries", icon: <Factory /> },
-  { id: "services", label: "Services", icon: <Package /> },
-  { id: "lost-reasons", label: "Lost reasons", icon: <ThumbsDown /> },
-  { id: "nonproject-activities", label: "Non-project activities", icon: <Coffee /> },
+  { id: "project-stages", label: "Project stages", icon: <Columns3 />, group: "Projects" },
+  { id: "activity-types", label: "Work types", icon: <ListTree />, group: "Projects" },
+  { id: "nonproject-activities", label: "Non-project activities", icon: <Coffee />, group: "Projects" },
+  { id: "services", label: "Services", icon: <Package />, group: "Projects" },
+  { id: "industries", label: "Industries", icon: <Factory />, group: "Projects" },
+  { id: "project-sources", label: "Onboarding sources", icon: <Radar />, group: "Sales" },
+  { id: "project-accounts", label: "Source accounts", icon: <IdCard />, group: "Sales" },
+  { id: "communication-types", label: "Communication types", icon: <MessagesSquare />, group: "Sales" },
+  { id: "lost-reasons", label: "Lost reasons", icon: <ThumbsDown />, group: "Sales" },
 ];
 export function MastersPage() {
   const { list } = useParams();
@@ -33,7 +33,7 @@ export function MastersPage() {
   return (
     <>
       <PageHeader title="Masters and onboarding" sub="The lists people pick from across eszy: on sheets, clients, projects and the project board." />
-      <SideNavLayout groups={[{ label: "Lists", items: MASTERS }]} value={id} onChange={(x) => nav(`/masters/${x}`)}>
+      <SideNavLayout groups={["Projects", "Sales"].map((g) => ({ label: g, items: MASTERS.filter((x) => x.group === g) }))} value={id} onChange={(x) => nav(`/masters/${x}`)}>
         <h2 className="mb-1 text-[18px] font-bold">{m.label}</h2>
         <MasterTable key={id} id={id} />
       </SideNavLayout>

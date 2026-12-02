@@ -75,8 +75,10 @@ export function Leave() {
         </div>
       )}
       <Tabs value={tab} onChange={(t) => setParams({ tab: t })} tabs={[
-        { id: "mine", label: "My requests", hide: !can("leave.request") }, { id: "team", label: "My team", hide: !isLead, count: tab === "team" ? pendingFor(leave.data) + pendingFor(wfh.data) : undefined },
-        { id: "all", label: "Everyone", hide: !can("leave.manage") }, { id: "credits", label: "Leave credits", hide: !can("leave.manage") }, { id: "holidays", label: "Holidays and non-working days" },
+        { id: "mine", label: "My requests", hide: !can("leave.request"), group: "Mine" },
+        { id: "team", label: "My team", hide: !isLead, count: tab === "team" ? pendingFor(leave.data) + pendingFor(wfh.data) : undefined, group: "To approve" },
+        { id: "all", label: "Everyone", hide: !can("leave.manage"), group: "To approve" },
+        { id: "credits", label: "Leave credits", hide: !can("leave.manage"), group: "Setup" }, { id: "holidays", label: "Holidays", group: "Setup" },
       ]} />
       <ErrorNote error={act.err} />
       {["mine", "team", "all"].includes(tab) && (

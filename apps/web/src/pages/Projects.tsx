@@ -217,11 +217,12 @@ export function ProjectDetail() {
       </section>
 
       <Tabs value={tab} onChange={setTab} tabs={[
-        { id: "overview", label: "Overview" }, { id: "tasks", label: "Tasks", count: openTasks }, { id: "activity", label: "Activity" },
-        { id: "team", label: "Team", count: p.members.length }, { id: "description", label: "Description" }, { id: "files", label: "Files", count: p.fileCount },
+        { id: "overview", label: "Overview" }, { id: "tasks", label: "Tasks", count: openTasks },
+        { id: "team", label: "Team", count: p.members.length }, { id: "files", label: "Files", count: p.fileCount }, { id: "description", label: "Description" },
         // Hidden for now: Hours and payments, Invoices, Tracking and Profit (set HIDDEN_TABS to false to bring them back).
         { id: "billing", label: "Hours and payments", hide: HIDDEN_TABS }, { id: "invoices", label: "Invoices", count: p.invoices.length, hide: HIDDEN_TABS || !(can("invoices.view") && has("projects_billing")) },
         { id: "about", label: "Tracking", hide: HIDDEN_TABS }, { id: "costs", label: "Profit", hide: HIDDEN_TABS || !moneyOn },
+        { id: "activity", label: "Activity" },
       ]} />
 
       {tab === "overview" && (

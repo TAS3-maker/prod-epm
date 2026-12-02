@@ -1,5 +1,5 @@
 import {
-  Children, createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState,
+  Children, Fragment, createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState,
   type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
@@ -857,7 +857,7 @@ function ColumnPicker({ cols, onChange }: { cols: { key: string; label: string; 
 // Navigation inside a page
 // =====================================================================================================
 /** Underlined tabs. When there are more than fit, the row scrolls sideways with faded edges and arrows, never a scroll bar. */
-export function Tabs({ tabs, value, onChange }: { tabs: { id: string; label: ReactNode; count?: number; hide?: boolean }[]; value: string; onChange: (id: string) => void }) {
+export function Tabs({ tabs, value, onChange }: { tabs: { id: string; label: ReactNode; count?: number; hide?: boolean; group?: string }[]; value: string; onChange: (id: string) => void }) {
   const group = useMemo(() => `tabs-${Math.random().toString(36).slice(2)}`, []);
   const ref = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ l: false, r: false });
@@ -868,13 +868,25 @@ export function Tabs({ tabs, value, onChange }: { tabs: { id: string; label: Rea
   return (
     <div className="relative mb-5 border-b border-[var(--line)]">
       <div ref={ref} role="tablist" onScroll={measure} className="no-scrollbar flex gap-1 overflow-x-auto">
-        {tabs.filter((t) => !t.hide).map((t) => (
-          <button key={t.id} role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)}
+        {tabs.filter((t) => !t.hide).map((t, i, shown) => {
+          // A new group starts here: show a divider (unless first) and the group's small label.
+          const starts = i === 0 ? !!t.group : (t.group ?? "") !== (shown[i - 1].group ?? "");
+          return (
+          <Fragment key={t.id}>
+          {starts && (
+            <span aria-hidden className="flex shrink-0 items-center gap-2 pl-1 pr-0.5">
+              {i > 0 && <span className="mr-2 h-4 w-px bg-[var(--line)]" />}
+              {t.group && <span className="text-[10.5px] font-bold uppercase tracking-[.08em] text-[var(--muted)]/80">{t.group}</span>}
+            </span>
+          )}
+          <button role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)}
             className={cx("relative shrink-0 whitespace-nowrap px-3 py-2.5 text-[14px] font-semibold transition", value === t.id ? "text-[var(--text)]" : "text-[var(--muted)] hover:text-[var(--text)]")}>
             {t.label}{t.count !== undefined && <span className={cx("ml-1.5 rounded-md px-1.5 py-px text-[11.5px] tabnum", value === t.id ? "bg-[var(--brand-soft)] text-[var(--brand)] dark:text-white" : "bg-black/5 dark:bg-white/10")}>{t.count}</span>}
             {value === t.id && <motion.span layoutId={group} className="absolute inset-x-1 -bottom-px h-[2.5px] rounded-full bg-brand-gradient shadow-[0_0_12px_rgb(168_85_247/.7)]" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
           </button>
-        ))}
+          </Fragment>
+          );
+        })}
       </div>
       {edge.l && <button aria-label="Scroll tabs left" onClick={() => nudge(-1)} className="absolute inset-y-0 left-0 flex w-12 items-center bg-gradient-to-r from-[var(--bg)] via-[var(--bg)] to-transparent text-[var(--muted)] hover:text-[var(--text)]"><ChevronLeft className="size-4" /></button>}
       {edge.r && <button aria-label="Scroll tabs right" onClick={() => nudge(1)} className="absolute inset-y-0 right-0 flex w-12 items-center justify-end bg-gradient-to-l from-[var(--bg)] via-[var(--bg)] to-transparent text-[var(--muted)] hover:text-[var(--text)]"><ChevronRight className="size-4" /></button>}

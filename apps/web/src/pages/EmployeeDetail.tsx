@@ -62,10 +62,10 @@ export function EmployeeDetail() {
       <AccessEditor userId={u.id} open={access} onClose={() => setAccess(false)} />
 
       <Tabs value={tab} onChange={(t) => setParams({ tab: t })} tabs={[
-        { id: "overview", label: "Overview" }, { id: "projects", label: "Projects", count: d.projects.length }, { id: "timesheet", label: "Timesheet" },
-        { id: "attendance", label: "Attendance" }, { id: "leave", label: "Leave and WFH", count: d.leaves.length }, { id: "profile", label: "Profile" },
-        { id: "accessories", label: "Accessories", count: d.assets.length },
-        { id: "activity", label: "Activity" },
+        { id: "overview", label: "Overview" },
+        { id: "timesheet", label: "Timesheet", group: "Work" }, { id: "attendance", label: "Attendance", group: "Work" }, { id: "leave", label: "Leave and WFH", count: d.leaves.length, group: "Work" },
+        { id: "projects", label: "Projects", count: d.projects.length, group: "Assigned" }, { id: "accessories", label: "Accessories", count: d.assets.length, group: "Assigned" },
+        { id: "profile", label: "Profile", group: "About" }, { id: "activity", label: "Activity", group: "About" },
       ]} />
       {tab === "activity" && <ActivityLog entity="user" id={u.id} />}
 
