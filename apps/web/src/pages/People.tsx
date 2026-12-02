@@ -130,6 +130,7 @@ export function EmployeeForm({ open, user, onClose }: { open: boolean; user: any
   const [anyManager, setAnyManager] = useState(false);
   const team = (teams.data ?? []).find((t: any) => t.id === v.teamId);
   // With a team picked, only that team's lead, manager and members are offered as reporting manager.
+  const teamDept = (teams.data ?? []).find((t: any) => t.id === v.teamId)?.department_name as string | undefined;
   const managerOpts = userOpts(users.data).filter((o) => o.value !== user?.id && (anyManager || !team || o.value === team.lead_user_id || o.value === team.manager_user_id || (users.data ?? []).find((u: any) => u.id === o.value)?.team_id === team.id || o.value === v.reportingManagerId));
   const addRole = async (name: string) => {
     const emp = roles.data?.find((r: any) => r.key === "employee");
@@ -188,12 +189,14 @@ export function EmployeeForm({ open, user, onClose }: { open: boolean; user: any
               <MultiSelect value={v.roleIds} onChange={(x) => set({ roleIds: x })} options={opts(roles.data)} placeholder="Add a role" onCreate={can("roles.manage") ? addRole : undefined} />
             </Field>
             <p className="-mb-1 rounded-xl bg-[var(--bg)] px-3 py-2 text-[12.5px] text-[var(--muted)]">
-              <b className="text-[var(--text)]">Optional.</b> Team, department and reporting manager aren't required. Fill them in to suit the person's role:
+              <b className="text-[var(--text)]">Optional.</b> Team and reporting manager aren't required; the department comes from the team. Fill them in to suit the person's role:
               most employees sit in a team (their TL approves their sheets and leave), while admins, HR and billing can be left without one.
             </p>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Team"><Combobox value={v.teamId} onChange={(x) => set({ teamId: x })} options={opts(teams.data, "name", "lead_name")} placeholder="No team" /></Field>
-              <Field label="Department"><Combobox value={v.departmentId} onChange={(x) => set({ departmentId: x })} options={opts(depts.data)} placeholder="No department" /></Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {/* No department picker: it follows the team (set on the team itself), so it can't disagree with it. */}
+              <Field label="Team" hint={teamDept ? <>Department: <b className="text-[var(--text)]">{teamDept}</b> (from the team)</> : v.teamId ? "This team has no department yet. Set it on the team." : undefined}>
+                <Combobox value={v.teamId} onChange={(x) => set({ teamId: x, departmentId: (teams.data ?? []).find((t: any) => t.id === x)?.department_id ?? null })} options={opts(teams.data, "name", "lead_name")} placeholder="No team" />
+              </Field>
               <Field label="Reporting manager" info="Approves this person's sheets and leave. Blank uses the team's TL." hint={v.teamId ? (anyManager ? <button type="button" className="font-semibold text-[var(--brand)]" onClick={() => setAnyManager(false)}>Show only this team</button> : <>Showing this team's people. <button type="button" className="font-semibold text-[var(--brand)]" onClick={() => setAnyManager(true)}>Show everyone</button></>) : undefined}>
                 <Combobox value={v.reportingManagerId} onChange={(x) => set({ reportingManagerId: x })} options={managerOpts} placeholder="The team's TL" />
               </Field>
