@@ -425,6 +425,47 @@ export function ProjectActivityFeed({ project: p, taskId, compact, limit }: { pr
   );
 }
 
+/**
+ * The ClickUp-style panel beside a project: everything that happened (comments, sheets, changes), newest at the
+ * bottom like a chat, with the comment box pinned underneath.
+ */
+export function ProjectCommentsPanel({ project: p }: { project: any }) {
+  const qc = useQueryClient();
+  const [kind, setKind] = useState<"all" | "comments" | "sheets" | "changes">("all");
+  const [comment, setComment] = useState("");
+  const [about, setAbout] = useState("");
+  const act = useAction();
+  const q = useQuery({ queryKey: ["activity", p.id, null, 200], queryFn: () => get<any[]>(`/projects/${p.id}/activity?limit=200`) });
+  const items = useMemo(() => (q.data ?? []).filter((a) => kind === "all" || (kind === "sheets" ? a.kind === "sheet" : kind === "comments" ? a.kind === "comment" : a.kind === "change")), [q.data, kind]);
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["activity", p.id] }); qc.invalidateQueries({ queryKey: ["project", p.id] }); };
+  const send = async () => { if (comment.trim() && await act.run(() => post(`/projects/${p.id}/comments`, { body: comment, taskId: about || null }), "Comment posted")) { setComment(""); refresh(); } };
+  return (
+    <aside className="flex min-h-[420px] flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)] xl:sticky xl:top-20 xl:h-[calc(100vh-8.5rem)]">
+      <header className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
+        <h2 className="text-[15px] font-bold">Activity <span className="ml-1 text-[12.5px] font-normal text-[var(--muted)]">Created {new Date(p.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span></h2>
+        <span className="text-[12px] text-[var(--muted)] tabnum">{items.length}</span>
+      </header>
+      <div className="border-b border-[var(--line)] px-3 py-2">
+        <Segmented<"all" | "comments" | "sheets" | "changes"> value={kind} onChange={setKind} options={[{ id: "all", label: "All" }, { id: "comments", label: "Comments" }, { id: "sheets", label: "Sheets" }, { id: "changes", label: "Changes" }]} />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 scrollbar-thin">
+        {q.isLoading ? <Spinner /> : items.length ? <ActivityFeed items={items} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} /> : <p className="py-8 text-center text-[13px] text-[var(--muted)]">Nothing here yet.</p>}
+      </div>
+      <div className="border-t border-[var(--line)] bg-[var(--bg)]/40 p-3">
+        <div className="rounded-xl border border-[var(--line)] bg-[var(--card)] p-2 focus-within:border-[var(--brand)]/50">
+          <Textarea plain rows={2} placeholder={`Write a comment. Mention someone with @${p.members[0]?.name ?? "Name"}`} value={comment} onChange={(e) => setComment(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }} className="min-h-14 resize-none border-0 bg-transparent p-1 shadow-none focus:ring-0" />
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <Select className="h-8 w-44 text-[12.5px]" value={about} onChange={(e) => setAbout(e.target.value)} aria-label="About"><option value="">About the project</option>{p.tasks.map((t: any) => <option key={t.id} value={t.id}>Task: {t.title}</option>)}</Select>
+            <Button size="sm" busy={!!act.busy} disabled={!comment.trim()} onClick={send}><Send />Comment</Button>
+          </div>
+        </div>
+        <ErrorNote error={act.err} />
+      </div>
+    </aside>
+  );
+}
+
 // ------------------------------------------------------------------------------------------------ stages
 export function StageSelect({ project: p, onChange, disabled }: { project: any; onChange: () => void; disabled?: boolean }) {
   const stages = useList("project-stages");

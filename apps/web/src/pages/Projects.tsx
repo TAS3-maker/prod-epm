@@ -2,10 +2,10 @@ import { describeSchedule } from "@eszy/shared";
 import { InvoiceScheduleFields, scheduleBody, scheduleFromProject, type ScheduleValue } from "../components/InvoiceSchedule";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ProjectActivity, ProjectAbout, ProjectOnboarding } from "./ProjectExtras";
-import { STAGE_TONES, ProjectActivityFeed, ProjectBoard, ProjectDescription, ProjectFiles, ProjectPeople, RichText, StageSelect } from "./ProjectParts";
+import { ProjectAbout, ProjectNotes, ProjectOnboarding } from "./ProjectExtras";
+import { STAGE_TONES, ProjectActivityFeed, ProjectBoard, ProjectCommentsPanel, ProjectDescription, ProjectFiles, ProjectPeople, RichText, StageSelect } from "./ProjectParts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, ChevronRight, Eye, Briefcase, Rows3, Search, Building2, CalendarClock, LayoutGrid, List, Pencil, Plus, Timer, Upload, Users } from "lucide-react";
+import { ArrowLeft, CalendarDays, ChevronDown, ChevronRight, CircleDot, Clock3, Columns3, Eye, Briefcase, ListTodo, Tag, UserCog, Wallet, Rows3, Search, Building2, CalendarClock, LayoutGrid, List, Pencil, Plus, Timer, Upload, Users } from "lucide-react";
 import { FIXED_OPTION_INFO, formatMinutes, formatMoney } from "@eszy/shared";
 import { del, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -266,6 +266,8 @@ export function ProjectDetail() {
     <>
       <Link to="/projects" className="mb-3 inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--muted)] hover:text-[var(--text)]"><ArrowLeft className="size-3.5" />Projects</Link>
       <ErrorNote error={err} />
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="min-w-0">
       {/* Project header: one compact row. Status, stage, people, hours and details live in the sidebar beside the work. */}
       <section className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3.5">
@@ -291,10 +293,8 @@ export function ProjectDetail() {
         </div>
       </section>
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_330px]">
-      <ProjectSidebar p={p} money={money} moneyOn={moneyOn} amPm={amPm} canTeam={canTeam} canStatus={can("projects.manage")} pms={pms} tls={tls} openTasks={openTasks}
+      <ProjectProperties p={p} money={money} moneyOn={moneyOn} amPm={amPm} canTeam={canTeam} canStatus={can("projects.manage")} pms={pms} tls={tls} openTasks={openTasks}
         onTeam={() => setModal("team")} onTab={setTab} onStatus={(x) => run(() => post(`/projects/${p.id}/status`, { status: x }), "Status changed")} refresh={refresh} />
-      <div className="min-w-0 xl:col-start-1 xl:row-start-1">
 
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: "overview", label: "Overview" }, { id: "tasks", label: "Tasks", count: openTasks },
@@ -302,7 +302,7 @@ export function ProjectDetail() {
         // Hidden for now: Hours and payments, Invoices, Tracking and Profit (set HIDDEN_TABS to false to bring them back).
         { id: "billing", label: "Hours and payments", hide: HIDDEN_TABS }, { id: "invoices", label: "Invoices", count: p.invoices.length, hide: HIDDEN_TABS || !(can("invoices.view") && has("projects_billing")) },
         { id: "about", label: "Tracking", hide: HIDDEN_TABS }, { id: "costs", label: "Profit", hide: HIDDEN_TABS || !moneyOn },
-        { id: "activity", label: "Activity" },
+        { id: "notes", label: "Notes" },
       ]} />
 
       {tab === "overview" && (
@@ -313,9 +313,6 @@ export function ProjectDetail() {
             </Card>
           )}
           {!p.is_internal && <ProjectOnboarding project={p} canEdit={amPm || p.sales_user_id === meId || can("clients.manage")} onChange={refresh} />}
-          <Card title="Activity" sub="Sheets, approvals, tasks and comments" actions={<button onClick={() => setTab("activity")} className="text-[13px] font-semibold text-[var(--brand)] hover:underline">See all</button>}>
-              <ProjectActivityFeed project={p} compact limit={10} />
-            </Card>
           <div className="grid gap-5 lg:grid-cols-2">
                 <Card title="Kind of work" sub="All hours logged on this project">
                   <SplitBar format={hrs} parts={CATS.map((c) => ({ key: c.key, label: c.label, value: cat(c.key), color: c.color }))} />
@@ -373,7 +370,7 @@ export function ProjectDetail() {
       )}
 
       {tab === "tasks" && <TaskBoard project={p} onChange={refresh} />}
-      {tab === "activity" && <ProjectActivity project={p} />}
+      {(tab === "notes" || tab === "activity") && <ProjectNotes project={p} />}
       {tab === "about" && <ProjectAbout project={p} onChange={refresh} />}
 
       {tab === "invoices" && (
@@ -390,6 +387,7 @@ export function ProjectDetail() {
       {tab === "costs" && <Costs project={p} onChange={refresh} />}
 
       </div>
+      <ProjectCommentsPanel project={p} />
       </div>
 
       <ExtraHoursModal open={modal === "extra"} onClose={() => setModal(null)} projectId={p.id} currency={me!.settings.locale.currency} onDone={refresh} />
@@ -546,7 +544,7 @@ function TaskBoard({ project, onChange }: { project: any; onChange: () => void }
                 <div className="grid gap-2">
                   {list.map((t: any) => (
                     <button key={t.id} onClick={() => setOpen(t)} className="rounded-lg border border-[var(--line)] bg-[var(--card)] p-3 text-left shadow-sm hover:border-[var(--brand)]/50">
-                      <div className="flex items-start justify-between gap-2"><span className={cx("text-[14px] font-semibold", t.status === "done" && "text-[var(--muted)] line-through")}>{t.title}</span><Pill status={t.priority}>{t.priority}</Pill></div>
+                      <div className={cx("line-clamp-3 text-[13.5px] font-semibold leading-snug", t.status === "done" && "text-[var(--muted)] line-through")}>{t.title}</div><div className="mt-1.5"><Pill status={t.priority}>{t.priority}</Pill></div>
                       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--muted)]">
                         <span>{t.assignee_name ?? "Unassigned"}</span>
                         {t.due_date && <span className={cx("inline-flex items-center gap-1", t.status !== "done" && t.due_date < new Date().toISOString().slice(0, 10) && "font-semibold text-[#9c3a19]")}><CalendarClock className="size-3" />{fmtDate(t.due_date, { day: "numeric", month: "short" })}</span>}
@@ -799,89 +797,74 @@ function Costs({ project, onChange }: { project: any; onChange: () => void }) {
 }
 
 /**
- * The project's details beside the work (like Jira's details panel): status and stage, people, hours, rate and
- * every project field, so nothing important sits below the fold.
+ * The project's properties at the top of the page, ClickUp style: a two-column grid of label → value
+ * (status, stage, people, dates, hours, rate, tags), then the rest folded under "Fields".
  */
-function ProjectSidebar({ p, money, moneyOn, amPm, canTeam, canStatus, pms, tls, openTasks, onTeam, onTab, onStatus, refresh }: {
+function ProjectProperties({ p, money, moneyOn, amPm, canTeam, canStatus, pms, tls, openTasks, onTeam, onTab, onStatus, refresh }: {
   p: any; money: (m: number | null | undefined) => string; moneyOn: boolean; amPm: boolean; canTeam: boolean; canStatus: boolean; pms: any[]; tls: any[]; openTasks: number;
   onTeam: () => void; onTab: (t: string) => void; onStatus: (status: string) => void; refresh: () => void;
 }) {
-  const [allDetails, setAllDetails] = useState(false);
+  const [fields, setFields] = useState(false);
   const r = p.remaining;
   const emps = p.members.filter((m: any) => m.role !== "pm" && m.role !== "tl" && m.id !== p.pm_user_id);
-  const Row = ({ k, children }: { k: string; children: React.ReactNode }) => (
-    <div className="grid grid-cols-[112px_minmax(0,1fr)] items-center gap-2 py-1.5 text-[13px]"><span className="text-[var(--muted)]">{k}</span><span className="min-w-0 font-medium">{children}</span></div>
-  );
-  const Section = ({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) => (
-    <div className="border-t border-[var(--line)] px-4 py-3 first:border-t-0">
-      <div className="mb-1.5 flex items-center justify-between"><h3 className="text-[11.5px] font-bold uppercase tracking-[.07em] text-[var(--muted)]">{title}</h3>{action}</div>
-      {children}
+  const Prop = ({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) => (
+    <div className="grid min-w-0 grid-cols-[132px_minmax(0,1fr)] items-center gap-3 py-1.5">
+      <span className="flex items-center gap-2 text-[13.5px] text-[var(--muted)] [&>svg]:size-4 [&>svg]:shrink-0">{icon}{label}</span>
+      <div className="min-w-0 text-[13.5px]">{children}</div>
     </div>
   );
-  const People = ({ label, list }: { label: string; list: any[] }) => (
-    <button type="button" onClick={() => onTab("team")} className="flex w-full items-center justify-between gap-2 rounded-lg px-1 py-1.5 text-left text-[13px] hover:bg-[var(--bg)]">
-      <span className="text-[var(--muted)]">{label}</span>
-      {list.length ? (
-        <span className="flex items-center gap-1.5">
-          <span className="flex -space-x-1.5">{list.slice(0, 4).map((m: any) => <span key={m.id} title={m.name} className="rounded-full ring-2 ring-[var(--card)]"><Avatar id={m.id} name={m.name} hasPhoto={m.has_photo} size={24} /></span>)}</span>
-          <span className="max-w-[120px] truncate font-medium">{list.length === 1 ? list[0].name : `${list.length} people`}</span>
-        </span>
-      ) : <span className="text-[var(--muted)]">None</span>}
+  const People = ({ list, empty }: { list: any[]; empty: string }) => (
+    <button type="button" onClick={canTeam ? onTeam : () => onTab("team")} className="flex max-w-full items-center gap-2 rounded-lg px-1 py-0.5 text-left hover:bg-[var(--bg)]" title={list.map((m) => m.name).join(", ")}>
+      {list.length ? <>
+        <span className="flex shrink-0 -space-x-1.5">{list.slice(0, 4).map((m: any) => <span key={m.id} className="rounded-full ring-2 ring-[var(--card)]"><Avatar id={m.id} name={m.name} hasPhoto={m.has_photo} size={24} /></span>)}</span>
+        <span className="truncate font-medium">{list.length === 1 ? list[0].name : `${list[0].name} +${list.length - 1}`}</span>
+      </> : <span className="text-[var(--muted)]">{canTeam ? `Add ${empty}` : "None"}</span>}
     </button>
   );
+  const chips = [p.is_internal ? "internal" : p.type, p.source_name, p.account_name, ...(p.tags ?? [])].filter(Boolean) as string[];
   const capPct = r.projectCap ? Math.min(100, (r.projectUsed / r.projectCap) * 100) : null;
-  const details: [string, React.ReactNode][] = [
-    ["Client", <Link to={`/clients/${p.client_id}`} className="hover:underline">{p.client_name}</Link>],
-    ["Start", fmtDate(p.start_date)], ["Delivery", fmtDate(p.delivery_date)],
-    ["Sales person", p.people.sales_name ?? "—"],
+  const fieldRows: [string, React.ReactNode][] = [
+    ["Sales person", p.people.sales_name ?? "—"], ["Estimated by", p.people.estimator_name ?? "—"], ["Call by", p.people.caller_name ?? "—"],
     ...(!p.is_internal && p.currency ? [
       ["Billing", p.billing_channel === "marketplace" ? `${p.marketplace || "Marketplace"}${p.contract_ref ? ` · ${p.contract_ref}` : ""}` : "Direct client"],
       ["Invoices", `${p.invoice_mode === "manual" ? "Manual" : "Automatic"}${p.type === "hourly" && p.invoicing === "recurring" && p.invoice_frequency ? `, ${describeSchedule({ frequency: p.invoice_frequency, weekday: p.invoice_weekday, monthDay: p.invoice_month_day }).toLowerCase()}` : ""}`],
+      ["Currency", p.currency], ["Time tracking", p.time_tracking === false ? "Off" : p.auth_scope === "per_employee" ? "On, per employee" : "On"],
     ] as [string, React.ReactNode][] : []),
-    ["Source", p.source_name ?? "—"], ["Account", p.account_name ?? "—"],
-    ["Estimated by", p.people.estimator_name ?? "—"], ["Call by", p.people.caller_name ?? "—"],
     ["Communication", p.communication_types?.join(", ") || "—"], ["Services", p.service_names?.join(", ") || "—"],
     ...(p.lead ? [["From lead", <Link to={`/leads/${p.lead.id}`} className="text-[var(--brand)] hover:underline dark:text-white">{p.lead.title ?? "Open lead"}</Link>] as [string, React.ReactNode]] : []),
-    ...(!p.is_internal && p.currency ? [["Currency", p.currency], ["Time tracking", p.time_tracking === false ? "Off" : p.auth_scope === "per_employee" ? "On, per employee" : "On"]] as [string, React.ReactNode][] : []),
     ["Offline hours", p.allow_offline_hours ? "Allowed" : "Not allowed"],
     ["Created", `${fmtDate(p.created_at)}${p.people.created_by_name ? ` by ${p.people.created_by_name}` : ""}`],
   ];
   return (
-    <aside className="rounded-2xl border border-[var(--line)] bg-[var(--card)] xl:sticky xl:top-4 xl:col-start-2 xl:row-start-1 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto">
-      <Section title="Status">
-        <Row k="Status">{canStatus ? (
-          <Choose aria-label="Project status" value={p.status} onChange={onStatus}
-            options={[...(p.status === "awaiting_payment" ? [["awaiting_payment", "Awaiting payment"] as const] : []), ["active", "Active"], ["paused", "Paused"], ["ended", "Ended"]]} />
-        ) : <Pill status={p.status} />}</Row>
-        <Row k="Stage">{amPm ? <StageSelect project={p} onChange={refresh} /> : p.stage?.name ?? "—"}</Row>
-      </Section>
-      <Section title="People" action={canTeam && <button type="button" onClick={onTeam} className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[var(--brand)] hover:underline dark:text-white"><Plus className="size-3.5" />Assign</button>}>
-        <People label="Project Manager" list={pms} />
-        <People label="Team Lead" list={tls} />
-        <People label="Employees" list={emps} />
-      </Section>
-      <Section title="Hours">
-        <div className="mb-2 flex items-baseline justify-between">
-          <span className="text-[20px] font-semibold tracking-[-0.02em] tabnum">{hrs(r.projectUsed)}</span>
-          <span className="text-[12.5px] text-[var(--muted)]">{r.projectCap !== null ? `of ${hrs(r.projectCap)} cap` : "logged, no cap"}</span>
-        </div>
-        {capPct !== null && <Progress pct={capPct} tone={r.projectUsed >= r.projectCap ? "late" : r.projectUsed >= r.projectCap * 0.8 ? "amber" : "brand"} />}
-        <div className="mt-2">
-          {r.projectCap !== null && <Row k="Left on the cap"><span className={cx(r.projectLeft <= 0 && "text-[#b4441f]")}>{hrs(Math.max(0, r.projectLeft))}</span></Row>}
-          {r.periodCap !== null && <Row k={`This ${p.billing_period ?? "period"}`}>{hrs(Math.max(0, r.periodLeft ?? 0))} left of {hrs(r.periodCap)}</Row>}
-          <Row k="Open tasks"><button type="button" onClick={() => onTab("tasks")} className="hover:underline">{openTasks}</button></Row>
-        </div>
-      </Section>
-      {moneyOn && (
-        <Section title="Money">
-          <Row k={p.type === "retainer" ? "Fee" : p.type === "fixed" ? "Price" : "Hourly rate"}>{p.type === "retainer" ? `${money(p.price_minor)} / ${p.invoice_frequency ?? "period"}` : p.type === "fixed" ? money(p.price_minor) : `${money(p.hourly_rate_minor)}/h`}</Row>
-          <Row k="Average rate">{p.rate?.rate_minor != null ? `${money(p.rate.rate_minor)}/h` : "—"}<span className="ml-1 text-[12px] font-normal text-[var(--muted)]">{p.rate?.minutes ? `on ${hrs(p.rate.minutes)}` : ""}</span></Row>
-        </Section>
-      )}
-      <Section title="Details" action={<button type="button" onClick={() => setAllDetails(!allDetails)} className="text-[12.5px] font-semibold text-[var(--brand)] hover:underline dark:text-white">{allDetails ? "Fewer" : "All details"}</button>}>
-        {(allDetails ? details : details.slice(0, 6)).map(([k, v]) => <Row key={k} k={k}>{v}</Row>)}
-      </Section>
-    </aside>
+    <section className="mb-5">
+      <div className="grid gap-x-10 border-b border-[var(--line)] pb-4 lg:grid-cols-2">
+        <Prop icon={<CircleDot />} label="Status">{canStatus ? (
+          <div className="w-44"><Choose aria-label="Project status" value={p.status} onChange={onStatus}
+            options={[...(p.status === "awaiting_payment" ? [["awaiting_payment", "Awaiting payment"] as const] : []), ["active", "Active"], ["paused", "Paused"], ["ended", "Ended"]]} /></div>
+        ) : <Pill status={p.status} />}</Prop>
+        <Prop icon={<Columns3 />} label="Stage">{amPm ? <StageSelect project={p} onChange={refresh} /> : <span className="font-medium">{p.stage?.name ?? "—"}</span>}</Prop>
+        <Prop icon={<UserCog />} label="Project Manager"><People list={pms} empty="a PM" /></Prop>
+        <Prop icon={<Users />} label="Team Leads"><People list={tls} empty="a TL" /></Prop>
+        <Prop icon={<Users />} label="Employees"><People list={emps} empty="people" /></Prop>
+        <Prop icon={<CalendarDays />} label="Dates"><span className="font-medium">{fmtDate(p.start_date)}</span><span className="mx-1.5 text-[var(--muted)]">→</span><span className={cx("font-medium", !p.delivery_date && "text-[var(--muted)]")}>{p.delivery_date ? fmtDate(p.delivery_date) : "Due"}</span></Prop>
+        <Prop icon={<Clock3 />} label="Hours">
+          <span className="flex items-center gap-2"><b className="tabnum">{hrs(r.projectUsed)}</b>
+            {capPct !== null ? <><span className="w-24"><Progress pct={capPct} tone={r.projectUsed >= r.projectCap ? "late" : r.projectUsed >= r.projectCap * 0.8 ? "amber" : "brand"} /></span><span className="text-[12.5px] text-[var(--muted)]">of {hrs(r.projectCap)}</span></> : <span className="text-[12.5px] text-[var(--muted)]">logged, no cap</span>}
+          </span>
+          {r.periodCap !== null && <span className="text-[12px] text-[var(--muted)]">This {p.billing_period ?? "period"}: {hrs(Math.max(0, r.periodLeft ?? 0))} left of {hrs(r.periodCap)}</span>}
+        </Prop>
+        <Prop icon={<ListTodo />} label="Open tasks"><button type="button" onClick={() => onTab("tasks")} className="font-medium hover:underline">{openTasks}</button></Prop>
+        {moneyOn && <Prop icon={<Wallet />} label={p.type === "retainer" ? "Fee" : p.type === "fixed" ? "Price" : "Rate"}>
+          <span className="font-medium">{p.type === "retainer" ? `${money(p.price_minor)} / ${p.invoice_frequency ?? "period"}` : p.type === "fixed" ? money(p.price_minor) : `${money(p.hourly_rate_minor)}/h`}</span>
+          <span className="ml-2 text-[12.5px] text-[var(--muted)]">avg {p.rate?.rate_minor != null ? `${money(p.rate.rate_minor)}/h` : "—"}</span>
+        </Prop>}
+        <Prop icon={<Tag />} label="Tags"><span className="flex flex-wrap gap-1">{chips.map((t) => <span key={t} className="max-w-[160px] truncate rounded-full bg-[var(--brand-soft)] px-2 py-0.5 text-[12px] font-medium text-[var(--brand)] dark:text-white" title={t}>{t}</span>)}</span></Prop>
+      </div>
+      <button type="button" onClick={() => setFields(!fields)} className="mt-3 flex items-center gap-1.5 text-[14px] font-bold" aria-expanded={fields}>
+        {fields ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}Fields<span className="font-normal text-[var(--muted)]">{fieldRows.length}</span>
+      </button>
+      {fields && <div className="mt-1 grid gap-x-10 pl-5 lg:grid-cols-2">{fieldRows.map(([k, v]) => <Prop key={k} icon={null} label={k}><span className="font-medium">{v}</span></Prop>)}</div>}
+    </section>
   );
 }
 

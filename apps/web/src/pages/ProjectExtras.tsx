@@ -10,16 +10,21 @@ import { Choose, Button, Card, Checkbox, ErrorNote, Field, Input, Pill, Table, T
 
 
 /** The activity timeline (sheets, approvals, comments, changes) next to the project notes (pinned first). */
-export function ProjectActivity({ project }: { project: any }) {
+/** The project's notes on their own (the Notes tab). */
+export function ProjectNotes({ project }: { project: any }) {
+  return <div className="max-w-3xl"><ProjectActivity project={project} notesOnly /></div>;
+}
+
+export function ProjectActivity({ project, notesOnly = false }: { project: any; notesOnly?: boolean }) {
   const { me, can } = useSession();
   const qc = useQueryClient();
   const notes = useQuery({ queryKey: ["notes", project.id], queryFn: () => get<any[]>(`/projects/${project.id}/notes`) });
   const [note, setNote] = useState({ title: "", body: "", pinned: false });
   const refresh = () => { qc.invalidateQueries({ queryKey: ["notes", project.id] }); qc.invalidateQueries({ queryKey: ["activity", project.id] }); };
   return (
-    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-      <ProjectActivityFeed project={project} />
-      <div className="xl:sticky xl:top-20"><Card title="Notes" sub="Pinned notes stay at the top.">
+    <div className={notesOnly ? "" : "grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]"}>
+      {!notesOnly && <ProjectActivityFeed project={project} />}
+      <div className={notesOnly ? "" : "xl:sticky xl:top-20"}><Card title="Notes" sub="Logins, decisions and client preferences. Pinned notes stay at the top.">
         <div className="mb-4 grid gap-2">
           <Input placeholder="Title" value={note.title} onChange={(e) => setNote({ ...note, title: e.target.value })} />
           <Textarea placeholder="Logins, decisions, client preferences…" value={note.body} onChange={(e) => setNote({ ...note, body: e.target.value })} />
