@@ -2,7 +2,7 @@ import {
   Children, createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState,
   type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, Columns3, Download, Info, Loader2, Plus, Search, X, CalendarDays, Filter as FilterIcon, ListFilter, AlertTriangle, BadgeDollarSign, Ban, Building, Building2, CheckCircle2, Clock, FileText, FolderKanban, Hourglass, ListChecks, Package, Plane, Target, Undo2, Users, Wallet, PlayCircle, PauseCircle, Archive, Gauge, BarChart3 } from "lucide-react";
 import { formatMinutes, parseHours, INVOICE_STATUS_LABEL } from "@eszy/shared";
 import { ApiError } from "../lib/api";
@@ -926,18 +926,27 @@ export function SideNavLayout({ groups, value, onChange, children }: {
     </div>
   );
 }
-export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { id: T; label: ReactNode }[] }) {
+export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { id: T; label: ReactNode; count?: number; hide?: boolean }[] }) {
+  const shown = options.filter((o) => !o.hide);
   return (
     <div role="radiogroup" className="inline-flex rounded-xl border border-[var(--line)] bg-[var(--bg)] p-0.5">
-      {options.map((o) => (
-        <button key={o.id} role="radio" aria-checked={value === o.id} onClick={() => onChange(o.id)}
+      {shown.map((o) => (
+        <button key={o.id} type="button" role="radio" aria-checked={value === o.id} onClick={() => onChange(o.id)}
           className={cx("relative h-8 rounded-lg px-3 text-[13px] font-semibold transition", value === o.id ? "text-[var(--text)]" : "text-[var(--muted)] hover:text-[var(--text)]")}>
-          {value === o.id && <motion.span layoutId={`seg-${options.map((x) => x.id).join("")}`} className="absolute inset-0 rounded-lg bg-[var(--card)] shadow-sm ring-1 ring-[var(--brand-2)]/25" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
-          <span className="relative">{o.label}</span>
+          {value === o.id && <motion.span layoutId={`seg-${shown.map((x) => x.id).join("")}`} className="absolute inset-0 rounded-lg bg-[var(--card)] shadow-sm ring-1 ring-[var(--brand-2)]/25" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
+          <span className="relative inline-flex items-center gap-1.5">{o.label}{o.count != null && <span className={cx("tabnum rounded-full px-1.5 text-[11.5px] leading-[18px]", value === o.id ? "bg-[var(--brand-2)]/15 text-[var(--brand)]" : "bg-[var(--line)] text-[var(--muted)]")}>{o.count}</span>}</span>
         </button>
       ))}
     </div>
   );
+}
+/** Which part of a page is showing (e.g. Leave or Work from home), kept in the link as ?view= so it survives a reload and can be shared. */
+export function useView<T extends string>(def: T, ids: readonly T[], key = "view"): [T, (v: T) => void] {
+  const [params, setParams] = useSearchParams();
+  const raw = params.get(key) as T | null;
+  const cur = raw && ids.includes(raw) ? raw : def;
+  const set = (v: T) => setParams((p) => { const n = new URLSearchParams(p); if (v === def) n.delete(key); else n.set(key, v); return n; }, { replace: true });
+  return [cur, set];
 }
 
 // =====================================================================================================

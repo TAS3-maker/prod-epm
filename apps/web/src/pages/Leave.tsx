@@ -7,13 +7,14 @@ import { del, get, post, qs } from "../lib/api";
 import { useSession } from "../lib/session";
 import { EMPLOYMENT, useAction } from "../lib/hooks";
 import {
-  Button, Card, Checkbox, DataTable, ErrorNote, Field, HoursInput, Input, Modal, PageHeader, Pill, Segmented, Select, Spinner, Stat, StatGrid, Tabs, Textarea, fmtDate, fmtDateTime, hrs, type Column,
+  Button, Card, Checkbox, DataTable, ErrorNote, Field, HoursInput, Input, Modal, PageHeader, Pill, Segmented, Select, Spinner, Stat, StatGrid, Tabs, Textarea, fmtDate, fmtDateTime, hrs, useView, type Column,
 } from "../components/ui";
 import { partLabel } from "./EmployeeDetail";
 
 export function Leave() {
   const { can, me } = useSession();
   const [params, setParams] = useSearchParams();
+  const [view, setView] = useView<"leave" | "wfh">("leave", ["leave", "wfh"]);
   const tab = params.get("tab") ?? "mine";
   const qc = useQueryClient();
   const isLead = can("leave.approve_team") || can("leave.manage");
@@ -79,14 +80,14 @@ export function Leave() {
       ]} />
       <ErrorNote error={act.err} />
       {["mine", "team", "all"].includes(tab) && (
-        <div className="grid gap-6">
-          <section><h2 className="mb-3 text-[15.5px] font-bold">Leave</h2><DataTable rows={leave.data} loading={leave.isLoading} rowKey={(r) => r.id} columns={leaveCols} exportName={`leave-${scope}`} searchPlaceholder="Search by date, type, reason" empty="No leave requests." /></section>
-          <section><h2 className="mb-3 text-[15.5px] font-bold">Work from home</h2><DataTable rows={wfh.data} loading={wfh.isLoading} rowKey={(r) => r.id} columns={wfhCols} exportName={`wfh-${scope}`} searchPlaceholder="Search" empty="No WFH requests." /></section>
+        <div>
+          <div className="mb-3"><Segmented<"leave" | "wfh"> value={view} onChange={setView} options={[{ id: "leave", label: "Leave", count: leave.data?.length }, { id: "wfh", label: "Work from home", count: wfh.data?.length }]} /></div>
+          {view === "leave" ? <DataTable key="leave" rows={leave.data} loading={leave.isLoading} rowKey={(r) => r.id} columns={leaveCols} exportName={`leave-${scope}`} searchPlaceholder="Search by date, type, reason" empty="No leave requests." /> : <DataTable key="wfh" rows={wfh.data} loading={wfh.isLoading} rowKey={(r) => r.id} columns={wfhCols} exportName={`wfh-${scope}`} searchPlaceholder="Search" empty="No WFH requests." />}
         </div>
       )}
       {tab === "credits" && <Credits />}
       {tab === "holidays" && <Holidays />}
-      <RequestModal kind={modal} onClose={() => setModal(null)} types={types.data ?? []} dailyMinutes={pol.dailyMinimumMinutes} onDone={() => { setModal(null); refresh(); }} />
+      <RequestModal kind={modal} onClose={() => setModal(null)} types={types.data ?? []} dailyMinutes={pol.dailyMinimumMinutes} onDone={() => { if (modal && ["mine", "team", "all"].includes(tab)) setView(modal); setModal(null); refresh(); }} />
     </>
   );
 }
