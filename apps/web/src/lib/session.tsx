@@ -4,7 +4,7 @@ import { formatMoney, type Permission, type Feature } from "@eszy/shared";
 import { get, onSignedOut, post, refresh, setToken } from "./api";
 
 export interface Me {
-  user: { id: string; name: string; email: string; isOwner: boolean; teamId: string | null; roles: string[]; leadsTeamIds: string[] };
+  user: { id: string; name: string; email: string; isOwner: boolean; teamId: string | null; roles: string[]; leadsTeamIds: string[]; teamOnly?: boolean };
   permissions: Permission[];
   tenant: { id: string; slug: string; name: string; status: string; features: Feature[] };
   subscription: any;

@@ -56,11 +56,15 @@ export async function loadUserCtx(db: Db, userId: string): Promise<UserCtx | nul
   // The owner always keeps full access; everyone else gets their per-person overrides on top of their roles.
   if (!u.is_owner) applyAccessOverrides(permissions as Set<string>, u.permission_overrides);
   if (u.is_owner) for (const p of ["roles.manage", "settings.manage", "subscription.manage"] as Permission[]) permissions.add(p);
+  // The owner can still be set to fill a daily sheet like anyone else.
+  if (u.is_owner && u.permission_overrides?.own_timesheet === "edit") permissions.add("time.own" as Permission);
   // Being someone's reporting manager (or their team's lead) is what makes you their approver, whatever your role says.
+  // Without company-wide "See people" from a role, they see only their own team.
+  const teamOnly = !permissions.has("users.view");
   if (u.has_reports) for (const p of ["time.approve_team", "leave.approve_team", "performance.view_team", "users.view"] as Permission[]) permissions.add(p);
   return {
     id: u.id, name: u.name, email: u.email, isOwner: u.is_owner, teamId: u.team_id,
-    permissions, roleKeys: u.role_keys, leadsTeamIds: u.leads_teams,
+    permissions, roleKeys: u.role_keys, leadsTeamIds: u.leads_teams, teamOnly,
   };
 }
 

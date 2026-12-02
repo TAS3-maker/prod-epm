@@ -61,26 +61,54 @@ export function RoleReport({ userId, from, to }: { userId: string; from: string;
 
 function TeamSection({ s }: { s: any }) {
   const t = s.totals;
+  const leads: any[] = s.leads ?? [];
+  const [view, setView] = useState<"leads" | "people">(leads.length ? "leads" : "people");
+  const [lead, setLead] = useState<string | null>(null);
+  const people = lead ? s.people.filter((p: any) => p.under_id === lead) : s.people;
+  const leadName = lead ? leads.find((l) => l.user_id === lead)?.name : null;
   return (
     <>
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <Stat label="People" value={s.people.length} />
-        <Stat label="Expected" value={hrs(t.expected)} />
+        <Stat label="Employees" value={s.people.length} sub={leads.length ? `Through ${leads.length} Team ${leads.length === 1 ? "Lead" : "Leads"}` : "Who fill daily sheets"} />
+        <Stat label="Expected" value={hrs(t.expected)} sub={`${hrs(t.logged)} logged`} />
         <Stat label="Approved billable" value={hrs(t.billable)} tone="paid" />
-        <Stat label="Team utilization" value={pct(t.utilization)} tone={t.utilization == null ? undefined : t.utilization >= 75 ? "paid" : t.utilization >= 50 ? "amber" : "late"} />
-        <Stat label="Sheets waiting" value={s.pendingSheets} tone={s.pendingSheets ? "amber" : undefined} />
+        <Stat label="Team utilization" value={pct(t.utilization)} tone={t.utilization == null ? undefined : t.utilization >= 75 ? "paid" : t.utilization >= 50 ? "amber" : "late"} sub={t.fill_rate == null ? undefined : `${pct(t.fill_rate)} of sheets filled`} />
+        <Stat label="Unfilled days" value={t.unfilled_sheets} tone={t.unfilled_sheets ? "late" : undefined} sub={`${s.pendingSheets} sheets waiting for approval`} />
         <Stat label="Leave waiting" value={s.pendingLeave} tone={s.pendingLeave ? "amber" : undefined} />
       </div>
-      <DataTable rows={s.people} rowKey={(p: any) => p.user_id} rowHref={(p: any) => `/people/${p.user_id}`} pageSize={10} searchPlaceholder="Search their team" initialSort={{ key: "u", dir: "asc" }}
-        columns={[
-          { key: "n", header: "Person", cell: (p: any) => <Person id={p.user_id} name={p.name} sub={p.designation ?? p.team_name} size={28} />, sort: (p: any) => p.name, text: (p: any) => p.name },
-          { key: "e", header: "Expected", cell: (p: any) => hrs(p.expected), sort: (p: any) => p.expected, align: "right" },
-          { key: "b", header: "Billable approved", cell: (p: any) => hrs(p.billable), sort: (p: any) => p.billable, align: "right" },
-          { key: "i", header: "In-house", cell: (p: any) => hrs(p.inhouse), sort: (p: any) => p.inhouse, align: "right" },
-          { key: "p", header: "Waiting", cell: (p: any) => (p.pending ? <span className="text-[#8a5300]">{hrs(p.pending)}</span> : "—"), sort: (p: any) => p.pending, align: "right" },
-          { key: "f", header: "Unfilled days", cell: (p: any) => (p.unfilled_sheets ? <span className="font-semibold text-[#b4441f]">{p.unfilled_sheets}</span> : "—"), sort: (p: any) => p.unfilled_sheets, align: "right" },
-          { key: "u", header: "Utilization", cell: (p: any) => <Util v={p.utilization} />, sort: (p: any) => p.utilization ?? -1, align: "right" },
-        ]} />
+      {leads.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <Segmented<"leads" | "people"> value={view} onChange={(v) => { setView(v); if (v === "leads") setLead(null); }} options={[
+            { id: "leads", label: "By Team Lead", count: leads.length }, { id: "people", label: lead ? `${leadName}'s team` : "All employees", count: people.length },
+          ]} />
+          {lead && view === "people" && <button type="button" onClick={() => setLead(null)} className="text-[13px] font-semibold text-[var(--brand)] hover:underline dark:text-white">Show everyone</button>}
+        </div>
+      )}
+      {view === "leads" && leads.length > 0 ? (
+        <DataTable key="leads" rows={leads} rowKey={(l: any) => l.user_id} onRowClick={(l: any) => { setLead(l.user_id); setView("people"); }} pageSize={10} search={false}
+          columns={[
+            { key: "n", header: "Team Lead", cell: (l: any) => <Person id={l.user_id} name={l.name} sub={`${l.people} ${l.people === 1 ? "employee" : "employees"} · click to see them`} size={28} />, sort: (l: any) => l.name, text: (l: any) => l.name },
+            { key: "e", header: "Expected", cell: (l: any) => hrs(l.expected), sort: (l: any) => l.expected, align: "right" },
+            { key: "lg", header: "Logged", cell: (l: any) => hrs(l.logged), sort: (l: any) => l.logged, align: "right" },
+            { key: "b", header: "Billable approved", cell: (l: any) => hrs(l.billable), sort: (l: any) => l.billable, align: "right" },
+            { key: "p", header: "Waiting", cell: (l: any) => (l.pending ? <span className="text-[#8a5300]">{hrs(l.pending)}</span> : "—"), sort: (l: any) => l.pending, align: "right" },
+            { key: "f", header: "Unfilled days", cell: (l: any) => (l.unfilled_sheets ? <span className="font-semibold text-[#b4441f]">{l.unfilled_sheets}</span> : "—"), sort: (l: any) => l.unfilled_sheets, align: "right" },
+            { key: "u", header: "Utilization", cell: (l: any) => <Util v={l.utilization} />, sort: (l: any) => l.utilization ?? -1, align: "right" },
+          ]} />
+      ) : (
+        <DataTable key={`people-${lead ?? "all"}`} rows={people} rowKey={(p: any) => p.user_id} rowHref={(p: any) => `/people/${p.user_id}`} pageSize={10} searchPlaceholder="Search their team" initialSort={{ key: "u", dir: "asc" }}
+          empty="Nobody under them fills daily sheets."
+          columns={[
+            { key: "n", header: "Employee", cell: (p: any) => <Person id={p.user_id} name={p.name} sub={p.designation || p.team_name || undefined} size={28} />, sort: (p: any) => p.name, text: (p: any) => p.name },
+            ...(leads.length && !lead ? [{ key: "l", header: "Team Lead", cell: (p: any) => <span className="text-[13px]">{p.under_name ?? (p.direct ? "Reports to them" : "—")}</span>, sort: (p: any) => p.under_name ?? "", text: (p: any) => p.under_name ?? "" }] : []),
+            { key: "e", header: "Expected", cell: (p: any) => hrs(p.expected), sort: (p: any) => p.expected, align: "right" as const },
+            { key: "b", header: "Billable approved", cell: (p: any) => hrs(p.billable), sort: (p: any) => p.billable, align: "right" as const },
+            { key: "i", header: "In-house", cell: (p: any) => hrs(p.inhouse), sort: (p: any) => p.inhouse, align: "right" as const },
+            { key: "p", header: "Waiting", cell: (p: any) => (p.pending ? <span className="text-[#8a5300]">{hrs(p.pending)}</span> : "—"), sort: (p: any) => p.pending, align: "right" as const },
+            { key: "f", header: "Unfilled days", cell: (p: any) => (p.unfilled_sheets ? <span className="font-semibold text-[#b4441f]">{p.unfilled_sheets}</span> : "—"), sort: (p: any) => p.unfilled_sheets, align: "right" as const },
+            { key: "u", header: "Utilization", cell: (p: any) => <Util v={p.utilization} />, sort: (p: any) => p.utilization ?? -1, align: "right" as const },
+          ]} />
+      )}
     </>
   );
 }

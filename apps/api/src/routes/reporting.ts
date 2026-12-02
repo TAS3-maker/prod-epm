@@ -1,7 +1,7 @@
 import { CANCELLED, INVOICE_STATE, REFUNDED } from "../lib/invoiceState.ts";
 import { Router } from "express";
 import { z } from "zod";
-import { can, h, userId } from "../lib/context.ts";
+import { can, h, teamOnly, userId } from "../lib/context.ts";
 import { forbidden, notFound } from "../lib/errors.ts";
 import { getSettings } from "../lib/settings.ts";
 import { addDays, periodBounds, todayIn } from "../lib/dates.ts";
@@ -101,7 +101,7 @@ reportingRouter.get("/reporting/entries", h(async (req, db, res) => {
   const where = [
     "e.date BETWEEN $1 AND $2",
     "($3::uuid[] IS NULL OR e.user_id = ANY($3))", "($4::uuid IS NULL OR u.team_id = $4)", "($5::uuid IS NULL OR u.department_id = $5)",
-    "($6::uuid IS NULL OR coalesce(u.reporting_manager_id, t.lead_user_id) = $6 OR u.id = $6)",
+    "($6::uuid IS NULL OR u.id IN (SELECT reports_under($6)) OR u.id = $6)",
     "($7::uuid IS NULL OR e.project_id = $7)", "($8::uuid IS NULL OR p.client_id = $8)", "($9::text IS NULL OR s.status = $9)",
     "($10::uuid IS NULL OR e.activity_type_id = $10)",
     "($11::text IS NULL OR (CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END) = $11)",
@@ -195,9 +195,9 @@ reportingRouter.get("/reporting/entries", h(async (req, db, res) => {
 reportingRouter.get("/reporting/person/:id", h(async (req, db) => {
   const id = uuid.parse(req.params.id);
   const { s, today, from, to } = await window(req, db);
-  const all = can(req, "reports.view") || can(req, "time.approve_all") || can(req, "users.view");
+  const all = can(req, "reports.view") || can(req, "time.approve_all") || (can(req, "users.view") && !teamOnly(req));
   if (!all && id !== userId(req)) {
-    const reports = (await db.query("SELECT 1 FROM users u LEFT JOIN teams t ON t.id = u.team_id WHERE u.id = $1 AND coalesce(u.reporting_manager_id, t.lead_user_id) = $2", [id, userId(req)])).rowCount;
+    const reports = (await db.query("SELECT 1 FROM users u LEFT JOIN teams t ON t.id = u.team_id WHERE u.id = $1 AND u.id IN (SELECT reports_under($2))", [id, userId(req)])).rowCount;
     if (!reports) throw forbidden("You can only see reports for yourself and the people who report to you");
   }
   const [stats] = await timesheetStats(db, s, from, to, today, { userIds: [id], includeInactive: true }, true);
@@ -235,7 +235,7 @@ reportingRouter.get("/reporting/standup", h(async (req, db) => {
        string_agg(DISTINCT nullif(e.description, ''), '; ') AS notes
      FROM time_entries e JOIN sheets s ON s.id = e.sheet_id AND s.status IN ('submitted','approved') JOIN users u ON u.id = e.user_id LEFT JOIN teams t ON t.id = u.team_id
      JOIN projects p ON p.id = e.project_id JOIN clients c ON c.id = p.client_id LEFT JOIN activity_types a ON a.id = e.activity_type_id
-     WHERE e.date = $1 AND ($2::uuid[] IS NULL OR u.id = ANY($2)) AND ($3::uuid IS NULL OR u.team_id = $3) AND ($4::uuid IS NULL OR coalesce(u.reporting_manager_id, t.lead_user_id) = $4 OR u.id = $4)
+     WHERE e.date = $1 AND ($2::uuid[] IS NULL OR u.id = ANY($2)) AND ($3::uuid IS NULL OR u.team_id = $3) AND ($4::uuid IS NULL OR u.id IN (SELECT reports_under($4)) OR u.id = $4)
      GROUP BY 1,2,3,4,5,6,7 ORDER BY 3 NULLS LAST, 2, 8 DESC`, [d, sc.userIds ?? null, sc.teamId ?? null, sc.managerId ?? null])).rows;
   const plans = (await db.query("SELECT st.user_id, st.today, st.blockers FROM standups st WHERE st.date = $1", [today])).rows;
   return { date: d, rows, plans };
@@ -281,7 +281,7 @@ reportingRouter.get("/reporting/leave", h(async (req, db) => {
      FROM users u LEFT JOIN teams t ON t.id = u.team_id LEFT JOIN departments d ON d.id = u.department_id
      WHERE u.status <> 'invited' AND ($5 OR u.status = 'active')
        AND ($1::uuid[] IS NULL OR u.id = ANY($1)) AND ($2::uuid IS NULL OR u.team_id = $2) AND ($3::uuid IS NULL OR u.department_id = $3)
-       AND ($4::uuid IS NULL OR coalesce(u.reporting_manager_id, t.lead_user_id) = $4 OR u.id = $4)
+       AND ($4::uuid IS NULL OR u.id IN (SELECT reports_under($4)) OR u.id = $4)
      ORDER BY u.name`, [sc.userIds ?? null, sc.teamId ?? null, sc.departmentId ?? null, sc.managerId ?? null, !!sc.includeInactive])).rows;
   const ids = people.map((p: any) => p.id);
   const types = (await db.query("SELECT id, name, paid FROM leave_types ORDER BY active DESC, name")).rows;
@@ -340,9 +340,9 @@ reportingRouter.get("/reporting/leave", h(async (req, db) => {
 reportingRouter.get("/reporting/person/:id/role", h(async (req, db) => {
   const id = uuid.parse(req.params.id);
   const { s, today, from, to } = await window(req, db);
-  const all = can(req, "reports.view") || can(req, "time.approve_all") || can(req, "users.view");
+  const all = can(req, "reports.view") || can(req, "time.approve_all") || (can(req, "users.view") && !teamOnly(req));
   if (!all && id !== userId(req)) {
-    const reports = (await db.query("SELECT 1 FROM users u LEFT JOIN teams t ON t.id = u.team_id WHERE u.id = $1 AND coalesce(u.reporting_manager_id, t.lead_user_id) = $2", [id, userId(req)])).rowCount;
+    const reports = (await db.query("SELECT 1 FROM users u LEFT JOIN teams t ON t.id = u.team_id WHERE u.id = $1 AND u.id IN (SELECT reports_under($2))", [id, userId(req)])).rowCount;
     if (!reports) throw forbidden("You can only see reports for yourself and the people who report to you");
   }
   const u = (await db.query(
@@ -355,19 +355,42 @@ reportingRouter.get("/reporting/person/:id/role", h(async (req, db) => {
   const money = can(req, "money.view");
   const sections: any[] = [];
 
-  // People who report to them (directly, or through a team they lead or manage).
-  const team = (await db.query(
-    `SELECT u.id FROM users u LEFT JOIN teams t ON t.id = u.team_id
-     WHERE u.status = 'active' AND u.id <> $1 AND (u.reporting_manager_id = $1 OR (u.reporting_manager_id IS NULL AND t.lead_user_id = $1) OR t.manager_user_id = $1)`, [id])).rows.map((r) => r.id);
-  if (team.length) {
-    const rows = await timesheetStats(db, s, from, to, today, { userIds: team });
-    const names = (await db.query("SELECT u.id, u.name, u.designation, t.name AS team_name FROM users u LEFT JOIN teams t ON t.id = u.team_id WHERE u.id = ANY($1)", [team])).rows;
+  // People under them: who reports to them, and (for a PM or manager) who reports to the TLs under them, up to 4 levels.
+  // Only people who fill sheets have hours; leads in between are shown as their own rows with their people's totals.
+  const tree = (await db.query(
+    `WITH RECURSIVE tree AS (
+       SELECT u.id, 1 AS depth, NULL::uuid AS via FROM users u LEFT JOIN teams t ON t.id = u.team_id
+       WHERE u.status = 'active' AND u.id <> $1 AND (u.reporting_manager_id = $1 OR (u.reporting_manager_id IS NULL AND t.lead_user_id = $1) OR t.manager_user_id = $1)
+       UNION
+       SELECT u.id, tree.depth + 1, coalesce(tree.via, tree.id) FROM tree
+       JOIN users u ON u.status = 'active' AND u.id <> $1
+       LEFT JOIN teams t ON t.id = u.team_id
+       WHERE tree.depth < 4 AND (u.reporting_manager_id = tree.id OR (u.reporting_manager_id IS NULL AND t.lead_user_id = tree.id)))
+     SELECT DISTINCT ON (id) id, depth, via FROM tree ORDER BY id, depth`, [id])).rows;
+  if (tree.length) {
+    const ids = tree.map((r: any) => r.id);
+    const rows = await timesheetStats(db, s, from, to, today, { userIds: ids });
+    const names = (await db.query("SELECT u.id, u.name, u.designation, t.name AS team_name FROM users u LEFT JOIN teams t ON t.id = u.team_id WHERE u.id = ANY($1)", [ids])).rows;
     const nm = new Map(names.map((x: any) => [x.id, x]));
-    const pending = (await db.query("SELECT count(*)::int AS n FROM sheets WHERE status = 'submitted' AND user_id = ANY($1)", [team])).rows[0].n;
-    const leavePending = (await db.query("SELECT count(*)::int AS n FROM leave_requests WHERE status = 'pending' AND user_id = ANY($1)", [team])).rows[0].n;
-    sections.push({
-      kind: "team", title: "Their team", totals: sumStats(rows), pendingSheets: pending, pendingLeave: leavePending,
-      people: rows.map((r: any) => ({ ...r, ...nm.get(r.user_id ?? r.id) })).sort((a: any, b: any) => (a.utilization ?? 0) - (b.utilization ?? 0)),
+    const pos = new Map(tree.map((r: any) => [r.id, r]));
+    const fillers = new Set(rows.map((r: any) => r.user_id ?? r.id));
+    const pending = (await db.query("SELECT count(*)::int AS n FROM sheets WHERE status = 'submitted' AND user_id = ANY($1)", [ids])).rows[0].n;
+    const leavePending = (await db.query("SELECT count(*)::int AS n FROM leave_requests WHERE status = 'pending' AND user_id = ANY($1)", [ids])).rows[0].n;
+    const people = rows.map((r: any) => {
+      const uid = r.user_id ?? r.id; const p: any = pos.get(uid);
+      const lead = p?.via ? nm.get(p.via) : null;
+      return { ...r, ...nm.get(uid), user_id: uid, unfilled_sheets: r.unfilled_days?.length ?? 0, direct: p?.depth === 1, under_id: p?.via ?? null, under_name: lead?.name ?? null };
+    }).sort((a: any, b: any) => (a.utilization ?? 0) - (b.utilization ?? 0));
+    // Leads under them who don't fill sheets themselves (TLs under a PM, etc.), with their people's totals.
+    const leads = tree.filter((r: any) => r.depth === 1 && !fillers.has(r.id)).map((r: any) => {
+      const mine = people.filter((p: any) => p.under_id === r.id);
+      const t: any = sumStats(mine);
+      return { user_id: r.id, ...nm.get(r.id), people: mine.length, expected: t.expected, logged: t.logged, approved: t.approved, billable: t.billable,
+        pending: t.pending, unfilled_sheets: t.unfilled_sheets, utilization: t.utilization, fill_rate: t.fill_rate };
+    }).filter((l: any) => l.people > 0).sort((a: any, b: any) => b.people - a.people);
+    if (people.length || leads.length) sections.push({
+      kind: "team", title: leads.length ? "Their team, through their Team Leads" : "Their team",
+      totals: sumStats(people), pendingSheets: pending, pendingLeave: leavePending, people, leads,
     });
   }
 

@@ -32,6 +32,14 @@ export interface PersonStats {
   days?: DayCell[];
 }
 
+/**
+ * SQL test for "this person fills a daily sheet": a role with time.own, unless their access switches it off,
+ * or their access switches it on (e.g. a TL who also logs hours). Only these people have expected hours.
+ */
+export const fillsSheets = (u = "u") =>
+  `((EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ${u}.id AND 'time.own' = ANY(r.permissions))
+     AND coalesce(${u}.permission_overrides->>'own_timesheet', '') NOT IN ('hidden','view')) OR ${u}.permission_overrides->>'own_timesheet' = 'edit')`;
+
 export interface Scope { userIds?: string[]; teamId?: string | null; departmentId?: string | null; managerId?: string | null; includeInactive?: boolean }
 
 export async function peopleInScope(db: Db, scope: Scope) {
@@ -41,9 +49,9 @@ export async function peopleInScope(db: Db, scope: Scope) {
        u.employment_status, u.employee_code, u.status
      FROM users u LEFT JOIN teams t ON t.id = u.team_id LEFT JOIN departments d ON d.id = u.department_id
      WHERE u.status <> 'invited' AND ($5 OR u.status = 'active' OR u.last_working_day IS NOT NULL)
-       AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND 'time.own' = ANY(r.permissions))
+       AND ${fillsSheets("u")}
        AND ($1::uuid[] IS NULL OR u.id = ANY($1)) AND ($2::uuid IS NULL OR u.team_id = $2) AND ($3::uuid IS NULL OR u.department_id = $3)
-       AND ($4::uuid IS NULL OR coalesce(u.reporting_manager_id, t.lead_user_id) = $4 OR u.id = $4)
+       AND ($4::uuid IS NULL OR u.id IN (SELECT reports_under($4)) OR u.id = $4)
      ORDER BY t.name NULLS LAST, u.name`,
     [scope.userIds ?? null, scope.teamId ?? null, scope.departmentId ?? null, scope.managerId ?? null, !!scope.includeInactive],
   )).rows;

@@ -9,6 +9,7 @@ import { runBackup } from "../services/backups.ts";
 import { logger } from "../lib/logger.ts";
 import { fireAlerts } from "../lib/alerts.ts";
 import { approverFor } from "../services/time.ts";
+import { fillsSheets } from "../services/reporting.ts";
 
 /**
  * A company's daily run (inside its own row-level-security transaction):
@@ -75,7 +76,7 @@ export async function runDaily(db: Db, tenant: { id: string; slug: string }) {
   if (s.policies.workingDays.includes(dayOfWeek(y)) && !(await db.query("SELECT 1 FROM holidays WHERE date = $1", [y])).rowCount) {
     const missing = (await db.query(
       `SELECT u.id FROM users u WHERE u.status = 'active'
-         AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND 'time.own' = ANY(r.permissions))
+         AND ${fillsSheets("u")}
          AND NOT EXISTS (SELECT 1 FROM sheets s WHERE s.user_id = u.id AND s.date = $1 AND s.status IN ('submitted','approved'))
          AND NOT EXISTS (SELECT 1 FROM leave_requests l WHERE l.user_id = u.id AND l.status = 'approved' AND $1 BETWEEN l.start_date AND l.end_date AND NOT l.half_day)`,
       [y],

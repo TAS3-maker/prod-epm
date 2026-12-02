@@ -17,6 +17,9 @@ export interface TenantCtx {
   rateLimit: number;
   maxProjects: number | null;
 }
+/** True when this person sees only their own team (everyone under them), not the whole company. */
+export const teamOnly = (req: { user?: UserCtx }) => !!req.user?.teamOnly;
+
 export interface UserCtx {
   id: string;
   name: string;
@@ -26,6 +29,8 @@ export interface UserCtx {
   permissions: Set<Permission>;
   roleKeys: string[];
   leadsTeamIds: string[]; // teams this person leads
+  /** Sees people only because people report to them (no company-wide "See people"): people lists and pages show only their team. */
+  teamOnly: boolean;
 }
 
 declare global {
