@@ -2,14 +2,14 @@ import { htmlToMd } from "../components/RichEditor";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { CONTRACT_STATUS_LABEL, countryCurrency, formatMoney, frequencyPeriod, frequencyShort, frequencySpan, validateMilestone, validateProjectSetup } from "@eszy/shared";
 import { get, post, put } from "../lib/api";
 import { AccountPicker, ChannelPicker, ClientPicker, CurrencyPicker, DueDaysPicker, SourcePicker } from "../components/Masters";
 import { useList } from "../lib/hooks";
 import { CyclePicker } from "../components/CyclePicker";
 import { useSession } from "../lib/session";
-import { Button, Choose, Combobox, ErrorNote, Field, Input, MoneyInput, Textarea, cx, fmtDate, focusFirstError, Spinner, useToast } from "../components/ui";
+import { Button, Choose, PageTitle, Combobox, ErrorNote, Field, Input, MoneyInput, Textarea, cx, fmtDate, focusFirstError, Spinner, useToast } from "../components/ui";
 
 /**
  * New project, as in the Lead to Payment guide:
@@ -394,9 +394,7 @@ export function NewProject() {
   if (editId && (editing.isLoading || !editing.data)) return <Spinner page />;
   return (
     <>
-      <button onClick={() => nav(editId ? `/projects/${editId}` : "/projects")} className="mb-4 inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[var(--muted)] hover:text-[var(--text)]"><ArrowLeft className="size-4" />{editId ? "Back to the project" : "Back to projects"}</button>
-      <h1 className="mb-1 text-[19px] font-bold tracking-[-0.02em]">{editId ? `Edit project${editing.data ? ` · ${editing.data.name}` : ""}` : "New project"}</h1>
-      <p className="mb-6 text-[13.5px] text-[var(--muted)]">{editId ? (hasInvoices ? "This project has invoices, so its pricing and currency stay as they are. Everything else can change." : "Change the work, how the client pays, and how much the team can log.") : prefill.data ? `Onboarding the won lead “${prefill.data.title}”. Name, source and notes are filled in from it.` : "Set up the work, how the client pays, and how much the team can log."}</p>
+      <PageTitle back={{ to: editId ? `/projects/${editId}` : "/projects", label: editId ? "Back to the project" : "Back to projects" }} title={editId ? `Edit project${editing.data ? ` · ${editing.data.name}` : ""}` : "New project"} sub={editId ? (hasInvoices ? "This project has invoices, so its pricing and currency stay as they are. Everything else can change." : "Change the work, how the client pays, and how much the team can log.") : prefill.data ? `Onboarding the won lead “${prefill.data.title}”. Name, source and notes are filled in from it.` : "Set up the work, how the client pays, and how much the team can log."} />
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <div className="grid gap-5">{project}{isC ? billing : hours}</div>
         <div className="grid gap-5">{isC && auth}{summary}</div>
