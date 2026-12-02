@@ -439,9 +439,9 @@ const TONE_CHIP: Record<string, string> = {
 /** Long values (₹10,00,000.00) get a smaller size instead of being cut off or wrapped. */
 const valueSize = (v: ReactNode, flat: boolean) => {
   const n = typeof v === "string" || typeof v === "number" ? String(v).length : 0;
-  if (n > 15) return "text-[13.5px]";
-  if (n > 11) return flat ? "text-[14px]" : "text-[14.5px]";
-  return flat ? "text-[16px]" : "text-[16px]";
+  if (n > 15) return "text-[13px]";
+  if (n > 11) return "text-[14px]";
+  return "text-[15.5px]";
 };
 export function Stat({ label, value, tone, sub, icon, onClick, active, info }: { label: string; value: ReactNode; tone?: "late" | "paid" | "amber" | "brand"; sub?: ReactNode; icon?: ReactNode | false; onClick?: () => void; active?: boolean; info?: string }) {
   const flat = useContext(InCard);
@@ -449,22 +449,22 @@ export function Stat({ label, value, tone, sub, icon, onClick, active, info }: {
   const Auto = STAT_ICONS.find(([re]) => re.test(label))?.[1] ?? BarChart3;
   const glyph = icon === false ? null : icon ?? <Auto />;
   return (
-    <Tag onClick={onClick} className={cx("group/stat relative min-w-0 text-left transition duration-300",
-      flat ? "rounded-xl border border-transparent bg-[var(--bg)]/70 p-3.5 hover:border-[var(--line)]" : "glow-card animate-fade-up rounded-2xl border bg-[var(--card)] p-4 shadow-[0_1px_2px_rgba(16,24,40,.05)] dark:shadow-[0_1px_2px_rgba(0,0,0,.3)]",
+    <Tag onClick={onClick} className={cx("group/stat relative flex min-w-0 flex-col text-left transition duration-300",
+      flat ? "rounded-xl border border-transparent bg-[var(--bg)]/70 p-3.5 hover:border-[var(--line)]" : "glow-card animate-fade-up rounded-xl border bg-[var(--card)] px-3.5 py-3 shadow-[0_1px_2px_rgba(16,24,40,.05)] dark:shadow-[0_1px_2px_rgba(0,0,0,.3)]",
       !flat && (active ? "border-[var(--brand)] neon-ring" : "border-[var(--line)]"), flat && active && "!border-[var(--brand-2)] bg-[var(--brand-soft)]", onClick && "cursor-pointer hover:-translate-y-0.5")}>
-      <div className="flex items-start gap-3">
-        {glyph && <span className={cx("grid shrink-0 place-items-center rounded-xl [&_svg]:size-[18px]", flat ? "size-9" : "size-10", TONE_CHIP[tone ?? "brand"])}>{glyph}</span>}
+      <div className="flex items-center gap-2.5">
+        {glyph && <span className={cx("grid size-8 shrink-0 place-items-center rounded-lg [&_svg]:size-4", TONE_CHIP[tone ?? "brand"])}>{glyph}</span>}
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-[var(--muted)]"><span className="truncate">{label}</span>{info && <InfoTip text={info} />}</div>
-          <div className={cx("mt-1 whitespace-nowrap font-semibold leading-tight tracking-[-0.02em] text-[var(--text)] tabnum", valueSize(value, flat))}><AnimatedValue value={value} /></div>
-          {sub && <div className="mt-0.5 truncate text-[12px] text-[var(--muted)]">{sub}</div>}
+          <div className="flex min-w-0 items-center gap-1 text-[12px] font-medium text-[var(--muted)]"><span className="truncate">{label}</span>{info && <InfoTip text={info} />}</div>
+          <div className={cx("mt-0.5 whitespace-nowrap font-semibold leading-tight tracking-[-0.02em] text-[var(--text)] tabnum", valueSize(value, flat))}><AnimatedValue value={value} /></div>
+          {sub && <div className="truncate text-[11.5px] text-[var(--muted)]">{sub}</div>}
         </div>
       </div>
     </Tag>
   );
 }
 export const StatGrid = ({ children, cols = 4 }: { children: ReactNode; cols?: 3 | 4 | 5 | 6 }) => (
-  <div className={cx("mb-6 grid gap-3 sm:grid-cols-2", { 3: "lg:grid-cols-3", 4: "lg:grid-cols-4", 5: "lg:grid-cols-5", 6: "lg:grid-cols-6" }[cols])}>{children}</div>
+  <div className={cx("mb-5 grid gap-2.5 sm:grid-cols-2", { 3: "lg:grid-cols-3", 4: "lg:grid-cols-4", 5: "lg:grid-cols-5", 6: "lg:grid-cols-6" }[cols])}>{children}</div>
 );
 /** Label/value pairs for detail pages. */
 export function DetailList({ items, cols = 2 }: { items: [string, ReactNode][]; cols?: 1 | 2 | 3 }) {

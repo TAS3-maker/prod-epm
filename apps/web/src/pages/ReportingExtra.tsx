@@ -101,23 +101,23 @@ export function TimesheetManager() {
 
       {q.isLoading || !d || refiltering ? <ReportSkeleton /> : (
         <>
-          <div className="mb-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
-            <Stat label="Expected hours" value={hrs(st?.expected ?? 0)} info="Working hours for the people in this filter after holidays, leave and half days." sub={`${st?.people ?? 0} people`} />
-            <Stat label="Approved billable" value={hrs(approvedOf("billable"))} tone="paid" info="Approved hours on client work types." />
-            <Stat label="Actual hours" value={hrs(sum(() => true))} sub={`${(d.total ?? d.rows.length).toLocaleString()} entries`} info="Everything logged, whatever its status." />
-            <Stat label="Approved in-house" value={hrs(approvedOf("inhouse"))} info="Approved hours on internal projects or in-house work types (meetings, research, training)." />
-            <Stat label="Approved no work" value={hrs(approvedOf("no_work"))} info="Approved hours with no work to do, such as waiting for the client." />
-            <Stat label="Pending hours" value={hrs(sum((s) => s.status === "submitted"))} tone="amber" info="Submitted and waiting for the Team Lead." />
-            <Stat label="Sent back hours" value={hrs(sum((s) => s.status === "rejected"))} tone={sum((s) => s.status === "rejected") ? "late" : undefined} info="Sheets the approver sent back to be fixed." />
-            <Stat label="Unfilled sheets" value={st?.unfilled_sheets ?? 0} tone={st?.unfilled_sheets ? "late" : "paid"} info="Working days with no sheet submitted." sub={st?.unfilled_minutes ? `${hrs(st.unfilled_minutes)} missing` : undefined} />
-            <Stat label="Leave hours" value={hrs(st?.leave ?? 0)} info="Approved leave, as working hours." />
-            <Stat label="Refunded hours" value={hrs(sum(() => true, "refunded"))} tone={sum(() => true, "refunded") ? "late" : undefined} info="Hours on invoices that were refunded to the client." onClick={() => { setShown((x) => x.includes("invoiceState") ? x : [...x, "invoiceState"]); setFilter("invoiceState", "refunded"); }} active={f.invoiceState === "refunded"} />
-            <Stat label="Cancelled hours" value={hrs(sum(() => true, "cancelled"))} tone={sum(() => true, "cancelled") ? "amber" : undefined} info="Hours that were on an invoice that was cancelled and haven't been billed again yet." onClick={() => { setShown((x) => x.includes("invoiceState") ? x : [...x, "invoiceState"]); setFilter("invoiceState", "cancelled"); }} active={f.invoiceState === "cancelled"} />
-            <Stat label="Utilization" value={pct(st?.utilization)} tone={st?.utilization == null ? undefined : st.utilization >= 75 ? "paid" : st.utilization >= 50 ? "amber" : "late"} info="Approved billable ÷ expected hours." />
+          <div className="mb-5 grid gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+            <Stat icon={false} label="Expected hours" value={hrs(st?.expected ?? 0)} info="Working hours for the people in this filter after holidays, leave and half days." sub={`${st?.people ?? 0} people`} />
+            <Stat icon={false} label="Approved billable" value={hrs(approvedOf("billable"))} tone="paid" info="Approved hours on client work types." />
+            <Stat icon={false} label="Actual hours" value={hrs(sum(() => true))} sub={`${(d.total ?? d.rows.length).toLocaleString()} entries`} info="Everything logged, whatever its status." />
+            <Stat icon={false} label="Approved in-house" value={hrs(approvedOf("inhouse"))} info="Approved hours on internal projects or in-house work types (meetings, research, training)." />
+            <Stat icon={false} label="Approved no work" value={hrs(approvedOf("no_work"))} info="Approved hours with no work to do, such as waiting for the client." />
+            <Stat icon={false} label="Pending hours" value={hrs(sum((s) => s.status === "submitted"))} tone="amber" info="Submitted and waiting for the Team Lead." />
+            <Stat icon={false} label="Sent back hours" value={hrs(sum((s) => s.status === "rejected"))} tone={sum((s) => s.status === "rejected") ? "late" : undefined} info="Sheets the approver sent back to be fixed." />
+            <Stat icon={false} label="Unfilled sheets" value={st?.unfilled_sheets ?? 0} tone={st?.unfilled_sheets ? "late" : "paid"} info="Working days with no sheet submitted." sub={st?.unfilled_minutes ? `${hrs(st.unfilled_minutes)} missing` : undefined} />
+            <Stat icon={false} label="Leave hours" value={hrs(st?.leave ?? 0)} info="Approved leave, as working hours." />
+            <Stat icon={false} label="Refunded hours" value={hrs(sum(() => true, "refunded"))} tone={sum(() => true, "refunded") ? "late" : undefined} info="Hours on invoices that were refunded to the client." onClick={() => { setShown((x) => x.includes("invoiceState") ? x : [...x, "invoiceState"]); setFilter("invoiceState", "refunded"); }} active={f.invoiceState === "refunded"} />
+            <Stat icon={false} label="Cancelled hours" value={hrs(sum(() => true, "cancelled"))} tone={sum(() => true, "cancelled") ? "amber" : undefined} info="Hours that were on an invoice that was cancelled and haven't been billed again yet." onClick={() => { setShown((x) => x.includes("invoiceState") ? x : [...x, "invoiceState"]); setFilter("invoiceState", "cancelled"); }} active={f.invoiceState === "cancelled"} />
+            <Stat icon={false} label="Utilization" value={pct(st?.utilization)} tone={st?.utilization == null ? undefined : st.utilization >= 75 ? "paid" : st.utilization >= 50 ? "amber" : "late"} info="Approved billable ÷ expected hours." />
           </div>
           <ErrorNote error={act.err} />
           {view === "analytics" ? (
-            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_1.2fr]">
+            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_1.2fr]">
               <Card title="Kind of work"><SplitBar format={hrs} parts={CATS.map((c) => ({ key: c.key, label: c.label, value: sum((s) => s.category === c.key), color: c.color }))} />
                 <div className="mt-5"><BarChart title="Hours per day" data={d.groups.date} x={(x) => fmtDate(x.label, { day: "numeric", month: "short" })} series={[{ key: "minutes", label: "Hours", color: "var(--series-1)" }]} format={(v) => formatMinutes(v)} height={190} /></div>
               </Card>

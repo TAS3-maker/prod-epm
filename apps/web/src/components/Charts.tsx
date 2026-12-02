@@ -162,17 +162,23 @@ export function SplitBar({ parts, format, height = 14, legend = true }: { parts:
 }
 
 /** A ranked list with a thin bar per row (top projects, people, work types). */
-export function RankList({ rows, format, color = "var(--series-1)", empty = "No data for these dates." }: { rows: { key: string; label: ReactNode; value: number; sub?: ReactNode; href?: string }[]; format: (v: number) => string; color?: string; empty?: string }) {
+/** A ranked list with bars. Shows the top 10 and a button for the rest, so it doesn't run down the page. */
+export function RankList({ rows, format, color = "var(--series-1)", empty = "No data for these dates.", limit = 10 }: { rows: { key: string; label: ReactNode; value: number; sub?: ReactNode; href?: string }[]; format: (v: number) => string; color?: string; empty?: string; limit?: number }) {
+  const [all, setAll] = useState(false);
   const max = Math.max(1, ...rows.map((r) => r.value));
   if (!rows.length) return <p className="py-6 text-center text-[13px] text-[var(--muted)]">{empty}</p>;
+  const list = all ? rows : rows.slice(0, limit);
   return (
-    <ul className="grid gap-3">
-      {rows.map((r) => (
+    <>
+    <ul className={cx("grid gap-2.5", all && rows.length > limit && "max-h-[460px] overflow-y-auto pr-1 scrollbar-thin")}>
+      {list.map((r) => (
         <li key={r.key} className="text-[13px]">
           <div className="mb-1 flex items-baseline justify-between gap-3"><span className="min-w-0 truncate font-medium">{r.label}</span><span className="shrink-0 font-semibold tabnum">{format(r.value)}{r.sub && <span className="ml-1.5 font-normal text-[var(--muted)]">{r.sub}</span>}</span></div>
           <div className="h-1.5 rounded-full bg-black/[.06] dark:bg-white/10"><div className="h-full rounded-full" style={{ width: `${(r.value / max) * 100}%`, background: color }} /></div>
         </li>
       ))}
     </ul>
+    {rows.length > limit && <button type="button" onClick={() => setAll((a) => !a)} className="mt-3 text-[12.5px] font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]">{all ? "Show top 10" : `Show all ${rows.length}`}</button>}
+    </>
   );
 }
