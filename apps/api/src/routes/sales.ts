@@ -12,6 +12,7 @@ import { badRequest, check, forbidden, notFound } from "../lib/errors.ts";
 import { validateCall, validateClient, validateLead } from "../../../../packages/shared/src/index.ts";
 import { audit, notify, usersWithPermission, usersWithRole } from "../lib/audit.ts";
 import { PROJECT_RATES_SQL } from "../services/rates.ts";
+import { commentRows, saveComment } from "../services/comments.ts";
 
 export const salesRouter = Router();
 const uuid = z.string().uuid();
@@ -468,9 +469,39 @@ salesRouter.post("/clients/:id/enquiry", requireFeature("sales_crm"), requirePer
   await audit(db, req, "client.enquiry", "client", c.id, { who });
   return { ok: true, id: c.id, name: c.name };
 }));
-salesRouter.post("/clients/:id/comments", requirePerm("clients.view", "projects.view_all"), h(async (req, db) => {
-  const b = z.object({ body: z.string().min(1).max(5000) }).parse(req.body);
-  return (await db.query("INSERT INTO comments (tenant_id, client_id, body, created_by) VALUES ($1,$2,$3,$4) RETURNING *", [req.tenant!.id, uuid.parse(req.params.id), b.body, userId(req)])).rows[0];
+/** Comments on a client or a lead: @mentions, replies and reactions, the same as on a project. */
+salesRouter.post("/clients/:id/comments", h(async (req, db) => {
+  const id = uuid.parse(req.params.id);
+  if (!(await db.query("SELECT 1 FROM clients WHERE id = $1", [id])).rowCount) throw notFound("Client not found");
+  return saveComment(req, db, { client_id: id }, req.body);
+}));
+salesRouter.post("/leads/:id/comments", requireFeature("sales_crm"), h(async (req, db) => {
+  const id = uuid.parse(req.params.id);
+  if (!(await db.query("SELECT 1 FROM leads WHERE id = $1", [id])).rowCount) throw notFound("Lead not found");
+  return saveComment(req, db, { lead_id: id }, req.body);
+}));
+
+/** Changes to a record from the audit log, shaped for the activity panel. Comments are listed on their own. */
+async function changeRows(db: any, entity: "client" | "lead", id: string) {
+  return (await db.query(
+    `SELECT a.id::text, 'change' AS kind, a.action, a.data, a.at, u.name AS who, a.entity FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
+     WHERE a.entity = $1 AND a.entity_id = $2 AND a.action NOT LIKE '%.comments' AND a.action NOT IN ('comment.create', 'lead.calls', 'lead.call_create', 'lead.call')
+     ORDER BY a.at DESC LIMIT 300`, [entity, id])).rows;
+}
+/** The client's panel: comments with replies and reactions, and every change to the client. */
+salesRouter.get("/clients/:id/activity", requirePerm("clients.view", "projects.view_all", "invoices.view"), h(async (req, db) => {
+  const id = uuid.parse(req.params.id);
+  const money = can(req, "money.view");
+  const changes = (await changeRows(db, "client", id)).filter((e: any) => money || !/^(invoice|payment)/.test(e.action));
+  return [...(await commentRows(db, "client_id", id)), ...changes].sort((a, b) => +new Date(b.at) - +new Date(a.at));
+}));
+/** The lead's panel: comments, calls (with outcome and notes), and every change to the lead. */
+salesRouter.get("/leads/:id/activity", requireFeature("sales_crm"), h(async (req, db) => {
+  const l = await loadLead(req, db, uuid.parse(req.params.id));
+  const calls = (await db.query(
+    `SELECT lc.id, 'call' AS kind, lc.outcome AS action, lc.notes AS body, lc.called_at AS at, u.name AS who, lc.next_follow_up_at
+     FROM lead_calls lc JOIN users u ON u.id = lc.caller_id WHERE lc.lead_id = $1`, [l.id])).rows;
+  return [...(await commentRows(db, "lead_id", l.id)), ...calls, ...(await changeRows(db, "lead", l.id))].sort((a, b) => +new Date(b.at) - +new Date(a.at));
 }));
 async function linkLead(db: any, leadId: string, clientId: string) {
   const l = (await db.query("SELECT id, status FROM leads WHERE id = $1", [leadId])).rows[0];

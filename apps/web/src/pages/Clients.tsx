@@ -3,7 +3,9 @@ import { ActivityLog } from "../components/ActivityLog";
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Globe, Mail, Pencil, Phone, Plus, Upload } from "lucide-react";
+import { Briefcase, Building2, CalendarClock, CalendarDays, Clock3, FileText, Globe, Mail, MapPin, Pencil, Percent, Phone, Plus, Receipt, Tag, Target, Upload, User, Wallet } from "lucide-react";
+import { Chip, PropRow, RecordActivityPanel, RecordHeader } from "./ProjectParts";
+import { STATUS_TONES } from "../lib/colors";
 import { TAX_ID, countryName, formatMinutes, taxIdInfo, taxIdWarning, validateClient } from "@eszy/shared";
 import { get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -143,94 +145,95 @@ export function ClientDetail() {
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") ?? "overview";
   const [edit, setEdit] = useState(false);
-  const [comment, setComment] = useState("");
-  const act = useAction();
   const q = useQuery({ queryKey: ["client", id], queryFn: () => get(`/clients/${id}`) });
   if (q.isLoading) return <Spinner page />;
   if (!q.data) return <Empty icon={<Building2 />} title="Client not found" />;
   const c = q.data;
   const moneyOn = can("money.view");
+  const active = c.projects.filter((p: any) => p.status === "active").length;
+  const tax = c.tax_not_registered ? "Not registered for tax" : c.tax_id ? <>{c.tax_id}{taxIdWarning(c.country, c.tax_id) && <span title={taxIdWarning(c.country, c.tax_id)!} className="ml-1.5 rounded bg-[#fff2d6] px-1.5 text-[12px] font-semibold text-[#8a5300]">check format</span>}</> : null;
+  const linkCls = "font-medium text-[var(--brand)] hover:underline dark:text-[var(--accent)]";
   return (
-    <>
-      <PageHeader back={{ to: "/clients", label: "Clients" }} title={c.name}
-        meta={<><span>{countryName(c.country)}</span>{c.legal_name && <span className="font-semibold text-[var(--text)]">{c.legal_name}</span>}{c.status !== "active" && <Pill status="inactive" />}{c.lead_id ? <span>From lead {c.lead_title}</span> : <span>Created directly, no lead</span>}</>}
-        actions={<>
-          {c.email && <a href={`mailto:${c.email}`}><Button variant="secondary" size="sm"><Mail />Email</Button></a>}
-          {c.phone && <a href={`tel:${c.phone}`}><Button variant="secondary" size="sm"><Phone />Call</Button></a>}
-          {c.website && <a href={c.website} target="_blank" rel="noreferrer"><Button variant="secondary" size="sm"><Globe />Website</Button></a>}
-          {can("projects.manage") && <LinkButton size="sm" to={`/projects/new?clientId=${c.id}`}><Plus />New project</LinkButton>}
-          {can("clients.manage") && <Button size="sm" variant="secondary" onClick={() => setEdit(true)}><Pencil />Edit client</Button>}
-        </>} />
-      <StatGrid cols={moneyOn ? 6 : 3}>
-        <Stat label="Active projects" value={c.projects.filter((p: any) => p.status === "active").length} sub={`${c.projects.length} in total`} />
-        <Stat label="Hours worked" value={hrs(c.totals.logged_minutes)} />
-        <Stat label="People on their work" value={c.people.length} />
-        {moneyOn && <Stat label="Invoiced" value={fmtAmounts(c.totals.invoiced, money(0))} />}
-        {moneyOn && <Stat label="Outstanding" value={fmtAmounts(c.totals.outstanding, "Nothing owed")} tone={c.totals.outstanding?.length ? "late" : "paid"} sub={`${fmtAmounts(c.totals.paid, money(0))} received`} />}
-        {moneyOn && <Stat label="Average rate" info="Invoiced before tax (minus refunds and cancellations) across their projects ÷ approved hours."
-          value={fmtAmounts(c.totals.avg_rates, "—", "/h")} sub={c.totals.approved_minutes ? `${hrs(c.totals.approved_minutes)} approved` : "No approved hours yet"} />}
-      </StatGrid>
-      <Tabs value={tab} onChange={(t) => setParams({ tab: t })} tabs={[
-        { id: "overview", label: "Overview" }, { id: "projects", label: "Projects", count: c.projects.length },
-        { id: "invoices", label: "Invoices", count: c.invoices.length, hide: !can("invoices.view") }, { id: "notes", label: "Notes", count: c.comments.length },
-        { id: "activity", label: "Activity" },
-      ]} />
-      {tab === "activity" && <ActivityLog entity="client" id={c.id} />}
-      {tab === "overview" && (
-        <div className="grid gap-5 lg:grid-cols-3">
-          <Card title="Client details" className="lg:col-span-2">
-            <DetailList items={[
-              ["Main contact", c.contact_name], ["Contact email", c.email], ["Phone", c.phone], ["Legal name", c.legal_name],
-              ["Country", `${countryName(c.country)}${c.state ? `, ${c.state}` : ""}`], [taxIdInfo(c.country).label, c.tax_not_registered ? "Not registered for tax" : c.tax_id ? <>{c.tax_id}{taxIdWarning(c.country, c.tax_id) && <span title={taxIdWarning(c.country, c.tax_id)!} className="ml-1.5 rounded bg-[#fff2d6] px-1.5 text-[12px] font-semibold text-[#8a5300]">check format</span>}</> : null],
-              ["Address", c.address], ["Default due days", c.due_days != null ? String(c.due_days) : null],
-              ["From lead", c.lead_id ? <Link to={`/leads/${c.lead_id}`} className="font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]">{c.lead_title ?? "Open lead"}</Link> : "Created directly"],
-              ["Added", `${fmtDate(c.created_at)}${c.created_by_name ? ` by ${c.created_by_name}` : ""}`],
-            ]} />
-            {c.notes && <RichText className="mt-5 rounded-lg bg-[var(--bg)] p-3 text-[13.5px]" text={c.notes} />}
-          </Card>
-          <Card title="Who works for them" sub="All-time hours">
-            <RankList format={hrs} rows={c.people.map((p: any) => ({ key: p.id, label: <Link to={`/people/${p.id}`} className="hover:underline">{p.name}</Link>, value: p.minutes, sub: `last ${fmtDate(p.last_on, { day: "numeric", month: "short" })}` }))} empty="Nobody has logged hours yet." />
-          </Card>
-          <Card title="Hours by month" className="lg:col-span-3">
-            <BarChart title="" data={c.months} x={(m) => new Date(`${m.month}-01T00:00:00`).toLocaleDateString(undefined, { month: "short", year: "2-digit" })} series={[{ key: "minutes", label: "Hours", color: "var(--series-1)" }]} format={(v) => formatMinutes(v)} height={190} />
-          </Card>
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="min-w-0">
+        <RecordHeader back={{ to: "/clients", label: "Clients" }} name={c.name}
+          meta={<>
+            {c.legal_name && <span className="font-semibold text-[var(--text)]">{c.legal_name}</span>}
+            <span>{countryName(c.country)}</span>
+            <span className="rounded-full px-2 py-0.5 text-[11.5px] font-bold uppercase tracking-[.03em] text-white" style={{ background: c.status === "active" ? STATUS_TONES.active : STATUS_TONES.ended }}>{c.status === "active" ? "Active" : "Inactive"}</span>
+          </>}
+          actions={<>
+            {c.email && <a href={`mailto:${c.email}`}><Button variant="secondary" size="sm"><Mail />Email</Button></a>}
+            {c.phone && <a href={`tel:${c.phone}`}><Button variant="secondary" size="sm"><Phone />Call</Button></a>}
+            {c.website && <a href={c.website} target="_blank" rel="noreferrer"><Button variant="secondary" size="sm"><Globe />Website</Button></a>}
+            {can("clients.manage") && <Button size="sm" variant="secondary" onClick={() => setEdit(true)}><Pencil />Edit</Button>}
+            {can("projects.manage") && <LinkButton size="sm" to={`/projects/new?clientId=${c.id}`}><Plus />New project</LinkButton>}
+          </>} />
+
+        <div className="grid gap-x-8 border-b border-[var(--line)] pb-4 md:grid-cols-2">
+          <PropRow icon={<User />} color="#2563eb" label="Main contact">{c.contact_name}</PropRow>
+          <PropRow icon={<Briefcase />} color="#7c3aed" label="Projects"><b>{active}</b> active <span className="text-[var(--muted)]">of {c.projects.length}</span></PropRow>
+          <PropRow icon={<Mail />} color="#db2777" label="Email">{c.email ? <a href={`mailto:${c.email}`} className={linkCls}>{c.email}</a> : null}</PropRow>
+          <PropRow icon={<Clock3 />} color="#0d9488" label="Hours worked"><b>{hrs(c.totals.logged_minutes)}</b> <span className="text-[var(--muted)]">by {c.people.length} {c.people.length === 1 ? "person" : "people"}</span></PropRow>
+          <PropRow icon={<Phone />} color="#0891b2" label="Phone">{c.phone ? <a href={`tel:${c.phone}`} className={linkCls}>{c.phone}</a> : null}</PropRow>
+          {moneyOn ? <PropRow icon={<Receipt />} color="#4f46e5" label="Invoiced"><b>{fmtAmounts(c.totals.invoiced, money(0))}</b> <span className="text-[var(--muted)]">· {fmtAmounts(c.totals.paid, money(0))} received</span></PropRow>
+            : <PropRow icon={<CalendarDays />} color="#ea580c" label="Added">{fmtDate(c.created_at)}</PropRow>}
+          <PropRow icon={<MapPin />} color="#ea580c" label="Country">{countryName(c.country)}{c.state ? `, ${c.state}` : ""}</PropRow>
+          {moneyOn && <PropRow icon={<Wallet />} color={c.totals.outstanding?.length ? "#dc2626" : "#16a34a"} label="Outstanding">{c.totals.outstanding?.length ? <b className="text-[#b4441f]">{fmtAmounts(c.totals.outstanding, "")}</b> : <span className="font-semibold text-[#17623f] dark:text-[#8fd8b2]">Nothing owed</span>}</PropRow>}
+          <PropRow icon={<FileText />} color="#64748b" label={taxIdInfo(c.country).label}>{tax}</PropRow>
+          {moneyOn && <PropRow icon={<Percent />} color="#ca8a04" label="Average rate">{fmtAmounts(c.totals.avg_rates, "—", "/h")} {c.totals.approved_minutes ? <span className="text-[var(--muted)]">· {hrs(c.totals.approved_minutes)} approved</span> : null}</PropRow>}
+          <PropRow icon={<Target />} color="#9333ea" label="From lead">{c.lead_id ? <Link to={`/leads/${c.lead_id}`} className={linkCls}>{c.lead_title ?? "Open lead"}</Link> : "Created directly"}</PropRow>
+          <PropRow icon={<CalendarClock />} color="#0369a1" label="Due days">{c.due_days != null ? `${c.due_days} days` : null}</PropRow>
+          {(c.source_name || c.account_name) && <PropRow icon={<Tag />} color="#be123c" label="Source"><span className="flex flex-wrap gap-1">{[c.source_name, c.account_name].filter(Boolean).map((t: string) => <Chip key={t} text={t} big />)}</span></PropRow>}
+          {c.address && <PropRow icon={<Building2 />} color="#475569" label="Address">{c.address}</PropRow>}
         </div>
-      )}
-      {tab === "projects" && (
-        <DataTable rows={c.projects} rowKey={(p: any) => p.id} rowHref={(p: any) => `/projects/${p.id}`} search={false}
-          columns={[
-            { key: "n", header: "Project", cell: (p: any) => p.name, sort: (p: any) => p.name },
-            { key: "t", header: "Type", cell: (p: any) => typeLabel(p) },
-            { key: "pm", header: "PM", cell: (p: any) => p.pm_name ?? "—" },
-            { key: "s", header: "Status", cell: (p: any) => <Pill status={p.status} /> },
-            { key: "h", header: "Hours", cell: (p: any) => <>{hrs(p.logged_minutes)}{p.cap_minutes ? <span className="text-[var(--muted)]"> of {hrs(p.cap_minutes)}</span> : null}</>, align: "right", sort: (p: any) => p.logged_minutes },
-            { key: "r", header: "Rate / price", cell: (p: any) => (p.type === "retainer" ? `${pmoney(p, p.price_minor)}/${p.invoice_frequency ?? "period"}` : p.type === "fixed" ? pmoney(p, p.price_minor) : `${pmoney(p, p.hourly_rate_minor)}/h`), align: "right", hide: !moneyOn },
-            { key: "ar", header: "Average rate", cell: (p: any) => (p.avg_rate_minor != null ? `${pmoney(p, p.avg_rate_minor)}/h` : "—"), sort: (p: any) => Number(p.avg_rate_minor ?? -1), align: "right", hide: !moneyOn },
+
+        <div className="mt-2">
+          <Tabs value={tab} onChange={(t) => setParams({ tab: t })} tabs={[
+            { id: "overview", label: "Overview" }, { id: "projects", label: "Projects", count: c.projects.length },
+            { id: "invoices", label: "Invoices", count: c.invoices.length, hide: !can("invoices.view") },
           ]} />
-      )}
-      {tab === "invoices" && (
-        <DataTable rows={c.invoices} rowKey={(i: any) => i.id} rowHref={(i: any) => `/invoices/${i.id}`} search={false} empty="No invoices yet."
-          columns={[
-            { key: "n", header: "Number", cell: (i: any) => i.number, sort: (i: any) => i.number },
-            { key: "p", header: "Project", cell: (i: any) => i.project_name },
-            { key: "d", header: "Date", cell: (i: any) => fmtDate(i.issue_date), sort: (i: any) => i.issue_date },
-            { key: "due", header: "Due", cell: (i: any) => fmtDate(i.due_date), sort: (i: any) => i.due_date },
-            { key: "t", header: "Total", cell: (i: any) => pmoney(i, i.total_minor), align: "right", hide: !moneyOn },
-            { key: "pd", header: "Paid", cell: (i: any) => pmoney(i, i.paid_minor), align: "right", hide: !moneyOn },
-            { key: "s", header: "Status", cell: (i: any) => <Pill status={i.status} /> },
-          ]} />
-      )}
-      {tab === "notes" && (
-        <Card title="Notes about this client">
-          <div className="mb-4 flex gap-2"><Textarea className="min-h-16" placeholder="Write a note for the team" value={comment} onChange={(e) => setComment(e.target.value)} /><Button disabled={!comment.trim()} busy={!!act.busy} onClick={async () => { if (await act.run(() => post(`/clients/${c.id}/comments`, { body: comment }), "Note added")) { setComment(""); q.refetch(); } }}>Add</Button></div>
-          <ErrorNote error={act.err} />
-          <ul className="grid gap-3">
-            {c.comments.map((m: any) => <li key={m.id} className="rounded-lg border border-[var(--line)] p-3"><div className="text-[12.5px] text-[var(--muted)]"><b className="text-[var(--text)]">{m.author}</b> · {fmtDateTime(m.created_at)}</div><RichText className="mt-1 text-[13.5px]" text={m.body} /></li>)}
-            {!c.comments.length && <li className="py-6 text-center text-[13px] text-[var(--muted)]">No notes yet.</li>}
-          </ul>
-        </Card>
-      )}
+        </div>
+        {tab === "overview" && (
+          <div className="grid gap-5 lg:grid-cols-2">
+            <Card title="Hours by month" className="lg:col-span-2">
+              <BarChart title="" data={c.months} x={(m) => new Date(`${m.month}-01T00:00:00`).toLocaleDateString(undefined, { month: "short", year: "2-digit" })} series={[{ key: "minutes", label: "Hours", color: "var(--series-1)" }]} format={(v) => formatMinutes(v)} height={190} />
+            </Card>
+            <Card title="Who works for them" sub="All-time hours, top 8">
+              <RankList format={hrs} rows={c.people.slice(0, 8).map((p: any) => ({ key: p.id, label: <Link to={`/people/${p.id}`} className="hover:underline">{p.name}</Link>, value: p.minutes, sub: `last ${fmtDate(p.last_on, { day: "numeric", month: "short" })}` }))} empty="Nobody has logged hours yet." />
+            </Card>
+            <Card title="About this client" sub={`Added ${fmtDate(c.created_at)}${c.created_by_name ? ` by ${c.created_by_name}` : ""}`}>
+              {c.notes ? <RichText className="text-[13.5px]" text={c.notes} /> : <p className="text-[13px] text-[var(--muted)]">No notes. Add them in Edit, or comment on the right to talk with the team.</p>}
+            </Card>
+          </div>
+        )}
+        {tab === "projects" && (
+          <DataTable rows={c.projects} rowKey={(p: any) => p.id} rowHref={(p: any) => `/projects/${p.id}`} search={false}
+            columns={[
+              { key: "n", header: "Project", cell: (p: any) => p.name, sort: (p: any) => p.name },
+              { key: "t", header: "Type", cell: (p: any) => typeLabel(p) },
+              { key: "pm", header: "PM", cell: (p: any) => p.pm_name ?? "—" },
+              { key: "s", header: "Status", cell: (p: any) => <Pill status={p.status} /> },
+              { key: "h", header: "Hours", cell: (p: any) => <>{hrs(p.logged_minutes)}{p.cap_minutes ? <span className="text-[var(--muted)]"> of {hrs(p.cap_minutes)}</span> : null}</>, align: "right", sort: (p: any) => p.logged_minutes },
+              { key: "r", header: "Rate / price", cell: (p: any) => (p.type === "retainer" ? `${pmoney(p, p.price_minor)}/${p.invoice_frequency ?? "period"}` : p.type === "fixed" ? pmoney(p, p.price_minor) : `${pmoney(p, p.hourly_rate_minor)}/h`), align: "right", hide: !moneyOn },
+              { key: "ar", header: "Average rate", cell: (p: any) => (p.avg_rate_minor != null ? `${pmoney(p, p.avg_rate_minor)}/h` : "—"), sort: (p: any) => Number(p.avg_rate_minor ?? -1), align: "right", hide: !moneyOn },
+            ]} />
+        )}
+        {tab === "invoices" && (
+          <DataTable rows={c.invoices} rowKey={(i: any) => i.id} rowHref={(i: any) => `/invoices/${i.id}`} search={false} empty="No invoices yet."
+            columns={[
+              { key: "n", header: "Number", cell: (i: any) => i.number, sort: (i: any) => i.number },
+              { key: "p", header: "Project", cell: (i: any) => i.project_name },
+              { key: "d", header: "Date", cell: (i: any) => fmtDate(i.issue_date), sort: (i: any) => i.issue_date },
+              { key: "due", header: "Due", cell: (i: any) => fmtDate(i.due_date), sort: (i: any) => i.due_date },
+              { key: "t", header: "Total", cell: (i: any) => pmoney(i, i.total_minor), align: "right", hide: !moneyOn },
+              { key: "pd", header: "Paid", cell: (i: any) => pmoney(i, i.paid_minor), align: "right", hide: !moneyOn },
+              { key: "s", header: "Status", cell: (i: any) => <Pill status={i.status} /> },
+            ]} />
+        )}
+      </div>
+      <RecordActivityPanel base={`/clients/${c.id}`} created={c.created_at} kinds={[["comment", "Comments"], ["change", "Changes"]]} />
       <ClientForm client={edit ? c : null} onClose={() => setEdit(false)} />
-    </>
+    </div>
   );
 }

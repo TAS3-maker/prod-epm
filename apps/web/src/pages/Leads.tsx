@@ -2,7 +2,8 @@ import { ActivityLog } from "../components/ActivityLog";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Globe, Mail, Pencil, Phone, Plus, User, X } from "lucide-react";
+import { ArrowLeftRight, CalendarClock, CalendarDays, Check, Factory, Flag, Globe, Headset, Link2, Mail, MapPin, Package, Pencil, Phone, PhoneCall, Plus, ShieldCheck, Tag, Trophy, User, UserPlus, Wallet, X } from "lucide-react";
+import { Chip, PropRow, RecordActivityPanel, RecordHeader } from "./ProjectParts";
 import { validateCall, validateLead, LEAD_CLOSED, LEAD_MANUAL_STAGES, LEAD_STATUS_LABEL, countryCurrency, countryName, formatMoney, onboardingState } from "@eszy/shared";
 import { get, post, put, qs } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -337,7 +338,7 @@ export function LeadDetail() {
   const canCall = (l.caller_id === uid || isBringer || can("leads.manage")) && !closed && !pending;
   const canStage = canEdit && !closed && !pending;
   const name = (x: string | null) => l.people.find((p: any) => p.id === x)?.name ?? null;
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["lead", id] }); qc.invalidateQueries({ queryKey: ["leads"] }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["lead", id] }); qc.invalidateQueries({ queryKey: ["leads"] }); qc.invalidateQueries({ queryKey: ["record-activity", `/leads/${id}`] }); };
   const run = async (fn: () => Promise<any>, msg: string) => { setBusy(true); setErr(null); try { await fn(); toast(msg); refresh(); } catch (e) { setErr(e); } finally { setBusy(false); } };
   const at = barIndex(l.status);
   const callChecks = validateCall(call);
@@ -361,77 +362,95 @@ export function LeadDetail() {
     ["Added", fmtDateTime(l.created_at)],
   ];
 
+  const tone = LEAD_TONES[l.status] ?? "#64748b";
+  const linkCls = "font-medium text-[var(--brand)] hover:underline dark:text-[var(--accent)]";
   return (
-    <>
-      <PageHeader back={{ to: "/leads", label: "Leads" }} title={l.title}
-        sub={<span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          {(l.contact_name || l.company) && <span className="inline-flex items-center gap-1.5"><User className="size-3.5" />{[l.contact_name, l.company].filter(Boolean).join(" · ")}</span>}
-          {l.email && <a href={`mailto:${l.email}`} className="inline-flex items-center gap-1.5 hover:text-[var(--text)]"><Mail className="size-3.5" />{l.email}</a>}
-          {l.phone && <a href={`tel:${l.phone.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-1.5 hover:text-[var(--text)]"><Phone className="size-3.5" />{l.phone}</a>}
-          {site && <a href={site} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-[var(--text)]"><Globe className="size-3.5" />{l.website}</a>}
-        </span>}
-        actions={<><Pill status={l.status}>{label(l.status)}</Pill>{canEdit && <Button variant="outline" onClick={() => setModal("edit")}><Pencil />Edit</Button>}</>} />
-      <ErrorNote error={err} />
-      {pending && (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f0c36d]/60 bg-[#fff7e6] px-4 py-3 text-[13.5px] text-[#7a4b00] dark:bg-[#7a4b00]/20 dark:text-[#f5d08a]">
-          <span><b>Waiting for approval.</b> Nobody works on this lead until the Sales TL approves it.</span>
-          {can("leads.approve") && <span className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => setModal("reject")}><X />Reject</Button><Button size="sm" onClick={() => setModal("approve")}><Check />Approve</Button></span>}
-        </div>
-      )}
-      {rejected && (
-        <div className="mb-5 rounded-xl border border-[#f3b7a8] bg-[#fdf0ec] px-4 py-3 text-[13.5px] text-[#8a2a16] dark:bg-[#8a2a16]/20 dark:text-[#f5b4a3]">
-          <b>Rejected</b> by {l.reviewer_name ?? "the Sales TL"}{l.reviewed_at ? ` on ${fmtDate(l.reviewed_at)}` : ""}: “{l.rejection_comment}”. A rejected lead is kept with its comment and can't be reopened.
-        </div>
-      )}
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="min-w-0">
+        <RecordHeader back={{ to: "/leads", label: "Leads" }} name={l.title}
+          meta={<>
+            <span className="rounded-full px-2 py-0.5 text-[11.5px] font-bold uppercase tracking-[.03em] text-white" style={{ background: tone }}>{label(l.status)}</span>
+            {(l.contact_name || l.company) && <span className="inline-flex items-center gap-1"><User className="size-3.5" />{[l.contact_name, l.company].filter(Boolean).join(" · ")}</span>}
+            {site && <a href={site} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-[var(--text)]"><Globe className="size-3.5" />{l.website}</a>}
+          </>}
+          actions={<>
+            {l.email && <a href={`mailto:${l.email}`}><Button variant="secondary" size="sm"><Mail />Email</Button></a>}
+            {l.phone && <a href={`tel:${l.phone.replace(/[^\d+]/g, "")}`}><Button variant="secondary" size="sm"><Phone />Call</Button></a>}
+            {canEdit && <Button variant="secondary" size="sm" onClick={() => setModal("edit")}><Pencil />Edit</Button>}
+          </>} />
+        <ErrorNote error={err} />
+        {pending && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f0c36d]/60 bg-[#fff7e6] px-4 py-3 text-[13px] text-[#7a4b00] dark:bg-[#7a4b00]/20 dark:text-[#f5d08a]">
+            <span><b>Waiting for approval.</b> Nobody works on this lead until the Sales TL approves it.</span>
+            {can("leads.approve") && <span className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => setModal("reject")}><X />Reject</Button><Button size="sm" onClick={() => setModal("approve")}><Check />Approve</Button></span>}
+          </div>
+        )}
+        {rejected && (
+          <div className="mb-4 rounded-xl border border-[#f3b7a8] bg-[#fdf0ec] px-4 py-3 text-[13px] text-[#8a2a16] dark:bg-[#8a2a16]/20 dark:text-[#f5b4a3]">
+            <b>Rejected</b> by {l.reviewer_name ?? "the Sales TL"}{l.reviewed_at ? ` on ${fmtDate(l.reviewed_at)}` : ""}: “{l.rejection_comment}”. A rejected lead is kept with its comment and can't be reopened.
+          </div>
+        )}
 
-      {/* The pipeline in one place: where the lead is, moving it, and closing it. */}
-      <Card className="mb-5">
-        <ol className="grid" style={{ gridTemplateColumns: `repeat(${rejected ? 2 : BAR.length}, minmax(0, 1fr))` }} aria-label="Lead stage">
-          {(rejected ? ["pending_approval", "rejected"] : BAR).map((s, i) => {
-            const done = rejected ? i === 0 : l.status !== "lost" && i < at;
-            const now = rejected ? i === 1 : l.status !== "lost" && i === at;
-            const clickable = canStage && (LEAD_MANUAL_STAGES as readonly string[]).includes(s) && !now && !busy;
-            const text = s === "contacted" && l.status === "follow_up" ? "Follow-up" : label(s);
-            return (
-              <li key={s} className="relative flex flex-col items-center">
-                {i > 0 && <span className={cx("absolute right-1/2 top-[13px] h-0.5 w-full", done || now ? "bg-[var(--brand-2)]/60" : "bg-[var(--line)]")} />}
-                <button type="button" disabled={!clickable} title={clickable ? `Move to ${label(s)}` : undefined}
-                  onClick={() => run(() => put(`/leads/${l.id}`, { status: s }), `Moved to ${label(s)}`)}
-                  className={cx("group relative z-[1] flex flex-col items-center gap-1.5 rounded-lg px-1 text-center", clickable && "cursor-pointer")}>
-                  <span className={cx("grid size-7 place-items-center rounded-full text-[12px] font-bold ring-4 ring-[var(--card)] transition",
-                    now ? (s === "rejected" ? "bg-[#fde8e4] text-[#a1301b]" : "bg-brand-gradient text-white shadow") : done ? "bg-[#e2f3ea] text-[#17623f] dark:bg-[#17623f]/40 dark:text-[#8fd8b2]" : "bg-[var(--bg)] text-[var(--muted)] ring-[var(--card)]",
-                    clickable && "group-hover:bg-[var(--brand-soft)] group-hover:text-[var(--brand)]")}>{done ? <Check className="size-3.5" /> : i + 1}</span>
-                  <span className={cx("text-[12.5px] font-semibold leading-tight", now ? "text-[var(--text)]" : done ? "text-[var(--text)]/80" : "text-[var(--muted)]", clickable && "group-hover:text-[var(--brand)]")}>{text}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[12.5px] text-[var(--muted)]">{canStage ? "Calls move a new lead to Contacted or Follow-up. Click a stage to move it by hand." : closed ? "This lead is closed." : pending ? "The pipeline starts once the lead is approved." : ""}</p>
-          {canStage && (
-            <div className="flex flex-wrap gap-2">
-              {["contacted", "follow_up"].includes(l.status) && <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => put(`/leads/${l.id}`, { status: l.status === "follow_up" ? "contacted" : "follow_up" }), l.status === "follow_up" ? "Follow-up done" : "Marked for follow-up")}>{l.status === "follow_up" ? "Follow-up done" : "Needs follow-up"}</Button>}
-              <Button size="sm" variant="secondary" onClick={() => setModal("lost")}>Mark as lost</Button>
-              {canCall && <Button size="sm" onClick={() => setModal("won")}><Check />Mark won</Button>}
-            </div>
-          )}
+        {/* The pipeline: where the lead is, moving it, and closing it. Each stage has its own colour. */}
+        <div className="mb-4 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4">
+          <ol className="scrollbar-none flex gap-1 overflow-x-auto" aria-label="Lead stage">
+            {(rejected ? ["pending_approval", "rejected"] : BAR).map((st, i) => {
+              const done = rejected ? i === 0 : l.status !== "lost" && i < at;
+              const now = rejected ? i === 1 : l.status !== "lost" && i === at;
+              const clickable = canStage && (LEAD_MANUAL_STAGES as readonly string[]).includes(st) && !now && !busy;
+              const text = st === "contacted" && l.status === "follow_up" ? "Follow-up" : SHORT[st] ?? label(st);
+              const c = LEAD_TONES[st] ?? "#64748b";
+              return (
+                <li key={st} className="min-w-[72px] flex-1">
+                  <button type="button" disabled={!clickable} title={clickable ? `Move to ${label(st)}` : undefined}
+                    onClick={() => run(() => put(`/leads/${l.id}`, { status: st }), `Moved to ${label(st)}`)}
+                    className={cx("flex w-full items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[12px] font-semibold transition [&>svg]:shrink-0", clickable && "cursor-pointer hover:brightness-110", !now && !done && "hover:bg-[var(--bg)]")}
+                    style={now ? { background: c, color: "#fff" } : done ? { background: `${c}1f`, color: c } : { color: "var(--muted)", boxShadow: "inset 0 0 0 1px var(--line)" }}>
+                    {done ? <Check className="size-3.5" /> : <span className="size-2 rounded-full" style={{ background: now ? "#fff" : c }} />}{text}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[12.5px] text-[var(--muted)]">{canStage ? "Calls move a new lead along. Click a stage to move it by hand." : closed ? "This lead is closed." : pending ? "The pipeline starts once the lead is approved." : ""}</p>
+            {canStage && (
+              <div className="flex flex-wrap gap-2">
+                {["contacted", "follow_up"].includes(l.status) && <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => put(`/leads/${l.id}`, { status: l.status === "follow_up" ? "contacted" : "follow_up" }), l.status === "follow_up" ? "Follow-up done" : "Marked for follow-up")}>{l.status === "follow_up" ? "Follow-up done" : "Needs follow-up"}</Button>}
+                <Button size="sm" variant="secondary" onClick={() => setModal("lost")}>Mark as lost</Button>
+                {canCall && <Button size="sm" onClick={() => setModal("won")}><Check />Mark won</Button>}
+              </div>
+            )}
+          </div>
+          {l.status === "lost" && <p className="mt-3 rounded-lg bg-[#fde8e4] px-3 py-2 text-[13px] text-[#a1301b]"><b>Lost</b>{l.lost_reason_name ? `: ${l.lost_reason_name}` : ""}{l.lost_note ? `. ${l.lost_note}` : ""}</p>}
         </div>
-        {l.status === "lost" && <p className="mt-3 rounded-lg bg-[#fde8e4] px-3 py-2 text-[13px] text-[#a1301b]"><b>Lost</b>{l.lost_reason_name ? `: ${l.lost_reason_name}` : ""}{l.lost_note ? `. ${l.lost_note}` : ""}</p>}
-        <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-[var(--line)] pt-4 sm:grid-cols-4">
-          <Fact label="Budget">{budget(l, cur) ?? <span className="font-normal text-[var(--muted)]">Not given</span>}</Fact>
-          <Fact label="Priority" tone={l.priority === "high" ? "warn" : undefined}>{l.priority === "high" ? "High" : l.priority === "low" ? "Low" : "Normal"}</Fact>
-          <Fact label="Next follow-up" tone={overdue ? "late" : undefined}>{followUp ? <>{fmtDateTime(l.next_follow_up_at)}{overdue && " · overdue"}</> : <span className="font-normal text-[var(--muted)]">None set</span>}</Fact>
-          <Fact label="Calls">{l.calls.length} <span className="text-[13px] font-normal text-[var(--muted)]">· {ageDays === 0 ? "added today" : `${ageDays} day${ageDays > 1 ? "s" : ""} old`}</span></Fact>
-        </div>
-      </Card>
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="grid content-start gap-5">
+        <div className="grid gap-x-8 border-b border-[var(--line)] pb-4 md:grid-cols-2">
+          <PropRow icon={<UserPlus />} color="#2563eb" label="Brought by">{name(l.bringer_id)}</PropRow>
+          <PropRow icon={<Wallet />} color="#16a34a" label="Budget">{budget(l, cur) ?? <span className="text-[var(--muted)]">Not given</span>}</PropRow>
+          <PropRow icon={<Headset />} color="#0891b2" label="Caller">{canAssign ? <UserPicker value={l.caller_id} empty="Not assigned" onChange={(x) => run(() => post(`/leads/${l.id}/assign`, { callerId: x }), "Caller assigned")} /> : name(l.caller_id) ?? <span className="text-[var(--muted)]">Not assigned</span>}</PropRow>
+          <PropRow icon={<Flag />} color={l.priority === "high" ? "#dc2626" : l.priority === "low" ? "#64748b" : "#ca8a04"} label="Priority"><span className="rounded-full px-2 py-0.5 text-[11.5px] font-bold uppercase text-white" style={{ background: l.priority === "high" ? "#dc2626" : l.priority === "low" ? "#64748b" : "#ca8a04" }}>{l.priority === "high" ? "High" : l.priority === "low" ? "Low" : "Normal"}</span></PropRow>
+          <PropRow icon={<Trophy />} color="#16a34a" label="Converted by">{name(l.converter_id) ?? <span className="text-[var(--muted)]">Not yet</span>}</PropRow>
+          <PropRow icon={<CalendarClock />} color={overdue ? "#dc2626" : "#ea580c"} label="Next follow-up">{followUp ? <span className={cx(overdue && "font-semibold text-[#b4441f]")}>{fmtDateTime(l.next_follow_up_at)}{overdue && " · overdue"}</span> : <span className="text-[var(--muted)]">None set</span>}</PropRow>
+          <PropRow icon={<Tag />} color="#be123c" label="Source">{l.source_name ? <span className="flex flex-wrap gap-1"><Chip text={l.source_name} big />{l.source_detail && <span className="text-[var(--muted)]">{l.source_detail}</span>}</span> : null}</PropRow>
+          <PropRow icon={<PhoneCall />} color="#4f46e5" label="Calls"><b>{l.calls.length}</b> <span className="text-[var(--muted)]">· {ageDays === 0 ? "added today" : `${ageDays} day${ageDays > 1 ? "s" : ""} old`}</span></PropRow>
+          <PropRow icon={<ArrowLeftRight />} color="#0d9488" label="Direction">{l.direction === "outbound" ? "Outbound" : "Inbound"}</PropRow>
+          <PropRow icon={<MapPin />} color="#ea580c" label="Country">{l.country ? countryName(l.country) : null}</PropRow>
+          <PropRow icon={<Factory />} color="#7c3aed" label="Industry">{l.industry_name}</PropRow>
+          <PropRow icon={<Package />} color="#db2777" label="Services">{l.service_names?.length ? <span className="flex flex-wrap gap-1">{l.service_names.map((n: string) => <Chip key={n} text={n} big />)}</span> : null}</PropRow>
+          <PropRow icon={<Mail />} color="#2563eb" label="Email">{l.email ? <a href={`mailto:${l.email}`} className={linkCls}>{l.email}</a> : null}</PropRow>
+          <PropRow icon={<Phone />} color="#0891b2" label="Phone">{l.phone ? <a href={`tel:${l.phone.replace(/[^\d+]/g, "")}`} className={linkCls}>{l.phone}</a> : null}</PropRow>
+          <PropRow icon={<Link2 />} color="#475569" label="ID or profile">{l.external_ref ? (/^https?:\/\//.test(l.external_ref) ? link(l.external_ref, "Open link") : l.external_ref) : null}</PropRow>
+          <PropRow icon={<ShieldCheck />} color="#16a34a" label="Consent">{l.consent ? `Yes${l.consent_at ? `, ${fmtDate(l.consent_at)}` : ""}` : "No"}</PropRow>
+          {l.reviewed_by && !rejected && <PropRow icon={<Check />} color="#16a34a" label="Approved by">{l.reviewer_name}{l.reviewed_at ? <span className="text-[var(--muted)]"> · {fmtDate(l.reviewed_at)}</span> : null}</PropRow>}
+          <PropRow icon={<CalendarDays />} color="#0369a1" label="Added">{fmtDateTime(l.created_at)}</PropRow>
+        </div>
+
+        <div className="mt-5 grid content-start gap-5">
           {["converted", "onboarded"].includes(l.status) && <OnboardingCard lead={l} canAct={isBringer || can("clients.manage")} onChange={refresh} />}
-          <Card title="Calls" sub={canCall ? "Log each call. The outcome moves the lead along." : undefined}>
-            {canCall && (
-              <div className="mb-5 grid gap-3 rounded-xl border border-[var(--line)] bg-[var(--bg)]/50 p-4">
+          {canCall && (
+            <Card title="Log a call" sub="The outcome moves the lead along. Calls show in the activity on the right.">
+              <div className="grid gap-3">
                 <div role="radiogroup" aria-label="Outcome" className="flex flex-wrap gap-1.5">
                   {OUTCOMES.map(([v, t]) => (
                     <button key={v} type="button" role="radio" aria-checked={call.outcome === v} onClick={() => setCall({ ...call, outcome: v })}
@@ -447,52 +466,27 @@ export function LeadDetail() {
                   {call.outcome === "converted" && <span className="text-[13px] text-[var(--muted)]">The lead is marked won and you're recorded as the person who converted it.</span>}
                 </div>
               </div>
-            )}
-            {l.calls.length === 0 ? <p className="text-[13.5px] text-[var(--muted)]">No calls yet.</p> : (
-              <ol className="relative grid gap-4 border-l border-[var(--line)] pl-5">
-                {l.calls.map((c: any) => (
-                  <li key={c.id} className="relative">
-                    <span className="absolute -left-[26.5px] top-1.5 size-3 rounded-full border-2 border-[var(--card)] bg-[var(--brand-2)]" />
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[13.5px]"><b>{c.caller_name}</b> <span className="text-[var(--muted)]">· {fmtDateTime(c.called_at)}</span></span>
-                      <Pill status={c.outcome === "no_answer" ? "draft" : c.outcome === "not_interested" ? "lost" : c.outcome}>{OUTCOMES.find(([v]) => v === c.outcome)?.[1] ?? c.outcome.replace(/_/g, " ")}</Pill>
-                    </div>
-                    {c.notes && <RichText className="mt-1 text-[13.5px]" text={c.notes} />}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </Card>
+            </Card>
+          )}
           {l.notes && <Card title="Notes"><RichText className="text-[13.5px]" text={l.notes} /></Card>}
-          <Card title="Activity" sub="Approval, calls, assignments and changes to this lead."><ActivityLog entity="lead" id={l.id} compact /></Card>
-        </div>
-        <div className="grid content-start gap-5 lg:sticky lg:top-4">
-          <Card title="People">
-            <div className="grid gap-4">
-              <Person name={name(l.bringer_id)} role="Brought by" />
-              <Person name={name(l.caller_id)} role="Caller">
-                {canAssign ? <div className="mt-1"><UserPicker value={l.caller_id} empty="Not assigned" onChange={(x) => run(() => post(`/leads/${l.id}/assign`, { callerId: x }), "Caller assigned")} /></div> : undefined}
-              </Person>
-              <Person name={name(l.converter_id)} role="Converted by" />
-              {l.reviewed_by && !rejected && <Person name={l.reviewer_name} role={`Approved${l.reviewed_at ? ` · ${fmtDate(l.reviewed_at)}` : ""}`} />}
-            </div>
-          </Card>
-          <Card title="Details" actions={canEdit ? <Button size="sm" variant="ghost" onClick={() => setModal("edit")}>Edit</Button> : undefined}>
-            <dl className="grid grid-cols-[118px_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-[13.5px]">
-              {details.map(([k, v]) => (
-                <Fragment key={k}><dt className="text-[var(--muted)]">{k}</dt><dd className={cx("min-w-0 break-words", v == null || v === "" ? "text-[var(--muted)]" : "font-medium")}>{v == null || v === "" ? "—" : v}</dd></Fragment>
-              ))}
-            </dl>
-          </Card>
         </div>
       </div>
+      <RecordActivityPanel base={`/leads/${l.id}`} created={l.created_at} kinds={[["comment", "Comments"], ["call", "Calls"], ["change", "Changes"]]} />
       <LeadForm open={modal === "edit"} onClose={() => setModal(null)} lead={l} />
       <ReviewModal review={modal === "approve" || modal === "reject" ? { lead: { ...l, source_name: l.source_name }, kind: modal } : null} onClose={() => setModal(null)} />
       <WonModal open={modal === "won"} lead={l} onClose={() => setModal(null)} onDone={refresh} />
       <LostModal open={modal === "lost"} lead={l} onClose={() => setModal(null)} onDone={refresh} />
-    </>
+    </div>
   );
 }
+
+/** Short stage names so the whole pipeline fits on one line. */
+const SHORT: Record<string, string> = { pending_approval: "Approval", proposal_sent: "Proposal", negotiation: "Negotiate" };
+/** Lead stage colours, like ClickUp statuses. */
+const LEAD_TONES: Record<string, string> = {
+  pending_approval: "#ca8a04", new: "#2563eb", contacted: "#0891b2", follow_up: "#ea580c", qualified: "#7c3aed", proposal_sent: "#db2777", negotiation: "#c2410c",
+  converted: "#16a34a", onboarded: "#0d9488", lost: "#dc2626", rejected: "#64748b",
+};
 
 /** Won by hand when the proposal is signed: logged as a converted call, so the converter and sales stats stay right. */
 function WonModal({ open, lead: l, onClose, onDone }: { open: boolean; lead: any; onClose: () => void; onDone: () => void }) {

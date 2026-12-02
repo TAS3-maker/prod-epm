@@ -9,16 +9,16 @@ import { cx } from "./ui";
 
 export type Mentionable = { id: string; name: string; has_photo?: boolean; designation?: string | null; on_project?: boolean };
 
-/** People who can be tagged on a project; the project's team comes first. */
-export const useMentionable = (projectId?: string) =>
-  useQuery({ queryKey: ["mentionable", projectId], queryFn: () => get<Mentionable[]>(`/projects/${projectId}/mentionable`), enabled: !!projectId, staleTime: 300_000 });
+/** People who can be tagged: on a project its team comes first; on a client or lead, everyone active. */
+export const useMentionable = (projectId?: string | null) =>
+  useQuery({ queryKey: ["mentionable", projectId ?? "all"], queryFn: () => get<Mentionable[]>(projectId ? `/projects/${projectId}/mentionable` : "/mentionable"), staleTime: 300_000 });
 
 /**
  * A comment box where typing @ opens a list of people, like ClickUp. Picking someone writes "@Full Name" into the text
  * and remembers who it was, so they're tagged even if two people share a first name.
  */
 export function MentionBox({ projectId, value, onChange, onMention, onSubmit, placeholder, className, autoFocus }: {
-  projectId: string; value: string; onChange: (v: string) => void; onMention: (id: string) => void; onSubmit?: () => void;
+  projectId?: string | null; value: string; onChange: (v: string) => void; onMention: (id: string) => void; onSubmit?: () => void;
   placeholder?: string; className?: string; autoFocus?: boolean;
 }) {
   const people = useMentionable(projectId);

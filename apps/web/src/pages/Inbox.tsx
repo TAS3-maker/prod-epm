@@ -86,7 +86,7 @@ export function InboxPage() {
                       <span className={cx("truncate text-[13px]", !r.read_at && "font-bold")}><b>{r.who}</b> <span className="font-normal text-[var(--muted)]">{WHY[r.kind]}</span></span>
                       <span className="shrink-0 text-[11.5px] text-[var(--muted)]">{ago(r.created_at)}</span>
                     </span>
-                    <span className="mt-0.5 block truncate text-[12px] font-medium" style={{ color: k.tone }}>{r.task_title ? `${r.task_title} · ` : ""}{r.project_name}</span>
+                    <span className="mt-0.5 block truncate text-[12px] font-medium" style={{ color: k.tone }}>{r.place_kind && r.place_kind !== "project" ? `${r.place_kind === "lead" ? "Lead" : "Client"}: ` : ""}{r.task_title ? `${r.task_title} · ` : ""}{r.project_name}</span>
                     <span className="mt-0.5 line-clamp-2 text-[12.5px] text-[var(--muted)]">{plainText(r.body)}</span>
                   </span>
                 </button>
@@ -107,7 +107,7 @@ function Thread({ item, onChanged, onUnread }: { item: any; onChanged: () => voi
   const toast = useToast();
   const root = item.parent_id ?? item.comment_id;
   const q = useQuery({ queryKey: ["inbox", "thread", root], queryFn: () => get<any[]>(`/comments/${root}/thread`) });
-  const people = useMentionable(item.project_id);
+  const people = useMentionable(item.project_id ?? null);
   const names = useMemo(() => (people.data ?? []).map((x) => x.name), [people.data]);
   const all = q.data ?? [];
   const head = all.find((c) => c.id === root);
@@ -119,7 +119,8 @@ function Thread({ item, onChanged, onUnread }: { item: any; onChanged: () => voi
   const send = async () => {
     if (!text.trim()) return;
     setBusy(true);
-    try { await post(`/projects/${item.project_id}/comments`, { body: text, parentId: root, mentionIds: ids }); setText(""); setIds([]); toast("Reply posted"); reload(); }
+    const base = item.project_id ? `/projects/${item.project_id}` : item.client_id ? `/clients/${item.client_id}` : `/leads/${item.lead_id}`;
+    try { await post(`${base}/comments`, { body: text, parentId: root, mentionIds: ids }); setText(""); setIds([]); toast("Reply posted"); reload(); }
     catch (e: any) { toast(e?.message ?? "Couldn't send", "err"); } finally { setBusy(false); }
   };
   const Msg = ({ c, big }: { c: any; big?: boolean }) => (
@@ -136,12 +137,13 @@ function Thread({ item, onChanged, onUnread }: { item: any; onChanged: () => voi
     <div className="flex h-full flex-col lg:max-h-[calc(100vh-13rem)]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-5 py-3">
         <div className="min-w-0">
-          <Link to={`/projects/${item.project_id}`} className="block truncate text-[14px] font-bold hover:underline">{item.project_name}</Link>
+          <span className="text-[11px] font-bold uppercase tracking-[.05em] text-[var(--muted)]">{item.place_kind ?? "project"}</span>
+          <Link to={item.place_link ?? `/projects/${item.project_id}`} className="block truncate text-[14px] font-bold hover:underline">{item.project_name}</Link>
           {item.task_title && <span className="flex items-center gap-1 text-[12px] text-[var(--muted)]"><ListTodo className="size-3" />{item.task_title}</span>}
         </div>
         <div className="flex items-center gap-1.5">
           <Button size="sm" variant="ghost" onClick={onUnread}><Circle />Mark unread</Button>
-          <Link to={`/projects/${item.project_id}`} className="rounded-lg px-2.5 py-1.5 text-[12.5px] font-semibold text-[var(--brand)] hover:bg-[var(--bg)] dark:text-white">Open project</Link>
+          <Link to={item.place_link ?? `/projects/${item.project_id}`} className="rounded-lg px-2.5 py-1.5 text-[12.5px] font-semibold text-[var(--brand)] hover:bg-[var(--bg)] dark:text-white">Open {item.place_kind ?? "project"}</Link>
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 scrollbar-thin">
@@ -159,7 +161,7 @@ function Thread({ item, onChanged, onUnread }: { item: any; onChanged: () => voi
       </div>
       <div className="border-t border-[var(--line)] p-3">
         <div className="rounded-xl border border-[var(--line)] px-3 py-2 focus-within:border-[var(--brand)]/50">
-          <MentionBox projectId={item.project_id} value={text} onChange={setText} onMention={(id) => setIds((x) => [...x, id])} onSubmit={send} placeholder={`Reply to ${head?.who ?? "the thread"}. Type @ to mention someone`} className="min-h-12" />
+          <MentionBox projectId={item.project_id ?? null} value={text} onChange={setText} onMention={(id) => setIds((x) => [...x, id])} onSubmit={send} placeholder={`Reply to ${head?.who ?? "the thread"}. Type @ to mention someone`} className="min-h-12" />
           <div className="mt-1 flex items-center justify-between"><span className="text-[11.5px] text-[var(--muted)]">Ctrl+Enter to send</span><Button size="sm" busy={busy} disabled={!text.trim()} onClick={send}><Send />Reply</Button></div>
         </div>
       </div>

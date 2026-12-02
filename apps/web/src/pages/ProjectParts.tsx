@@ -1,10 +1,10 @@
 import { RichEditor, htmlToMd, plainText } from "../components/RichEditor";
 import { phrase } from "../components/ActivityLog";
-import { Fragment, useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AtSign, CheckCircle2, ChevronDown, ChevronsLeft, Tag, CircleDot, ExternalLink, FileText, FileUp, Link2, ListTodo, MessageSquare, MoveRight, Paperclip, Pencil, Plus, Send, Trash2, Undo2, Users, X,
+  ArrowLeft, AtSign, CheckCircle2, ChevronDown, ChevronsLeft, PhoneCall, Tag, CircleDot, ExternalLink, FileText, FileUp, Link2, ListTodo, MessageSquare, MoveRight, Paperclip, Pencil, Plus, Send, Trash2, Undo2, Users, X,
 } from "lucide-react";
 import { api, del, download, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -275,6 +275,7 @@ const CHANGE_LABEL: Record<string, string> = {
   "project.links": "added a link", "project.note_create": "added a note", "project.notes": "added a note", "project.trackers": "added a tracker", "project.members": "changed the team",
   "project.task_create": "added a task", "project.stage_update": "moved the project", "project.status_update": "changed the status",
 };
+const CALL_WORD: Record<string, string> = { no_answer: "No answer", interested: "Interested", not_interested: "Not interested", follow_up: "Follow up", converted: "Won" };
 const FIELD: Record<string, string> = { pm_user_id: "main PM", delivery_date: "delivery date", start_date: "start date", hourly_rate_minor: "hourly rate", billing_cap_minutes: "billing cap", assignee: "assignee" };
 const STATUS_WORD: Record<string, string> = { todo: "To do", in_progress: "In progress", review: "In review", done: "Done" };
 const val = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : Array.isArray(v) ? v.join(", ") || "—" : typeof v === "object" ? JSON.stringify(v) : STATUS_WORD[String(v)] ?? String(v));
@@ -283,7 +284,7 @@ const time = (at: string) => new Date(at).toLocaleTimeString(undefined, { hour: 
 
 /** Sheets submitted on the project with what people wrote, who approved or sent them back, task and team changes, and comments. */
 export function ActivityFeed({ items: everything, compact, onDelete, taskView, projectId, onReply, onChanged }: {
-  items: any[]; compact?: boolean; onDelete?: (a: any) => void; taskView?: boolean; projectId?: string; onReply?: (a: any) => void; onChanged?: () => void;
+  items: any[]; compact?: boolean; onDelete?: (a: any) => void; taskView?: boolean; projectId?: string | null; onReply?: (a: any) => void; onChanged?: () => void;
 }) {
   const { me, can } = useSession();
   const [shown, setShown] = useState(30);
@@ -356,6 +357,7 @@ function Icon({ a }: { a: any }) {
   const [I, tone] = a.kind === "sheet"
     ? a.action === "approved" ? [CheckCircle2, "bg-[#e3f3ea] text-[#1c6b3f]"] : a.action === "rejected" ? [Undo2, "bg-[#fbe9e2] text-[#9c3a19]"] : [Send, "bg-[#e8f0fb] text-[#2a5db0]"]
     : a.kind === "comment" ? [MessageSquare, "bg-[var(--brand-soft)] text-[var(--brand)]"]
+      : a.kind === "call" ? [PhoneCall, a.action === "converted" ? "bg-[#e3f3ea] text-[#1c6b3f]" : a.action === "not_interested" ? "bg-[#fbe9e2] text-[#9c3a19]" : "bg-[#e8f0fb] text-[#2a5db0]"]
       : a.action === "project.team" ? [Users, "bg-[#f1ecfb] text-[#5b3fb0]"] : a.action?.startsWith("task.") ? [ListTodo, "bg-[#fdf3e1] text-[#8a5a00]"]
         : a.action === "project.stage" ? [MoveRight, "bg-[#fdf3e1] text-[#8a5a00]"] : a.action?.startsWith("file") || a.action === "link.add" ? [Paperclip, "bg-black/5 text-[var(--text)]"] : [CircleDot, "bg-black/5 text-[var(--muted)]"];
   return <span className={cx("relative z-[1] mt-1 grid size-8 shrink-0 place-items-center rounded-full ring-4 ring-[var(--card)]", tone)}><I className="size-4" /></span>;
@@ -365,6 +367,7 @@ function Headline({ a, taskView }: { a: any; taskView?: boolean }) {
     if (a.action === "submitted") return <span className="text-[var(--muted)]">submitted the sheet for {fmtDate(a.date)} with <b className="text-[var(--text)] tabnum">{hrs(a.minutes)}</b> {taskView ? "on this task" : "here"}</span>;
     return <span className="text-[var(--muted)]">{a.action === "approved" ? "approved" : "sent back"} <b className="text-[var(--text)]">{a.for}</b>’s sheet for {fmtDate(a.date)} ({hrs(a.minutes)})</span>;
   }
+  if (a.kind === "call") return <span className="text-[var(--muted)]">logged a call: <b className="text-[var(--text)]">{CALL_WORD[a.action] ?? String(a.action).replace(/_/g, " ")}</b>{a.next_follow_up_at ? <> · follow up {fmtDate(a.next_follow_up_at)}</> : null}</span>;
   if (a.kind === "comment") return <span className="text-[var(--muted)]">{a.task && !taskView ? <>commented on <b className="text-[var(--text)]">{a.task}</b></> : "commented"}</span>;
   const d = a.data ?? {};
   if (a.action === "project.stage" && d.changes?.stage) return <span className="text-[var(--muted)]">moved the project from <b className="text-[var(--text)]">{val(d.changes.stage[0])}</b> to <b className="text-[var(--text)]">{val(d.changes.stage[1])}</b></span>;
@@ -373,10 +376,11 @@ function Headline({ a, taskView }: { a: any; taskView?: boolean }) {
   if (a.action === "task.create") return <span className="text-[var(--muted)]">added the task <b className="text-[var(--text)]">{d.title}</b></span>;
   if (a.action === "task.update") return <span className="text-[var(--muted)]">updated <b className="text-[var(--text)]">{d.title}</b></span>;
   if ((a.action === "file.add" || a.action === "link.add" || a.action === "file.remove") && d.name) return <span className="text-[var(--muted)]">{CHANGE_LABEL[a.action]} <b className="text-[var(--text)]">{d.name}</b></span>;
-  return <span className="text-[var(--muted)]">{CHANGE_LABEL[a.action] ?? phrase({ ...a, entity_name: "x" })}</span>;
+  return <span className="text-[var(--muted)]">{CHANGE_LABEL[a.action] ?? (a.entity ? phrase(a) : phrase({ ...a, entity_name: "x" }))}</span>;
 }
 function Body({ a, compact, taskView, names }: { a: any; compact?: boolean; taskView?: boolean; names?: string[] }) {
   if (a.kind === "comment") return <RichText className="mt-1" text={a.body} mentions={names} />;
+  if (a.kind === "call") return a.body ? <RichText className="mt-1 rounded-lg border-l-2 border-[#2a5db0]/30 bg-[var(--bg)]/70 px-3 py-1.5" text={a.body} /> : null;
   if (a.kind === "sheet" && a.action === "submitted" && a.entries?.length) {
     const list = compact ? a.entries.slice(0, 2) : a.entries;
     return (
@@ -514,6 +518,85 @@ export function ProjectCommentsPanel({ project: p }: { project: any }) {
             placeholder={replyTo ? `Reply to ${replyTo.who}…` : "Write a comment. Type @ to mention someone"} className="min-h-14 p-1" />
           <div className="mt-1 flex items-center justify-between gap-2">
             {replyTo ? <span className="text-[12px] text-[var(--muted)]">Ctrl+Enter to send</span> : <Select className="h-8 w-48 min-w-0 text-[12.5px]" value={about} onChange={(e) => setAbout(e.target.value)} aria-label="About"><option value="">About the project</option>{p.tasks.map((t: any) => <option key={t.id} value={t.id}>Task: {t.title}</option>)}</Select>}
+            <Button size="sm" busy={!!act.busy} disabled={!comment.trim()} onClick={send}><Send />{replyTo ? "Reply" : "Comment"}</Button>
+          </div>
+        </div>
+        <ErrorNote error={act.err} />
+      </div>
+    </aside>
+  );
+}
+
+/** One row of a ClickUp-style property list: a coloured icon, the label, then the value. */
+export function PropRow({ icon, label, color, children }: { icon: ReactNode; label: string; color: string; children: ReactNode }) {
+  return (
+    <div className="grid min-w-0 grid-cols-[140px_minmax(0,1fr)] items-center gap-2 py-[5px]">
+      <span className="flex items-center gap-2 whitespace-nowrap text-[13px] text-[var(--muted)]">
+        <span className="grid size-6 shrink-0 place-items-center rounded-md [&>svg]:size-3.5" style={{ background: `${color}1a`, color }}>{icon}</span>{label}
+      </span>
+      <div className="min-w-0 truncate text-[13px]">{children ?? <span className="text-[var(--muted)]">—</span>}</div>
+    </div>
+  );
+}
+
+/** The top of a record page (client, lead): back link, a coloured badge, the name, what it is, and buttons. */
+export function RecordHeader({ back, name, tone, meta, actions }: { back: { to: string; label: string }; name: string; tone?: string; meta?: ReactNode; actions?: ReactNode }) {
+  const letters = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "?";
+  return (
+    <>
+      <Link to={back.to} className="mb-3 inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--muted)] hover:text-[var(--text)]"><ArrowLeft className="size-3.5" />{back.label}</Link>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl text-[15px] font-bold text-white" style={{ background: tone ?? toneFor(name) }}>{letters}</span>
+          <div className="min-w-0">
+            <h1 className="truncate text-[20px] font-bold leading-tight tracking-[-0.02em]" title={name}>{name}</h1>
+            {meta && <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] text-[var(--muted)]">{meta}</div>}
+          </div>
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      </div>
+    </>
+  );
+}
+
+/**
+ * The same activity panel as on a project, for a client or a lead: comments with @mentions, replies and reactions,
+ * calls (leads), and every change. Sits on the right of the page, like ClickUp's.
+ */
+export function RecordActivityPanel({ base, created, kinds }: { base: string; created?: string; kinds: [string, string][] }) {
+  const qc = useQueryClient();
+  const [kind, setKind] = useState("all");
+  const [comment, setComment] = useState("");
+  const [mentionIds, setMentionIds] = useState<string[]>([]);
+  const [replyTo, setReplyTo] = useState<any>(null);
+  const act = useAction();
+  const q = useQuery({ queryKey: ["record-activity", base], queryFn: () => get<any[]>(`${base}/activity`) });
+  const items = useMemo(() => (q.data ?? []).filter((a) => kind === "all" || a.kind === kind), [q.data, kind]);
+  const refresh = () => qc.invalidateQueries({ queryKey: ["record-activity", base] });
+  const send = async () => {
+    if (comment.trim() && await act.run(() => post(`${base}/comments`, { body: comment, parentId: replyTo?.id ?? null, mentionIds }), replyTo ? "Reply posted" : "Comment posted")) {
+      setComment(""); setMentionIds([]); setReplyTo(null); refresh();
+    }
+  };
+  return (
+    <aside className="flex min-h-[420px] flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)] xl:sticky xl:top-20 xl:h-[calc(100vh-8.5rem)]">
+      <header className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
+        <h2 className="text-[13.5px] font-bold">Activity {created && <span className="ml-1 text-[12.5px] font-normal text-[var(--muted)]">Created {new Date(created).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>}</h2>
+        <span className="text-[12px] text-[var(--muted)] tabnum">{items.length}</span>
+      </header>
+      <div className="border-b border-[var(--line)] px-3 py-2">
+        <Segmented<string> value={kind} onChange={setKind} options={[{ id: "all", label: "All" }, ...kinds.map(([id, label]) => ({ id, label }))]} />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 scrollbar-thin">
+        {q.isLoading ? <Spinner /> : items.length ? <ActivityFeed items={items} projectId={null} onReply={setReplyTo} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} /> : <p className="py-8 text-center text-[13px] text-[var(--muted)]">Nothing here yet. Write the first comment below.</p>}
+      </div>
+      <div className="border-t border-[var(--line)] bg-[var(--bg)]/40 p-3">
+        <div className="rounded-xl border border-[var(--line)] bg-[var(--card)] p-2 focus-within:border-[var(--brand)]/50">
+          {replyTo && <ReplyingTo a={replyTo} onCancel={() => setReplyTo(null)} />}
+          <MentionBox projectId={null} value={comment} onChange={setComment} onMention={(id) => setMentionIds((m) => [...m, id])} onSubmit={send} autoFocus={!!replyTo} key={replyTo?.id ?? "new"}
+            placeholder={replyTo ? `Reply to ${replyTo.who}…` : "Write a comment. Type @ to mention someone"} className="min-h-14 p-1" />
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <span className="text-[12px] text-[var(--muted)]">Ctrl+Enter to send</span>
             <Button size="sm" busy={!!act.busy} disabled={!comment.trim()} onClick={send}><Send />{replyTo ? "Reply" : "Comment"}</Button>
           </div>
         </div>
