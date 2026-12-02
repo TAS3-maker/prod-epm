@@ -518,10 +518,30 @@ export function ProjectCommentsPanel({ project: p }: { project: any }) {
   // Replying to a sheet or change tags the person it's about, so it reaches their Inbox.
   const startReply = (a: any) => { setReplyTo(a); if (a.tag) { setComment(`@${a.tag.name} `); setMentionIds([a.tag.id]); } };
   const act = useAction();
-  const q = useQuery({ queryKey: ["activity", p.id, null, 200], queryFn: () => get<any[]>(`/projects/${p.id}/activity?limit=200`) });
-  const items = useMemo(() => (q.data ?? []).filter((a) => kind === "all" || (kind === "sheets" ? a.kind === "sheet" : kind === "comments" ? a.kind === "comment" : a.kind === "change")), [q.data, kind]);
+  const q = useQuery({ queryKey: ["activity", p.id, about || null, about ? 500 : 200], queryFn: () => get<any[]>(`/projects/${p.id}/activity?limit=${about ? 500 : 200}${about ? `&taskId=${about}` : ""}`), placeholderData: (prev: any) => prev });
+  // Picking a task in "About" narrows the panel to that task: its comments, and the sheet entries people logged on
+  // it (hours, date and what they wrote), so the task's whole story is in one place.
+  const task = about ? p.tasks.find((t: any) => t.id === about) : null;
+  const scoped = useMemo(() => {
+    const all = q.data ?? [];
+    if (!about) return all;
+    return all.flatMap((a: any) => {
+      if (a.kind === "comment") return a.task_id === about ? [a] : [];
+      if (a.kind === "change") return a.data?.taskId === about ? [a] : [];
+      if (a.kind === "sheet" && a.action === "submitted") {
+        const entries = (a.entries ?? []).filter((e: any) => e.task_id === about);
+        return entries.length ? [{ ...a, entries, minutes: entries.reduce((m: number, e: any) => m + e.minutes, 0) }] : [];
+      }
+      return [];
+    });
+  }, [q.data, about]);
+  const taskLog = useMemo(() => {
+    const e = scoped.filter((a: any) => a.kind === "sheet").flatMap((a: any) => a.entries ?? []);
+    return { minutes: e.reduce((m: number, x: any) => m + x.minutes, 0), entries: e.length, people: new Set(scoped.filter((a: any) => a.kind === "sheet").map((a: any) => a.user_id)).size };
+  }, [scoped]);
+  const items = useMemo(() => scoped.filter((a) => kind === "all" || (kind === "sheets" ? a.kind === "sheet" : kind === "comments" ? a.kind === "comment" : a.kind === "change")), [scoped, kind]);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["activity", p.id] }); qc.invalidateQueries({ queryKey: ["project", p.id] }); };
-  const scroller = useStickToBottom([items.length, items[0]?.id, kind]);
+  const scroller = useStickToBottom([items.length, items[0]?.id, kind, about]);
   const send = async () => {
     if (comment.trim() && await act.run(() => post(`/projects/${p.id}/comments`, { body: replyTo?.quote ? `> ${replyTo.quote}\n\n${comment}` : comment, taskId: about || null, parentId: replyTo?.kind === "comment" ? replyTo.id : null, mentionIds }), replyTo ? "Reply posted" : "Comment posted")) {
       setComment(""); setMentionIds([]); setReplyTo(null); refresh();
@@ -536,6 +556,13 @@ export function ProjectCommentsPanel({ project: p }: { project: any }) {
       <div className="border-b border-[var(--line)] px-3 py-2">
         <Segmented<"all" | "comments" | "sheets" | "changes"> value={kind} onChange={setKind} options={[{ id: "all", label: "All" }, { id: "comments", label: "Comments" }, { id: "sheets", label: "Sheets" }, { id: "changes", label: "Changes" }]} />
       </div>
+      {task && (
+        <div className="flex items-center gap-2 border-b border-[var(--line)] bg-[var(--brand-soft)]/50 px-4 py-2 text-[12.5px]">
+          <ListTodo className="size-4 shrink-0 text-[var(--brand)]" />
+          <span className="min-w-0 flex-1"><b className="block truncate">{task.title}</b><span className="text-[var(--muted)]">{hrs(taskLog.minutes)} logged in {taskLog.entries} {taskLog.entries === 1 ? "entry" : "entries"}{taskLog.people ? ` by ${taskLog.people} ${taskLog.people === 1 ? "person" : "people"}` : ""}</span></span>
+          <button type="button" onClick={() => setAbout("")} className="shrink-0 rounded-md px-2 py-1 font-semibold text-[var(--brand)] hover:bg-[var(--card)] dark:text-white">Whole project</button>
+        </div>
+      )}
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-3 scrollbar-thin">
         {q.isLoading ? <Spinner /> : items.length ? <ActivityFeed chat items={items} projectId={p.id} onReply={startReply} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} /> : <p className="py-8 text-center text-[13px] text-[var(--muted)]">Nothing here yet.</p>}
       </div>
