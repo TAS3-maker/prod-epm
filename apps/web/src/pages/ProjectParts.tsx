@@ -51,9 +51,9 @@ export function ProjectPeople({ project: p, onChange }: { project: any; onChange
 
   return (
     <>
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid items-start gap-4 md:grid-cols-3 [&>*]:min-w-0">
         {(["pm", "tl", "member"] as Role[]).map((r) => (
-          <section key={r} className="rounded-2xl border border-[var(--line)] bg-[var(--card)]">
+          <section key={r} className="min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--card)]">
             <header className="flex items-center justify-between border-b border-[var(--line)] px-5 py-3.5">
               <div>
                 <h3 className="text-[13.5px] font-bold">{ROLE[r].title}</h3>
@@ -64,7 +64,7 @@ export function ProjectPeople({ project: p, onChange }: { project: any; onChange
                   className="grid size-9 place-items-center rounded-full text-[var(--brand)] hover:bg-[var(--brand-soft)]"><Plus className="size-5" /></button>
               )}
             </header>
-            <div className="flex min-h-[88px] flex-wrap content-start gap-2.5 p-4">
+            <div className="scrollbar-thin flex max-h-[320px] min-h-[88px] flex-wrap content-start gap-2 overflow-y-auto p-4">
               {lists[r].map((m: any) => (
                 <span key={m.id} className="group relative">
                   <Link to={`/people/${m.id}`} title={`${m.name}${m.id === p.pm_user_id && r === "pm" ? " (main PM)" : ""}`} className="flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--bg)] py-1 pl-1 pr-3 text-[13px] font-semibold hover:border-[var(--brand)]/50">
@@ -635,8 +635,10 @@ export function Chip({ text, tone, big }: { text: string; tone?: string; big?: b
 export function PillSelect({ value, tone, options, onChange, label, disabled }: { value: string; tone: string; options: [string, string][]; onChange: (v: string) => void; label: string; disabled?: boolean }) {
   return (
     <span className="relative inline-flex max-w-full items-center">
+      {/* Colour, size and weight are set inline: the page-wide "select inherits its font and colour" rule would win over classes. */}
       <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}
-        className="h-7 max-w-full cursor-pointer appearance-none truncate rounded-md pl-6 pr-7 text-[12px] font-bold uppercase tracking-[.03em] text-white outline-none transition hover:brightness-110 focus-visible:ring-2 focus-visible:ring-offset-1 disabled:cursor-default" style={{ background: tone }}>
+        className="h-7 max-w-full cursor-pointer appearance-none truncate rounded-full pl-6 pr-7 uppercase tracking-[.04em] shadow-[inset_0_-1px_0_rgba(0,0,0,.12),0_1px_2px_rgba(0,0,0,.08)] outline-none transition hover:brightness-110 focus-visible:ring-2 focus-visible:ring-offset-1 disabled:cursor-default disabled:hover:brightness-100"
+        style={{ background: tone, color: "#fff", fontSize: 11.5, fontWeight: 700, lineHeight: "28px" }}>
         {options.map(([v, l]) => <option key={v} value={v} className="bg-[var(--card)] normal-case text-[var(--text)]">{l}</option>)}
       </select>
       <span className="pointer-events-none absolute left-2 size-2.5 rounded-full border-2 border-white/90" />
