@@ -1345,3 +1345,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 export const useToast = () => useContext(ToastCtx);
+
+/**
+ * The average rate (revenue ÷ approved hours) stands out the same way everywhere it's shown: a gold pill,
+ * so it's the first number the eye finds in a table or a details list.
+ */
+export function RateBadge({ value, big }: { value: ReactNode | null | undefined; big?: boolean }) {
+  if (value === null || value === undefined || value === "" || value === "—") return <span className="text-[var(--muted)]">—</span>;
+  return (
+    <span className={cx("inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#fef3c7] font-bold text-[#92400e] ring-1 ring-[#f59e0b]/35 tabnum dark:bg-[#f59e0b]/15 dark:text-[#fcd34d]",
+      big ? "px-3 py-1 text-[15px]" : "px-2 py-0.5 text-[12.5px]")}>
+      <svg viewBox="0 0 24 24" className={big ? "size-4" : "size-3"} fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M22 7 13.5 15.5 8.5 10.5 2 17" /><path d="M16 7h6v6" /></svg>
+      {value}
+    </span>
+  );
+}

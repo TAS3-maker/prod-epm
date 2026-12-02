@@ -1,3 +1,4 @@
+import { RateBadge } from "../components/ui";
 import { projectMoney, typeLabel } from "./Projects";
 import { ActivityLog } from "../components/ActivityLog";
 import { useState } from "react";
@@ -36,7 +37,7 @@ export function Clients() {
     { key: "p", header: "Projects", cell: (c) => <>{c.active_projects}<span className="text-[var(--muted)]"> / {c.project_count}</span></>, sort: (c) => c.project_count, align: "right" },
     { key: "h", header: "Hours", cell: (c) => hrs(c.logged_minutes), sort: (c) => c.logged_minutes, align: "right", optional: true },
     { key: "o", header: "Outstanding", cell: (c) => (c.outstanding?.length ? <span className="font-semibold text-[#9c3a19]">{fmtAmounts(c.outstanding)}</span> : "—"), sort: (c) => amountsSort(c.outstanding), align: "right", hide: !moneyOn },
-    { key: "ar", header: "Average rate", cell: (c) => fmtAmounts(c.avg_rates, "—", "/h"), sort: (c) => amountsSort(c.avg_rates), align: "right", hide: !moneyOn },
+    { key: "ar", header: "Average rate", cell: (c) => <RateBadge value={c.avg_rates?.length ? fmtAmounts(c.avg_rates, "—", "/h") : null} />, sort: (c) => amountsSort(c.avg_rates), align: "right", hide: !moneyOn },
   ];
   return (
     <>
@@ -181,7 +182,7 @@ export function ClientDetail() {
           <PropRow icon={<MapPin />} color="#ea580c" label="Country">{countryName(c.country)}{c.state ? `, ${c.state}` : ""}</PropRow>
           {moneyOn && <PropRow icon={<Wallet />} color={c.totals.outstanding?.length ? "#dc2626" : "#16a34a"} label="Outstanding">{c.totals.outstanding?.length ? <b className="text-[#b4441f]">{fmtAmounts(c.totals.outstanding, "")}</b> : <span className="font-semibold text-[#17623f] dark:text-[#8fd8b2]">Nothing owed</span>}</PropRow>}
           <PropRow icon={<FileText />} color="#64748b" label={taxIdInfo(c.country).label}>{tax}</PropRow>
-          {moneyOn && <PropRow icon={<Percent />} color="#ca8a04" label="Average rate">{fmtAmounts(c.totals.avg_rates, "—", "/h")} {c.totals.approved_minutes ? <span className="text-[var(--muted)]">· {hrs(c.totals.approved_minutes)} approved</span> : null}</PropRow>}
+          {moneyOn && <PropRow icon={<Percent />} color="#ca8a04" label="Average rate"><RateBadge value={c.totals.avg_rates?.length ? fmtAmounts(c.totals.avg_rates, "—", "/h") : null} /> {c.totals.approved_minutes ? <span className="text-[var(--muted)]">· {hrs(c.totals.approved_minutes)} approved</span> : null}</PropRow>}
           <PropRow icon={<Target />} color="#9333ea" label="From lead">{c.lead_id ? <Link to={`/leads/${c.lead_id}`} className={linkCls}>{c.lead_title ?? "Open lead"}</Link> : "Created directly"}</PropRow>
           <PropRow icon={<CalendarClock />} color="#0369a1" label="Due days">{c.due_days != null ? `${c.due_days} days` : null}</PropRow>
           {(c.source_name || c.account_name) && <PropRow icon={<Tag />} color="#be123c" label="Source"><span className="flex flex-wrap gap-1">{[c.source_name, c.account_name].filter(Boolean).map((t: string) => <Chip key={t} text={t} big />)}</span></PropRow>}
@@ -216,7 +217,7 @@ export function ClientDetail() {
               { key: "s", header: "Status", cell: (p: any) => <Pill status={p.status} /> },
               { key: "h", header: "Hours", cell: (p: any) => <>{hrs(p.logged_minutes)}{p.cap_minutes ? <span className="text-[var(--muted)]"> of {hrs(p.cap_minutes)}</span> : null}</>, align: "right", sort: (p: any) => p.logged_minutes },
               { key: "r", header: "Rate / price", cell: (p: any) => (p.type === "retainer" ? `${pmoney(p, p.price_minor)}/${p.invoice_frequency ?? "period"}` : p.type === "fixed" ? pmoney(p, p.price_minor) : `${pmoney(p, p.hourly_rate_minor)}/h`), align: "right", hide: !moneyOn },
-              { key: "ar", header: "Average rate", cell: (p: any) => (p.avg_rate_minor != null ? `${pmoney(p, p.avg_rate_minor)}/h` : "—"), sort: (p: any) => Number(p.avg_rate_minor ?? -1), align: "right", hide: !moneyOn },
+              { key: "ar", header: "Average rate", cell: (p: any) => <RateBadge value={p.avg_rate_minor != null ? `${pmoney(p, p.avg_rate_minor)}/h` : null} />, sort: (p: any) => Number(p.avg_rate_minor ?? -1), align: "right", hide: !moneyOn },
             ]} />
         )}
         {tab === "invoices" && (

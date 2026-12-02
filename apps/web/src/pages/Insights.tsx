@@ -1,3 +1,4 @@
+import { RateBadge } from "../components/ui";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -38,7 +39,7 @@ export function Performance() {
               { key: "b", header: "Billable", cell: (p: any) => hrs(p.billable_minutes), align: "right", sort: (p: any) => p.billable_minutes, text: (p: any) => String(p.billable_minutes / 60) },
               { key: "nb", header: "Non-billable", cell: (p: any) => hrs(p.non_billable_minutes), align: "right", sort: (p: any) => p.non_billable_minutes },
               { key: "d", header: "Daily average", cell: (p: any) => hrs(p.daily_average_minutes), align: "right", sort: (p: any) => p.daily_average_minutes },
-              { key: "rate", header: "Rate", cell: (p: any) => (p.rate_minor ? `${money(p.rate_minor)}/h` : "—"), align: "right", sort: (p: any) => Number(p.rate_minor ?? 0), hide: !m, text: (p: any) => String(Number(p.rate_minor ?? 0) / 100) },
+              { key: "rate", header: "Average rate", cell: (p: any) => <RateBadge value={p.rate_minor ? `${money(p.rate_minor)}/h` : null} />, align: "right", sort: (p: any) => Number(p.rate_minor ?? 0), hide: !m, text: (p: any) => String(Number(p.rate_minor ?? 0) / 100) },
               { key: "rev", header: "Revenue", cell: (p: any) => money(p.revenue_minor), align: "right", sort: (p: any) => Number(p.revenue_minor), hide: !m, text: (p: any) => String(Number(p.revenue_minor) / 100) },
               { key: "c", header: "Cost", cell: (p: any) => money(p.cost_minor), align: "right", sort: (p: any) => Number(p.cost_minor), hide: !m, text: (p: any) => String(Number(p.cost_minor) / 100) },
             ]} />
@@ -99,23 +100,23 @@ export function Rates({ embedded = false }: { embedded?: boolean }) {
             columns={[
               { key: "n", header: "Project", cell: (r: any) => <>{r.name} <Pill status={r.status} /></>, sort: (r: any) => r.name, text: (r: any) => r.name },
               { key: "t", header: "Type", cell: (r: any) => <span className="text-[13px]">{r.type === "fixed" ? "Fixed" : `Hourly, ${r.billing_type}`}</span> },
+              { key: "r", header: "Average rate", cell: (r: any) => <RateBadge value={r.rate_minor ? `${money(r.rate_minor)}/h` : null} />, align: "right", sort: (r: any) => Number(r.rate_minor ?? 0) },
               { key: "rv", header: "Revenue", cell: (r: any) => money(r.revenue_minor), align: "right", sort: (r: any) => Number(r.revenue_minor), text: (r: any) => String(Number(r.revenue_minor) / 100) },
               { key: "h", header: "Approved hours", cell: (r: any) => hrs(r.minutes), align: "right", sort: (r: any) => r.minutes },
-              { key: "r", header: "Rate", cell: (r: any) => <b>{r.rate_minor ? `${money(r.rate_minor)}/h` : "—"}</b>, align: "right", sort: (r: any) => Number(r.rate_minor ?? 0) },
               { key: "c", header: "Team cost", cell: (r: any) => money(r.labour_cost_minor), align: "right", sort: (r: any) => Number(r.labour_cost_minor) },
               { key: "e", header: "Expenses", cell: (r: any) => money(r.expenses_minor), align: "right", sort: (r: any) => Number(r.expenses_minor) },
               { key: "pr", header: "Profit", cell: (r: any) => <span className={`font-semibold ${r.profit_minor < 0 ? "text-[#9c3a19]" : "text-[#17623f] dark:text-[#8fd8b2]"}`}>{money(r.profit_minor)}</span>, align: "right", sort: (r: any) => Number(r.profit_minor), text: (r: any) => String(Number(r.profit_minor) / 100) },
             ]} />
-          <Card title="Best rates"><RankList format={(v) => `${money(v)}/h`} rows={rows.filter((r) => r.rate_minor).sort((a, b) => b.rate_minor - a.rate_minor).slice(0, 8).map((r) => ({ key: r.project_id, label: <Link to={`/projects/${r.project_id}`} className="hover:underline">{r.name}</Link>, value: Number(r.rate_minor) }))} /></Card>
+          <Card title="Best average rates"><RankList color="#f59e0b" format={(v) => `${money(v)}/h`} rows={rows.filter((r) => r.rate_minor).sort((a, b) => b.rate_minor - a.rate_minor).slice(0, 8).map((r) => ({ key: r.project_id, label: <Link to={`/projects/${r.project_id}`} className="hover:underline">{r.name}</Link>, value: Number(r.rate_minor) }))} /></Card>
         </div>
       )) : (c.isLoading ? <Spinner /> : (
         <DataTable dateFilter={false} rows={c.data} rowKey={(r: any) => r.client_id} rowHref={(r: any) => `/clients/${r.client_id}`} exportName="client-rates"
           columns={[
             { key: "n", header: "Client", cell: (r: any) => r.name, sort: (r: any) => r.name, text: (r: any) => r.name },
             { key: "p", header: "Projects", cell: (r: any) => r.projects, align: "right", sort: (r: any) => r.projects },
+            { key: "r", header: "Average rate", cell: (r: any) => <RateBadge value={r.rate_minor ? `${money(r.rate_minor)}/h` : null} />, align: "right", sort: (r: any) => Number(r.rate_minor ?? 0) },
             { key: "rv", header: "Revenue", cell: (r: any) => money(r.revenue_minor), align: "right", sort: (r: any) => Number(r.revenue_minor) },
             { key: "h", header: "Hours", cell: (r: any) => hrs(r.minutes), align: "right", sort: (r: any) => r.minutes },
-            { key: "r", header: "Rate", cell: (r: any) => <b>{r.rate_minor ? `${money(r.rate_minor)}/h` : "—"}</b>, align: "right", sort: (r: any) => Number(r.rate_minor ?? 0) },
             { key: "c", header: "Cost", cell: (r: any) => money(r.cost_minor), align: "right", sort: (r: any) => Number(r.cost_minor) },
           ]} />
       ))}
