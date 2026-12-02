@@ -551,7 +551,10 @@ export function ProjectCommentsPanel({ project: p }: { project: any }) {
     const e = scoped.filter((a: any) => a.kind === "sheet").flatMap((a: any) => a.entries ?? []);
     return { minutes: e.reduce((m: number, x: any) => m + x.minutes, 0), entries: e.length, people: new Set(scoped.filter((a: any) => a.kind === "sheet").map((a: any) => a.user_id)).size };
   }, [scoped]);
-  const items = useMemo(() => scoped.filter((a) => kind === "all" || (kind === "sheets" ? a.kind === "sheet" : kind === "comments" ? a.kind === "comment" : a.kind === "change")), [scoped, kind]);
+  // "Comments" also shows what people wrote on their sheets (with date and hours): those notes are how the team
+  // talks about the work, so they belong next to typed comments.
+  const wrote = (a: any) => a.kind === "sheet" && a.action === "submitted" && (a.entries ?? []).some((e: any) => e.description?.trim());
+  const items = useMemo(() => scoped.filter((a) => kind === "all" || (kind === "sheets" ? a.kind === "sheet" : kind === "comments" ? a.kind === "comment" || wrote(a) : a.kind === "change")), [scoped, kind]);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["activity", p.id] }); qc.invalidateQueries({ queryKey: ["project", p.id] }); };
   const scroller = useStickToBottom([items.length, items[0]?.id, kind, about]);
   const send = async () => {
@@ -576,7 +579,7 @@ export function ProjectCommentsPanel({ project: p }: { project: any }) {
         </div>
       )}
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-3 scrollbar-thin">
-        {q.isLoading ? <Spinner /> : items.length ? <ActivityFeed chat items={items} projectId={p.id} onReply={startReply} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} /> : <p className="py-8 text-center text-[13px] text-[var(--muted)]">Nothing here yet.</p>}
+        {q.isLoading ? <Spinner /> : items.length ? <ActivityFeed chat items={items} projectId={p.id} onReply={startReply} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} /> : <p className="py-8 text-center text-[13px] text-[var(--muted)]">{task ? `No comments or sheet notes on "${task.title}" yet.` : "Nothing here yet."}</p>}
       </div>
       <div className="border-t border-[var(--line)] bg-[var(--bg)]/40 p-3">
         <div className="rounded-xl border border-[var(--line)] bg-[var(--card)] p-2 focus-within:border-[var(--brand)]/50">

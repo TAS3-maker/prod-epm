@@ -116,6 +116,12 @@ export const companySettingsSchema = z.object({
     twoFactor: z.enum(["off", "optional", "required"]).default("optional"),
     sessionDays: z.number().int().min(1).max(90).default(30),
   }).default({}),
+  /** Which events reach people in the app (the bell) and by email. Missing events use the defaults in NOTIFICATION_EVENTS. */
+  notifications: z.object({
+    events: z.record(z.string(), z.object({ inApp: z.boolean(), email: z.boolean() })).default({}),
+    /** Send email at all; off stops every notification email at once (in-app ones still go). */
+    emailEnabled: z.boolean().default(true),
+  }).default({}),
   backups: z.object({
     enabled: z.boolean().default(false),
     provider: z.enum(["s3", "r2", "b2", "wasabi", "gcs", "other"]).default("s3"),

@@ -1,6 +1,9 @@
 import type { Request } from "express";
 import type { Db } from "../../../../packages/db/src/index.ts";
 import { enqueueEmail } from "./queue.ts";
+import { getSettings } from "./settings.ts";
+import { companyUrl } from "./env.ts";
+import { notificationEvent } from "../../../../packages/shared/src/index.ts";
 
 export async function audit(db: Db, req: Request | null, action: string, entity: string, entityId: string | null, data: unknown = {}) {
   if (req) (req as any).__audited = true;
@@ -10,21 +13,31 @@ export async function audit(db: Db, req: Request | null, action: string, entity:
   );
 }
 
-/** In-app notification, plus an email when `email` is true. */
+/** A notification in the app and/or by email, as the company set it for this event (Settings → Notifications). */
 export async function notify(
   db: Db,
   userIds: (string | null | undefined)[],
   n: { kind: string; title: string; body?: string; link?: string; email?: boolean },
 ) {
   const ids = [...new Set(userIds.filter(Boolean) as string[])];
+  if (!ids.length) return;
+  // The company's choice for this event (Settings → Notifications): in the app, by email, both or neither.
+  // Alert rules ask for email themselves (n.email), and always keep the in-app record.
+  const ev = notificationEvent(n.kind);
+  const cfg = (await getSettings(db)).notifications;
+  const pick = ev ? cfg.events[ev.key] ?? { inApp: true, email: ev.email } : { inApp: true, email: false };
+  const inApp = n.email || n.kind.startsWith("alert.") ? true : pick.inApp;
+  const email = cfg.emailEnabled && (n.email || pick.email);
   for (const id of ids) {
-    await db.query(
+    if (inApp) await db.query(
       "INSERT INTO notifications (tenant_id, user_id, kind, title, body, link) VALUES (current_setting('app.tenant_id')::uuid, $1,$2,$3,$4,$5)",
       [id, n.kind, n.title, n.body ?? "", n.link ?? ""],
     );
-    if (n.email) {
+    if (email) {
       const u = (await db.query("SELECT email, name FROM users WHERE id = $1 AND status = 'active'", [id])).rows[0];
-      if (u) await enqueueEmail({ to: u.email, subject: n.title, text: `Hi ${u.name},\n\n${n.body ?? n.title}\n` });
+      const slug = n.link ? (await db.query("SELECT slug FROM tenants WHERE id = current_setting('app.tenant_id')::uuid")).rows[0]?.slug : null;
+      const open = slug && n.link ? `\n\nOpen in eszy: ${companyUrl(slug, n.link)}` : "";
+      if (u) await enqueueEmail({ to: u.email, subject: n.title, text: `Hi ${u.name},\n\n${n.body || n.title}${open}\n\nYou get this email because of your company's notification settings in eszy.\n` });
     }
   }
 }
