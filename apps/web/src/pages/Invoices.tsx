@@ -1,5 +1,5 @@
 import { ActivityLog } from "../components/ActivityLog";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Hourglass, Plus, Receipt, Trash2, Wallet } from "lucide-react";
@@ -7,7 +7,7 @@ import { formatMinutes, formatMoney } from "@eszy/shared";
 import { fmtAmounts, sumAmounts } from "../lib/money";
 import { del, get, openFile, post, put, qs } from "../lib/api";
 import { useSession } from "../lib/session";
-import { Button, Card, DataTable, ErrorNote, Field, HoursInput, Input, Modal, MoneyInput, PageHeader, Pill, Select, Spinner, Stat, StatGrid, Table, Tabs, Textarea, fmtDate, useToast } from "../components/ui";
+import { Button, Card, Combobox, DataTable, ErrorNote, Field, HoursInput, Input, Modal, MoneyInput, PageHeader, Pill, Select, Spinner, Stat, StatGrid, Table, Tabs, Textarea, fmtDate, useToast } from "../components/ui";
 
 const TABS = [
   { id: "all", label: "All" },
@@ -82,8 +82,8 @@ export function PendingPayments() {
         filters={<>
           <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-40" aria-label="Status"><option value="">Any status</option>{statuses.map((x) => <option key={x} value={x}>{x.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase())}</option>)}</Select>
           <Select value={due} onChange={(e) => setDue(e.target.value)} className="w-44" aria-label="Due"><option value="">Any due date</option><option value="past">Past due</option><option value="week">Due in 7 days</option><option value="month">Due in 30 days</option><option value="later">Due later</option></Select>
-          <Select value={client} onChange={(e) => setClient(e.target.value)} className="w-44" aria-label="Client"><option value="">All clients</option>{uniq("client_name").map((x) => <option key={x}>{x}</option>)}</Select>
-          <Select value={project} onChange={(e) => setProject(e.target.value)} className="w-48" aria-label="Project"><option value="">All projects</option>{uniq("project_name").map((x) => <option key={x}>{x}</option>)}</Select>
+          <div className="w-52"><Combobox value={client || null} onChange={(v) => { setClient(v ?? ""); setProject(""); }} options={uniq("client_name").map((x) => ({ value: x, label: x }))} placeholder="All clients" searchPlaceholder="Search clients" aria-label="Client" /></div>
+          <div className="w-56"><Combobox value={project || null} onChange={(v) => setProject(v ?? "")} options={[...new Set(all.filter((i: any) => !client || i.client_name === client).map((i: any) => i.project_name).filter(Boolean))].sort().map((x: any) => ({ value: x, label: x }))} placeholder="All projects" searchPlaceholder="Search projects" aria-label="Project" /></div>
         </>}
         columns={[
           { key: "n", header: "Invoice", cell: (i: any) => <div><Link to={`/invoices/${i.id}`} className="font-semibold hover:underline">{i.number}</Link><div className="text-[12px] text-[var(--muted)]">{i.project_name}</div></div>, sort: (i: any) => i.number, text: (i: any) => `${i.number} ${i.project_name}` },
@@ -246,13 +246,25 @@ export function NewInvoice() {
   const [f, setF] = useState({ projectId: params.get("projectId") ?? "", issueDate: today, dueDays: "" as string, notes: "", initialPaymentMinor: null as number | null });
   const [lines, setLines] = useState([{ description: "", minutes: null as number | null, amountMinor: null as number | null }]);
   const [err, setErr] = useState<unknown>(null);
+  const [pickedClient, setClientId] = useState("");
+  const all = projects.data ?? [];
+  // A project passed in the link picks its client too.
+  const clientId = pickedClient || (all.find((p) => p.id === f.projectId)?.client_id ?? "");
+  const clientOpts = useMemo(() => {
+    const m = new Map<string, { value: string; label: string; n: number }>();
+    for (const p of all) if (p.client_id) { const c = m.get(p.client_id) ?? { value: p.client_id, label: p.client_name ?? "Client", n: 0 }; c.n += 1; m.set(p.client_id, c); }
+    return [...m.values()].sort((a, b) => a.label.localeCompare(b.label)).map((c) => ({ value: c.value, label: c.label, sub: `${c.n} ${c.n === 1 ? "project" : "projects"}` }));
+  }, [projects.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const projectOpts = useMemo(() => all.filter((p) => p.client_id === clientId).sort((a, b) => (a.status === "active" ? 0 : 1) - (b.status === "active" ? 0 : 1) || a.name.localeCompare(b.name))
+    .map((p) => ({ value: p.id, label: p.name, sub: p.status && p.status !== "active" ? p.status.replace(/_/g, " ") : undefined })), [projects.data, clientId]); // eslint-disable-line react-hooks/exhaustive-deps
   const total = lines.reduce((a, l) => a + (l.amountMinor ?? 0), 0);
   return (
     <>
       <PageHeader title="New invoice" sub="For one-off charges. Project invoices are created on their own from the billing set-up." />
       <Card className="max-w-3xl">
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Project" className="sm:col-span-3"><Select value={f.projectId} onChange={(e) => setF({ ...f, projectId: e.target.value })}><option value="">Pick a project…</option>{(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name} ({p.client_name})</option>)}</Select></Field>
+          <Field label="Client"><Combobox value={clientId || null} onChange={(v) => { setClientId(v ?? ""); if (!v || (projects.data ?? []).find((p) => p.id === f.projectId)?.client_id !== v) setF({ ...f, projectId: "" }); }} options={clientOpts} placeholder="Pick a client…" searchPlaceholder="Search clients" aria-label="Client" /></Field>
+          <Field label="Project" className="sm:col-span-2" hint={!clientId ? "Pick the client first" : !projectOpts.length ? "This client has no projects" : undefined}><Combobox value={f.projectId || null} onChange={(v) => setF({ ...f, projectId: v ?? "" })} options={projectOpts} disabled={!clientId} placeholder={clientId ? "Pick a project…" : "Pick a client first"} searchPlaceholder="Search projects" aria-label="Project" /></Field>
           <Field label="Invoice date"><Input type="date" value={f.issueDate} onChange={(e) => setF({ ...f, issueDate: e.target.value })} /></Field>
           <Field label="Due days" hint="Blank = project or company default"><Input type="number" value={f.dueDays} onChange={(e) => setF({ ...f, dueDays: e.target.value })} /></Field>
           <Field label="Already received"><MoneyInput currency={me!.settings.locale.currency} value={f.initialPaymentMinor} onChange={(m) => setF({ ...f, initialPaymentMinor: m })} /></Field>
@@ -268,7 +280,7 @@ export function NewInvoice() {
           ))}
           <Button variant="outline" size="sm" className="justify-self-start" onClick={() => setLines([...lines, { description: "", minutes: null, amountMinor: null }])}><Plus className="size-4" /> Add line</Button>
         </div>
-        <Field label="Notes" hint="Printed on the invoice as written." className="mt-4"><Textarea plain value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
+        <Field label="Notes" hint="Printed on the invoice with its formatting: bold, lists, links." className="mt-4"><Textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
         <p className="mt-4 font-semibold tabnum">Subtotal {money(total)} · tax is added from your tax settings</p>
         <ErrorNote error={err} />
         <Button className="mt-4" disabled={!f.projectId || !total} onClick={async () => {
