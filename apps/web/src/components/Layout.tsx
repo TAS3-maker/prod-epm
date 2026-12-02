@@ -17,7 +17,7 @@ import {
 import type { Feature, Permission } from "@eszy/shared";
 import { useSession } from "../lib/session";
 import { get, post } from "../lib/api";
-import { Spinner, cx, fmtDateTime } from "./ui";
+import { HeaderSlot, Spinner, cx, fmtDateTime } from "./ui";
 import { Avatar } from "./Avatar";
 import { CommandPalette } from "./CommandPalette";
 import { Search } from "lucide-react";
@@ -158,6 +158,7 @@ export function Layout() {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [astra, setAstra] = useState(false);
   const [palette, setPalette] = useState(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   // Ctrl+K / ⌘K opens search from anywhere.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((o) => !o); } };
@@ -279,13 +280,14 @@ export function Layout() {
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-[var(--line)] bg-[var(--card)]/80 px-4 backdrop-blur-xl lg:px-8">
           <button className="rounded-lg p-2 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><Menu /></button>
+          <div ref={setSlot} className="flex min-w-0 flex-1 items-center gap-3" />
           <StatusBanner />
           <button type="button" onClick={() => setPalette(true)} aria-label="Search (Ctrl+K)"
-            className="ml-auto hidden h-9 w-72 items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 text-[13px] text-[var(--muted)] hover:border-[var(--brand)]/40 md:flex">
+            className="hidden h-9 w-72 items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 text-[13px] text-[var(--muted)] hover:border-[var(--brand)]/40 md:flex">
             <Search className="size-4" /><span className="flex-1 text-left">Search…</span>
             <kbd className="rounded border border-[var(--line)] bg-[var(--card)] px-1.5 text-[11px]">{/Mac|iPhone/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
           </button>
-          <div className="ml-auto flex items-center gap-2 md:ml-0">
+          <div className="flex items-center gap-2">
             <button type="button" onClick={() => setPalette(true)} aria-label="Search" className="rounded-lg p-2 md:hidden"><Search className="size-5" /></button>
             {info.data?.enabled && <AstraButton info={info.data} onClick={() => setAstra(true)} />}
             <ThemeToggle />
@@ -295,10 +297,10 @@ export function Layout() {
         <LoadingBar />
         <CommandPalette open={palette} onClose={() => setPalette(false)} pages={visible.flatMap((g) => g.items)} />
         <AnimatePresence mode="wait">
-          <motion.main key={loc.pathname} className="mx-auto max-w-[1380px] px-4 py-7 lg:px-8"
+          <motion.main key={loc.pathname} className="mx-auto max-w-[1380px] px-4 py-5 lg:px-8"
             initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? undefined : { opacity: 0, y: -4 }} transition={{ duration: 0.22, ease: [0.2, 0.7, 0.2, 1] }}>
             {/* A page's code loads on first visit: keep the sidebar and show the page's skeleton meanwhile. */}
-            <Suspense fallback={<Spinner page />}><Outlet /></Suspense>
+            <HeaderSlot.Provider value={slot}><Suspense fallback={<Spinner page />}><Outlet /></Suspense></HeaderSlot.Provider>
           </motion.main>
         </AnimatePresence>
       </div>

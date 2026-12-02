@@ -6,7 +6,7 @@ import { get, post } from "../lib/api";
 import { Avatar } from "../components/Avatar";
 import { MentionBox, Reactions, useMentionable } from "../components/Comments";
 import { RichText, plainText } from "../components/RichEditor";
-import { Button, Empty, Spinner, cx, useToast } from "../components/ui";
+import { Button, Empty, PageHeader, Spinner, cx, useToast } from "../components/ui";
 
 type Kind = "all" | "mention" | "reply" | "assigned";
 const KINDS: { id: Kind; label: string; icon: ReactNode; tone: string }[] = [
@@ -44,18 +44,12 @@ export function InboxPage() {
 
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[19px] font-bold tracking-[-0.02em]">Inbox</h1>
-          <p className="mt-0.5 text-[13px] text-[var(--muted)]">Where people tagged you, replied to you, or commented on your tasks.</p>
-        </div>
-        <div className="flex items-center gap-2">
+      <PageHeader title="Inbox" sub="Where people tagged you, replied to you, or commented on your tasks." actions={<>
           <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] font-medium"><input type="checkbox" checked={unread} onChange={(e) => setUnread(e.target.checked)} className="accent-[var(--brand)]" />Unread only</label>
           <Button size="sm" variant="secondary" disabled={!counts.data?.unread} onClick={() => mark(undefined)}><CheckCheck />Mark all read</Button>
-        </div>
-      </div>
+        </>} />
 
-      <div className="grid min-h-[calc(100vh-13rem)] overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)] lg:grid-cols-[400px_minmax(0,1fr)]">
+      <div className="grid min-h-[calc(100vh-8rem)] overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)] lg:grid-cols-[400px_minmax(0,1fr)]">
         <div className="flex min-h-0 flex-col border-b border-[var(--line)] lg:border-b-0 lg:border-r">
           <div className="flex gap-1 border-b border-[var(--line)] p-2">
             {KINDS.map((k) => (

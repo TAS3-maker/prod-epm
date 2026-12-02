@@ -394,19 +394,52 @@ export function Card({ children, className, title, sub, actions, pad = true }: {
     </section>
   );
 }
-export function PageHeader({ title, sub, actions, back, meta }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; back?: { to: string; label: string }; meta?: ReactNode }) {
-  return (
-    <div className="mb-6">
-      {back && <Link to={back.to} className="mb-2 inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--muted)] hover:text-[var(--text)]"><ArrowLeft className="size-3.5" />{back.label}</Link>}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-[19px] font-bold leading-tight tracking-[-0.02em]">{title}</h1>
-          {sub && <p className="mt-1 max-w-[75ch] text-[13.5px] text-[var(--muted)]">{sub}</p>}
-          {meta && <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[var(--muted)]">{meta}</div>}
-        </div>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+/**
+ * The top bar keeps an empty slot on its left; every page's title and one-line description go there so the page's own
+ * content starts right under the bar. Layout fills HeaderSlot; PageHeader (and PageTitle) portal into it.
+ */
+export const HeaderSlot = createContext<HTMLElement | null>(null);
+/** Wide screens (1280px+) have room in the top bar for a page's buttons too. */
+function useWide() {
+  const q = "(min-width: 1280px)";
+  const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia(q).matches);
+  useEffect(() => { const m = window.matchMedia(q); const on = () => setWide(m.matches); m.addEventListener("change", on); return () => m.removeEventListener("change", on); }, []);
+  return wide;
+}
+export function PageTitle({ title, sub, back }: { title: ReactNode; sub?: ReactNode; back?: { to: string; label: string } }) {
+  const slot = useContext(HeaderSlot);
+  const body = (
+    <div className="flex min-w-0 items-center gap-2.5">
+      {back && <Link to={back.to} title={back.label} aria-label={back.label} className="grid size-8 shrink-0 place-items-center rounded-lg border border-[var(--line)] text-[var(--muted)] hover:border-[var(--brand)]/40 hover:text-[var(--text)]"><ArrowLeft className="size-4" /></Link>}
+      <div className="min-w-0">
+        <h1 className="truncate text-[16px] font-bold leading-tight tracking-[-0.02em]">{title}</h1>
+        {sub && <p className="mt-0.5 hidden truncate text-[12.5px] leading-tight text-[var(--muted)] sm:block" title={typeof sub === "string" ? sub : undefined}>{sub}</p>}
       </div>
     </div>
+  );
+  return slot ? createPortal(body, slot) : <div className="mb-5">{body}</div>;
+}
+export function PageHeader({ title, sub, actions, back, meta }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; back?: { to: string; label: string }; meta?: ReactNode }) {
+  const slot = useContext(HeaderSlot);
+  const wide = useWide();
+  // On wide screens the buttons sit in the top bar, after the title.
+  if (slot && wide && actions) return (
+    <>
+      <PageTitle title={title} sub={sub} back={back} />
+      {createPortal(<div className="ml-auto flex shrink-0 items-center gap-2 pl-3">{actions}</div>, slot)}
+      {meta && <div className="mb-5 flex min-w-0 flex-wrap items-center gap-2 text-[13px] text-[var(--muted)]">{meta}</div>}
+    </>
+  );
+  return (
+    <>
+      <PageTitle title={title} sub={sub} back={back} />
+      {(actions || meta) && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-[13px] text-[var(--muted)]">{meta}</div>
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        </div>
+      )}
+    </>
   );
 }
 /** Animates a stat's number the first time it shows: plain numbers, "12h 30m", "₹1,200.00", "45%". */
