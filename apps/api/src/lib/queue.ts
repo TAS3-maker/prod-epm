@@ -22,6 +22,8 @@ export interface EmailJob {
   text: string;
   html?: string;
   fromName?: string;
+  /** The company sending it: its own mailbox is used when Settings > Email sending has one. */
+  tenantId?: string;
   attachments?: { filename: string; contentBase64: string; contentType?: string }[];
 }
 
@@ -33,6 +35,12 @@ export async function enqueueEmail(job: EmailJob) {
   } catch (e) {
     logger.warn({ err: (e as Error).message }, "could not queue email");
   }
+}
+
+/** An email from inside a company request or job: carries the company so its own mailbox can send it. */
+export async function enqueueCompanyEmail(db: { query: (q: string) => Promise<{ rows: any[] }> }, job: Omit<EmailJob, "tenantId">) {
+  const tenantId = (await db.query("SELECT current_setting('app.tenant_id', true) AS t")).rows[0]?.t || undefined;
+  await enqueueEmail({ ...job, tenantId });
 }
 
 /** Company jobs carry the company id; the worker runs at most one heavy job per company at a time. */

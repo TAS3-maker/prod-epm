@@ -3,7 +3,7 @@ import { formatMoney, formatMinutes } from "../../../../packages/shared/src/inde
 import { getSettings } from "../lib/settings.ts";
 import { addDays, dayOfWeek, todayIn } from "../lib/dates.ts";
 import { notify, usersWithRole } from "../lib/audit.ts";
-import { enqueueEmail } from "../lib/queue.ts";
+import { enqueueCompanyEmail } from "../lib/queue.ts";
 import { runProjectBilling } from "../services/invoices.ts";
 import { runBackup } from "../services/backups.ts";
 import { logger } from "../lib/logger.ts";
@@ -60,7 +60,7 @@ export async function runDaily(db: Db, tenant: { id: string; slug: string }) {
     } else if (inv.due_date >= today && inv.due_date <= addDays(today, inv.ds_days) && !inv.due_soon_notified_at) {
       await notify(db, billing, { kind: "invoice.due_soon", title: `${inv.number} is due on ${inv.due_date}`, body: `${inv.client_name}: ${left} outstanding.`, link: `/invoices/${inv.id}` });
       if (inv.ds_email && inv.client_email) {
-        await enqueueEmail({
+        await enqueueCompanyEmail(db, {
           to: inv.client_email, fromName: s.branding.emailSenderName,
           subject: `Reminder: invoice ${inv.number} is due on ${inv.due_date}`,
           text: `Hi ${inv.client_name},\n\nA friendly reminder that invoice ${inv.number} (${left}) is due on ${inv.due_date}.\n\n${s.invoices.footer}`,

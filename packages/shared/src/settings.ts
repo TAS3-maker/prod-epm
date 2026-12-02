@@ -122,6 +122,18 @@ export const companySettingsSchema = z.object({
     /** Send email at all; off stops every notification email at once (in-app ones still go). */
     emailEnabled: z.boolean().default(true),
   }).default({}),
+  /** Where the company's emails go out from: eszy's own sender, or the company's mailbox over SMTP. */
+  email: z.object({
+    mode: z.enum(["eszy", "smtp"]).default("eszy"),
+    host: z.string().trim().default(""),
+    port: z.coerce.number().int().min(1).max(65535).default(587),
+    security: z.enum(["starttls", "ssl", "none"]).default("starttls"),
+    username: z.string().trim().default(""),
+    password: z.string().default(""), // stored encrypted
+    fromName: z.string().trim().default(""),
+    fromEmail: z.string().trim().default(""),
+    replyTo: z.string().trim().default(""),
+  }).default({}),
   backups: z.object({
     enabled: z.boolean().default(false),
     provider: z.enum(["s3", "r2", "b2", "wasabi", "gcs", "other"]).default("s3"),
@@ -135,7 +147,7 @@ export const companySettingsSchema = z.object({
   }).default({}),
 });
 export type CompanySettings = z.infer<typeof companySettingsSchema>;
-export const SECRET_SETTING_PATHS = ["auth.googleClientSecret", "backups.secretAccessKey", "backups.encryptionPassphrase"] as const;
+export const SECRET_SETTING_PATHS = ["email.password", "auth.googleClientSecret", "backups.secretAccessKey", "backups.encryptionPassphrase"] as const;
 
 export const defaultCompanySettings = (): CompanySettings => companySettingsSchema.parse({});
 

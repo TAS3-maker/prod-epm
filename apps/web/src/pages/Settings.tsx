@@ -9,7 +9,8 @@ import { useSession } from "../lib/session";
 import { Button, Card, Checkbox, ErrorNote, Field, HoursInput, Input, Modal, PageHeader, Pill, Select, SideNavLayout, Spinner, Table, Textarea, useToast } from "../components/ui";
 import { Appearance } from "./Appearance";
 import { InvoiceDesign } from "./InvoiceDesign";
-import { ArrowDownUp, BellRing, Mail, FileText, Building2, CalendarDays, Clock3, CreditCard, DatabaseBackup, History, Palette, Receipt, ShieldCheck, Sparkles } from "lucide-react";
+import { EmailSending } from "./EmailSending";
+import { ArrowDownUp, BellRing, Mail, FileText, Building2, CalendarDays, Clock3, CreditCard, DatabaseBackup, History, Palette, Receipt, ShieldCheck, Send, Sparkles } from "lucide-react";
 import { Exports } from "./Insights";
 import { AlertsTab, NotificationsTab, DangerZone, EszyInvoices, LeaveTypesTab, PolicyExtras, RestoreCard, SecurityFields } from "./SettingsExtra";
 import { BACKUP_HINTS } from "./backupHints";
@@ -26,7 +27,7 @@ export function SettingsPage() {
   const groups = [
     { label: "Company", items: [...(sm ? [{ id: "general", label: "Company and brand", icon: <Building2 /> }, { id: "appearance", label: "Appearance", icon: <Palette /> }, { id: "policies", label: "Work policies", icon: <Clock3 /> }, { id: "billing", label: "Tax and invoices", icon: <Receipt /> }, { id: "invoice-design", label: "Invoice design", icon: <FileText /> }] : [])] },
     { label: "Security and assistant", items: [...(sm ? [{ id: "signin", label: "Sign-in and security", icon: <ShieldCheck /> }, { id: "assistant", label: "Assistant", icon: <Sparkles /> }] : [])] },
-    { label: "Notifications", items: [...(sm ? [{ id: "notifications", label: "Notifications and email", icon: <Mail /> }, { id: "alerts", label: "Alerts", icon: <BellRing /> }] : [])] },
+    { label: "Notifications", items: [...(sm ? [{ id: "notifications", label: "Notifications and email", icon: <Mail /> }, { id: "email", label: "Email sending", icon: <Send /> }, { id: "alerts", label: "Alerts", icon: <BellRing /> }] : [])] },
     { label: "People", items: [...(can("leave.manage") ? [{ id: "leave", label: "Leave types", icon: <CalendarDays /> }] : [])] },
     { label: "Data", items: [...(can("import_export") ? [{ id: "data", label: "Import and export", icon: <ArrowDownUp /> }] : []), ...(sm ? [{ id: "backups", label: "Backups", icon: <DatabaseBackup /> }] : []), ...(can("audit.view") ? [{ id: "audit", label: "Change history", icon: <History /> }] : [])] },
     { label: "Account", items: [...(can("subscription.manage") ? [{ id: "subscription", label: "Subscription", icon: <CreditCard /> }] : [])] },
@@ -39,7 +40,7 @@ export function SettingsPage() {
       <PageHeader title="Settings" sub="Company-wide choices. Masters, and roles and permissions, have their own pages in the menu." />
       <SideNavLayout groups={groups} value={tab} onChange={(id) => nav(`/settings/${id}`)}>
         <h2 className="mb-4 text-[16px] font-bold">{title}</h2>
-        {["general", "appearance", "policies", "billing", "invoice-design", "signin", "backups"].includes(tab) && <CompanySettings section={tab} />}
+        {["general", "appearance", "policies", "billing", "invoice-design", "signin", "backups", "email"].includes(tab) && <CompanySettings section={tab} />}
         {tab === "leave" && <LeaveTypesTab />}
         {tab === "assistant" && <AssistantSettings />}
         {tab === "alerts" && <AlertsTab />}
@@ -109,6 +110,7 @@ function CompanySettings({ section }: { section: string }) {
     </Card>
   );
 
+  if (section === "email") return <EmailSending s={s} up={up} save={() => save(["email"])} busy={busy} err={err} />;
   if (section === "invoice-design") return <InvoiceDesign s={s} up={up} save={() => save(["invoices", "branding"])} busy={busy} err={err} />;
   if (section === "billing") return (
     <div className="grid max-w-3xl gap-5">
