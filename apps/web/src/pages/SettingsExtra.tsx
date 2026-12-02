@@ -2,8 +2,8 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { del, get, openFile, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
-import { Button, Card, Checkbox, Combobox, DataTable, ErrorNote, Field, Input, Modal, Pill, Select, Spinner, Table, Tabs, useToast } from "../components/ui";
-import { formatMinutes } from "@eszy/shared";
+import { Button, Card, Checkbox, Combobox, cx, DataTable, ErrorNote, Field, Input, Modal, Pill, Select, Spinner, Table, Tabs, useToast } from "../components/ui";
+import { formatMinutes, NOTIFICATION_EVENTS, type NotificationEvent } from "@eszy/shared";
 
 /** Extra work-policy settings: approved-sheet edits, reminders, backdate requests, standups, leave rules. */
 export function PolicyExtras({ p, up }: { p: any; up: (sec: string, patch: any) => void }) {
@@ -355,5 +355,76 @@ export function DangerZone() {
         </div>
       </Modal>
     </Card>
+  );
+}
+
+/**
+ * Settings → Notifications: every event eszy tells people about, with a switch for the app (the bell) and one for
+ * email. Changes apply to everyone in the company straight away. Alerts (next tab) add more people or thresholds.
+ */
+export function NotificationsTab() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const s = useQuery({ queryKey: ["settings"], queryFn: () => get<any>("/settings") });
+  const [f, setF] = useState<{ events: Record<string, { inApp: boolean; email: boolean }>; emailEnabled: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  if (s.isLoading || !s.data) return <Spinner />;
+  const v = f ?? { events: s.data.notifications?.events ?? {}, emailEnabled: s.data.notifications?.emailEnabled ?? true };
+  const cur = (e: NotificationEvent) => v.events[e.key] ?? { inApp: true, email: e.email };
+  const set = (e: NotificationEvent, patch: Partial<{ inApp: boolean; email: boolean }>) => setF({ ...v, events: { ...v.events, [e.key]: { ...cur(e), ...patch } } });
+  const groups = [...new Set(NOTIFICATION_EVENTS.map((e) => e.group))];
+  const dirty = !!f;
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try { await put("/settings", { notifications: v }); setF(null); qc.invalidateQueries({ queryKey: ["settings"] }); toast("Notification settings saved"); }
+    catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  const allOf = (g: string, k: "inApp" | "email", on: boolean) => setF({ ...v, events: { ...v.events, ...Object.fromEntries(NOTIFICATION_EVENTS.filter((e) => e.group === g).map((e) => [e.key, { ...cur(e), [k]: on }])) } });
+  const Switch = ({ on, onChange, label, off }: { on: boolean; onChange: (x: boolean) => void; label: string; off?: boolean }) => (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={off} onClick={() => onChange(!on)}
+      className={cx("relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition disabled:opacity-40", on ? "bg-[var(--brand)]" : "bg-black/15 dark:bg-white/15")}>
+      <span className={cx("inline-block size-4 rounded-full bg-white shadow transition", on ? "translate-x-[18px]" : "translate-x-0.5")} />
+    </button>
+  );
+  return (
+    <div className="grid gap-5">
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="text-[14px] font-bold">Send notification emails</div>
+            <p className="mt-0.5 text-[12.5px] text-[var(--muted)]">Off stops every notification email at once. Notifications in the app (the bell) still go out as set below.</p>
+          </div>
+          <Switch on={v.emailEnabled} onChange={(x) => setF({ ...v, emailEnabled: x })} label="Send notification emails" />
+        </div>
+      </Card>
+      {groups.map((g) => {
+        const list = NOTIFICATION_EVENTS.filter((e) => e.group === g);
+        return (
+          <Card key={g} pad={false}>
+            <div className="grid grid-cols-[minmax(0,1fr)_72px_72px] items-center gap-3 border-b border-[var(--line)] px-5 py-3">
+              <h3 className="text-[13.5px] font-bold">{g}</h3>
+              <button type="button" onClick={() => allOf(g, "inApp", !list.every((e) => cur(e).inApp))} className="text-center text-[11.5px] font-bold uppercase tracking-[.05em] text-[var(--muted)] hover:text-[var(--brand)]" title="Switch all in this group">In app</button>
+              <button type="button" onClick={() => allOf(g, "email", !list.every((e) => cur(e).email))} disabled={!v.emailEnabled} className="text-center text-[11.5px] font-bold uppercase tracking-[.05em] text-[var(--muted)] hover:text-[var(--brand)] disabled:opacity-40" title="Switch all in this group">Email</button>
+            </div>
+            <ul className="divide-y divide-[var(--line)]">
+              {list.map((e) => (
+                <li key={e.key} className="grid grid-cols-[minmax(0,1fr)_72px_72px] items-center gap-3 px-5 py-2.5">
+                  <div className="min-w-0"><div className="text-[13px] font-medium">{e.label}</div><div className="text-[12px] text-[var(--muted)]">To: {e.who}</div></div>
+                  <span className="flex justify-center"><Switch on={cur(e).inApp} onChange={(x) => set(e, { inApp: x })} label={`${e.label}: in app`} /></span>
+                  <span className="flex justify-center"><Switch on={v.emailEnabled && cur(e).email} off={!v.emailEnabled} onChange={(x) => set(e, { email: x })} label={`${e.label}: email`} /></span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        );
+      })}
+      <div className="sticky bottom-4 z-10 flex items-center justify-end gap-3 rounded-xl border border-[var(--line)] bg-[var(--card)]/95 p-3 shadow-lg backdrop-blur">
+        <ErrorNote error={err} />
+        <span className="mr-auto text-[12.5px] text-[var(--muted)]">{dirty ? "You have unsaved changes." : "Applies to everyone in the company. Alerts (next tab) can tell more people."}</span>
+        {dirty && <Button variant="secondary" onClick={() => setF(null)}>Undo</Button>}
+        <Button busy={busy} disabled={!dirty} onClick={save}>Save</Button>
+      </div>
+    </div>
   );
 }

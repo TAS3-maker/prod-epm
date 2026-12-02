@@ -1,6 +1,7 @@
 export * from "./permissions.ts";
 export * from "./settings.ts";
 export * from "./schemas.ts";
+export * from "./notifications.ts";
 export * from "./util.ts";
 export * from "./schedule.ts";
 export * from "./countries.ts";

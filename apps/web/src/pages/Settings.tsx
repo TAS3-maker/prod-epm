@@ -9,9 +9,9 @@ import { useSession } from "../lib/session";
 import { Button, Card, Checkbox, ErrorNote, Field, HoursInput, Input, Modal, PageHeader, Pill, Select, SideNavLayout, Spinner, Table, Textarea, useToast } from "../components/ui";
 import { Appearance } from "./Appearance";
 import { InvoiceDesign } from "./InvoiceDesign";
-import { ArrowDownUp, BellRing, FileText, Building2, CalendarDays, Clock3, CreditCard, DatabaseBackup, History, Palette, Receipt, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowDownUp, BellRing, Mail, FileText, Building2, CalendarDays, Clock3, CreditCard, DatabaseBackup, History, Palette, Receipt, ShieldCheck, Sparkles } from "lucide-react";
 import { Exports } from "./Insights";
-import { AlertsTab, DangerZone, EszyInvoices, LeaveTypesTab, PolicyExtras, RestoreCard, SecurityFields } from "./SettingsExtra";
+import { AlertsTab, NotificationsTab, DangerZone, EszyInvoices, LeaveTypesTab, PolicyExtras, RestoreCard, SecurityFields } from "./SettingsExtra";
 import { BACKUP_HINTS } from "./backupHints";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -25,7 +25,8 @@ export function SettingsPage() {
   const sm = can("settings.manage");
   const groups = [
     { label: "Company", items: [...(sm ? [{ id: "general", label: "Company and brand", icon: <Building2 /> }, { id: "appearance", label: "Appearance", icon: <Palette /> }, { id: "policies", label: "Work policies", icon: <Clock3 /> }, { id: "billing", label: "Tax and invoices", icon: <Receipt /> }, { id: "invoice-design", label: "Invoice design", icon: <FileText /> }] : [])] },
-    { label: "Security and assistant", items: [...(sm ? [{ id: "signin", label: "Sign-in and security", icon: <ShieldCheck /> }, { id: "assistant", label: "Assistant", icon: <Sparkles /> }, { id: "alerts", label: "Alerts", icon: <BellRing /> }] : [])] },
+    { label: "Security and assistant", items: [...(sm ? [{ id: "signin", label: "Sign-in and security", icon: <ShieldCheck /> }, { id: "assistant", label: "Assistant", icon: <Sparkles /> }] : [])] },
+    { label: "Notifications", items: [...(sm ? [{ id: "notifications", label: "Notifications and email", icon: <Mail /> }, { id: "alerts", label: "Alerts", icon: <BellRing /> }] : [])] },
     { label: "People", items: [...(can("leave.manage") ? [{ id: "leave", label: "Leave types", icon: <CalendarDays /> }] : [])] },
     { label: "Data", items: [...(can("import_export") ? [{ id: "data", label: "Import and export", icon: <ArrowDownUp /> }] : []), ...(sm ? [{ id: "backups", label: "Backups", icon: <DatabaseBackup /> }] : []), ...(can("audit.view") ? [{ id: "audit", label: "Change history", icon: <History /> }] : [])] },
     { label: "Account", items: [...(can("subscription.manage") ? [{ id: "subscription", label: "Subscription", icon: <CreditCard /> }] : [])] },
@@ -42,6 +43,7 @@ export function SettingsPage() {
         {tab === "leave" && <LeaveTypesTab />}
         {tab === "assistant" && <AssistantSettings />}
         {tab === "alerts" && <AlertsTab />}
+        {tab === "notifications" && <NotificationsTab />}
         {tab === "data" && <><ImportCsv /><div className="mt-5"><Exports /></div></>}
         {tab === "subscription" && <Subscription />}
         {tab === "audit" && <Audit />}
