@@ -147,7 +147,7 @@ export function RichText({ text, className }: { text: string; className?: string
       continue;
     }
     close();
-    if (hd) out.push(`<p class="mt-2 font-bold ${hd[1].length === 1 ? "text-[17px]" : "text-[15px]"}">${inline(hd[2])}</p>`);
+    if (hd) out.push(`<p class="mt-2 font-bold ${hd[1].length === 1 ? "text-[15.5px]" : "text-[14px]"}">${inline(hd[2])}</p>`);
     else if (q) out.push(`<blockquote class="my-1 border-l-2 border-[var(--brand-2)]/50 pl-3 text-[var(--muted)]">${inline(q[1])}</blockquote>`);
     else if (!line.trim()) out.push('<div class="h-2"></div>');
     else out.push(`<p>${inline(line)}</p>`);

@@ -22,7 +22,7 @@ export function RoleReport({ userId, from, to }: { userId: string; from: string;
   return (
     <div className="mb-6 grid gap-5">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-display text-[18px] font-bold">Report for their role</h2>
+        <h2 className="font-display text-[17px] font-bold">Report for their role</h2>
         {d.user.roles.map((r: string) => <span key={r} className="rounded-full bg-[var(--brand-soft)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--brand)] dark:text-white">{r}</span>)}
       </div>
       {d.sections.map((s: any, i: number) => {

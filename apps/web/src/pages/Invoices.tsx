@@ -199,7 +199,7 @@ export function InvoiceDetail() {
         </div>
         <div className="grid content-start gap-5">
           <Card title="Dates">
-            <dl className="grid gap-2 text-[14.5px]">
+            <dl className="grid gap-2 text-[14px]">
               <div className="flex justify-between"><dt className="text-[var(--muted)]">Invoice date</dt><dd>{i.issue_date}</dd></div>
               <div className="flex justify-between"><dt className="text-[var(--muted)]">Due date</dt><dd className={i.due_date < today && open ? "font-bold text-[#b4441f]" : ""}>{i.due_date}</dd></div>
               {i.period_start && <div className="flex justify-between"><dt className="text-[var(--muted)]">Period</dt><dd>{i.period_start} to {i.period_end}</dd></div>}
@@ -346,7 +346,7 @@ export function NewInvoice() {
           {taxMode === "custom" && customTax.map((t) => <div key={t.name} className="flex justify-between"><dt className="text-[var(--muted)]">{t.name} {t.rateBp / 100}%</dt><dd>{money(Math.round((taxable * t.rateBp) / 10000))}</dd></div>)}
           {taxMode === "company" && <div className="flex justify-between"><dt className="text-[var(--muted)]">Tax</dt><dd className="text-[var(--muted)]">from tax settings</dd></div>}
           {taxMode === "none" && <div className="flex justify-between"><dt className="text-[var(--muted)]">Tax</dt><dd>none</dd></div>}
-          <div className="flex justify-between border-t border-[var(--line)] pt-1.5 text-[15px] font-bold"><dt>Total</dt><dd>{taxMode === "company" ? `${money(taxable)} + tax` : money(taxable + taxAmount)}</dd></div>
+          <div className="flex justify-between border-t border-[var(--line)] pt-1.5 text-[14px] font-bold"><dt>Total</dt><dd>{taxMode === "company" ? `${money(taxable)} + tax` : money(taxable + taxAmount)}</dd></div>
         </dl>
         <ErrorNote error={err} />
         <Button className="mt-4" disabled={!f.projectId || !total || taxable <= 0 || (taxMode === "custom" && !customTax.length)} onClick={async () => {

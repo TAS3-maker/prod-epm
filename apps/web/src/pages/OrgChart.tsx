@@ -158,14 +158,14 @@ function TeamsView({ people, onOpen, editMode }: { people: P[]; onOpen: (id: str
     <div className="grid gap-6">
       {sorted.map(([dept, teams]) => (
         <section key={dept}>
-          <h2 className="mb-3 flex items-center gap-2 text-[15px] font-bold"><Building2 className="size-4 text-[var(--muted)]" />{dept}<span className="text-[13px] font-medium text-[var(--muted)]">{[...teams.values()].reduce((a, l) => a + l.length, 0)} people</span></h2>
+          <h2 className="mb-3 flex items-center gap-2 text-[14px] font-bold"><Building2 className="size-4 text-[var(--muted)]" />{dept}<span className="text-[13px] font-medium text-[var(--muted)]">{[...teams.values()].reduce((a, l) => a + l.length, 0)} people</span></h2>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {[...teams.entries()].sort(([a], [b]) => (a === "No team" ? 1 : b === "No team" ? -1 : a.localeCompare(b))).map(([team, list]) => {
               const lead = list.find((p) => p.leads_team);
               return (
                 <Card key={team} pad={false}>
                   <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
-                    <div className="min-w-0"><div className="truncate text-[14.5px] font-bold">{team}</div>{lead && <div className="text-[12px] text-[var(--muted)]">Led by {lead.name}</div>}</div>
+                    <div className="min-w-0"><div className="truncate text-[14px] font-bold">{team}</div>{lead && <div className="text-[12px] text-[var(--muted)]">Led by {lead.name}</div>}</div>
                     <span className="rounded-full bg-[var(--bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--muted)] ring-1 ring-[var(--line)] tabnum">{list.length}</span>
                   </div>
                   <ul className="divide-y divide-[var(--line)]">

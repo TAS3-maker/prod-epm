@@ -243,7 +243,7 @@ function DaySheet() {
               <Input type="date" value={date} max={today} onChange={(e) => e.target.value && setParams({ date: e.target.value })} className="h-8 w-[150px] text-[13.5px]" aria-label="Pick a day" />
               {date !== today && <Button variant="ghost" size="sm" onClick={() => setParams({ date: today })}>Today</Button>}
             </div>
-            <h2 className="mt-3 font-display text-[22px] font-bold leading-tight tracking-[-0.02em]">{dayName}<span className="font-semibold text-[var(--muted)]">, {dayDate}</span></h2>
+            <h2 className="mt-3 font-display text-[20px] font-bold leading-tight tracking-[-0.02em]">{dayName}<span className="font-semibold text-[var(--muted)]">, {dayDate}</span></h2>
             <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px]">
               <Pill status={status}>{status === "none" ? "Not started" : undefined}</Pill>
               <span className="text-[var(--muted)]">{d.expected.reason}{d.expected.reason.startsWith("WFH") ? "" : d.expected.minutes ? " · from office" : ""}</span>
@@ -251,7 +251,7 @@ function DaySheet() {
           </div>
           <div className="flex items-center gap-4">
             <Ring value={total} max={expected} size={96} stroke={9} tone={tone}>
-              <div className="text-center"><div className="font-display text-[17px] font-bold leading-none tabnum">{formatMinutes(total)}</div><div className="mt-0.5 text-[11px] text-[var(--muted)]">{expected ? `of ${formatMinutes(expected)}` : "day off"}</div></div>
+              <div className="text-center"><div className="font-display text-[15.5px] font-bold leading-none tabnum">{formatMinutes(total)}</div><div className="mt-0.5 text-[11px] text-[var(--muted)]">{expected ? `of ${formatMinutes(expected)}` : "day off"}</div></div>
             </Ring>
             <div className="text-[13px]">
               <div className={cx("font-semibold", left ? "text-[#9c3a19]" : expected ? "text-[#1c7a4f]" : "text-[var(--muted)]")}>{left ? `${formatMinutes(left)} to log` : expected ? `Day complete${total > expected ? ` · +${formatMinutes(total - expected)}` : ""}` : "No hours needed"}</div>
@@ -294,7 +294,7 @@ function DaySheet() {
         <Card>
           <div className="grid place-items-center px-6 py-10 text-center">
             <span className="grid size-14 place-items-center rounded-2xl bg-brand-gradient text-white"><Briefcase className="size-6" /></span>
-            <p className="mt-4 font-display text-[17px] font-bold">You're not on any active project yet</p>
+            <p className="mt-4 font-display text-[15.5px] font-bold">You're not on any active project yet</p>
             <p className="mt-1 max-w-md text-[14px] text-[var(--muted)]">Your Project Manager or Team Lead adds you to the projects you work on. Once they do, you can log hours on them here.</p>
           </div>
         </Card>
@@ -313,7 +313,7 @@ function DaySheet() {
                   return (
                     <div key={r.key} className="flex flex-1 flex-col gap-4">
                       <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-[16px] font-semibold">{r.existing ? "Edit entry" : "Log time"}</h3>
+                        <h3 className="text-[15px] font-semibold">{r.existing ? "Edit entry" : "Log time"}</h3>
                         {r.existing && <button type="button" className="text-[13px] font-semibold text-[var(--muted)] hover:text-[var(--text)]" onClick={() => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, open: false } : x)))}>Cancel</button>}
                       </div>
                       <KindPicker r={r} projects={projects} np={np} set={(patch) => set(r.key, patch)} />
@@ -349,7 +349,7 @@ function DaySheet() {
             <section className="flex flex-1 flex-col rounded-2xl border border-[var(--line)] bg-[var(--card)] shadow-[0_1px_2px_rgba(16,24,40,.05)]">
               <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-4">
                 <div>
-                  <h3 className="text-[16px] font-semibold">{date === today ? "Today's entries" : "Entries"}{saved.length > 0 && <span className="ml-1.5 text-[var(--muted)] tabnum">· {saved.length}</span>}</h3>
+                  <h3 className="text-[15px] font-semibold">{date === today ? "Today's entries" : "Entries"}{saved.length > 0 && <span className="ml-1.5 text-[var(--muted)] tabnum">· {saved.length}</span>}</h3>
                   <p className="text-[13px] text-[var(--muted)]">{locked ? (status === "approved" ? "Approved. Ask your TL if something needs changing." : status === "submitted" ? "Submitted and waiting for your TL." : "This day can't be changed.") : saved.length ? "Click an entry to change it." : "Entries you add show up here."}</p>
                 </div>
                 <SheetSteps status={status} />
@@ -380,7 +380,7 @@ function DaySheet() {
               </div>
               <footer className="flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border-t border-[var(--line)] bg-[var(--bg)]/50 px-5 py-3.5">
                 <div className="min-w-[12rem] flex-1">
-                  <div className="tabnum"><span className="font-display text-[19px] font-bold">{formatMinutes(total)}</span> <span className="text-[13px] text-[var(--muted)]">of {formatMinutes(expected)}{left ? ` · ${formatMinutes(left)} to go` : ""}</span></div>
+                  <div className="tabnum"><span className="font-display text-[17.5px] font-bold">{formatMinutes(total)}</span> <span className="text-[13px] text-[var(--muted)]">of {formatMinutes(expected)}{left ? ` · ${formatMinutes(left)} to go` : ""}</span></div>
                   {expected > 0 && <div className="mt-1.5 h-1.5 max-w-xs overflow-hidden rounded-full bg-black/[.07] dark:bg-white/10"><div className={cx("h-full rounded-full transition-all", total >= expected ? "bg-[#1c7a4f]" : "bg-brand-gradient")} style={{ width: `${Math.min(100, (total / expected) * 100)}%` }} /></div>}
                   {d.selfApprove && !locked && <p className="mt-1.5 text-[12px] text-[var(--muted)]">You approve your own sheet in Sheet approvals after submitting.</p>}
                 </div>
@@ -585,7 +585,7 @@ function EntrySummary({ r, p, cat, task, activity, onEdit }: { r: Row; p: any; c
         <p className={cx("truncate text-[13px]", r.description.trim() ? "text-[var(--muted)]" : "italic text-[#9c3a19]")}>{r.description.trim() ? plainText(r.description) : "Add what you did"}</p>
         {r.review && <div className="mt-1"><ReviewBadge e={r} /></div>}
       </div>
-      <span className="shrink-0 font-display text-[15px] font-bold tabnum">{r.minutes ? formatMinutes(r.minutes) : "—"}</span>
+      <span className="shrink-0 font-display text-[14px] font-bold tabnum">{r.minutes ? formatMinutes(r.minutes) : "—"}</span>
     </Tag>
   );
 }

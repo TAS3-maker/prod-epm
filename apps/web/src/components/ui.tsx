@@ -386,7 +386,7 @@ export function Card({ children, className, title, sub, actions, pad = true }: {
     <section className={cx("glow-card animate-fade-up rounded-2xl border border-[var(--line)] bg-[var(--card)] shadow-[0_1px_2px_rgba(16,24,40,.05)] dark:shadow-[0_1px_2px_rgba(0,0,0,.3)] transition-[border-color] duration-300", pad && "p-5", className)}>
       {(title || actions) && (
         <div className={cx("mb-4 flex flex-wrap items-center justify-between gap-3", !pad && "border-b border-[var(--line)] px-5 py-3.5 mb-0")}>
-          <div className="min-w-0"><h2 className="text-[15px] font-bold tracking-[-0.01em]">{title}</h2>{sub && <p className="mt-0.5 text-[13px] text-[var(--muted)]">{sub}</p>}</div>
+          <div className="min-w-0"><h2 className="text-[14px] font-bold tracking-[-0.01em]">{title}</h2>{sub && <p className="mt-0.5 text-[13px] text-[var(--muted)]">{sub}</p>}</div>
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
@@ -400,7 +400,7 @@ export function PageHeader({ title, sub, actions, back, meta }: { title: ReactNo
       {back && <Link to={back.to} className="mb-2 inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--muted)] hover:text-[var(--text)]"><ArrowLeft className="size-3.5" />{back.label}</Link>}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-[24px] font-bold leading-tight tracking-[-0.02em]">{title}</h1>
+          <h1 className="text-[21px] font-bold leading-tight tracking-[-0.02em]">{title}</h1>
           {sub && <p className="mt-1 max-w-[75ch] text-[14px] text-[var(--muted)]">{sub}</p>}
           {meta && <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[var(--muted)]">{meta}</div>}
         </div>
@@ -439,9 +439,9 @@ const TONE_CHIP: Record<string, string> = {
 /** Long values (₹10,00,000.00) get a smaller size instead of being cut off or wrapped. */
 const valueSize = (v: ReactNode, flat: boolean) => {
   const n = typeof v === "string" || typeof v === "number" ? String(v).length : 0;
-  if (n > 15) return "text-[15px]";
-  if (n > 11) return flat ? "text-[16px]" : "text-[17px]";
-  return flat ? "text-[18px]" : "text-[20px]";
+  if (n > 15) return "text-[14px]";
+  if (n > 11) return flat ? "text-[15px]" : "text-[15.5px]";
+  return flat ? "text-[17px]" : "text-[18px]";
 };
 export function Stat({ label, value, tone, sub, icon, onClick, active, info }: { label: string; value: ReactNode; tone?: "late" | "paid" | "amber" | "brand"; sub?: ReactNode; icon?: ReactNode | false; onClick?: () => void; active?: boolean; info?: string }) {
   const flat = useContext(InCard);
@@ -692,7 +692,7 @@ export function DataTable<T>({ rows, columns, rowKey, search = true, searchPlace
         <div className="relative z-10 border-b border-[var(--line)] px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-              {title && <h2 className="mr-2 text-[15px] font-bold">{title}</h2>}
+              {title && <h2 className="mr-2 text-[14px] font-bold">{title}</h2>}
               {search && <SearchInput value={q} onChange={setQ} placeholder={searchPlaceholder} className="w-full sm:w-64" />}
               {dateCol && <DateRange value={range} onChange={setRange} allowAll label={typeof dateCol.header === "string" ? dateCol.header : "Date"} />}
               {filters}
@@ -1104,7 +1104,7 @@ export function Modal({ open, onClose, title, children, wide, footer }: { open: 
     <dialog ref={ref} onClose={onClose} onCancel={onClose} className={cx("m-auto max-h-[92vh] w-[calc(100%-32px)] overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)] p-0 text-[var(--text)] shadow-2xl backdrop:bg-[#07050d]/60 backdrop:backdrop-blur-sm open:animate-[fade-up_.25s_cubic-bezier(.2,.7,.2,1)]", wide === "xl" ? "max-w-5xl" : wide ? "max-w-3xl" : "max-w-lg")}>
       {open && (
         <div className="flex max-h-[92vh] flex-col">
-          <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-6 py-4"><h2 className="text-[17px] font-bold">{title}</h2><button onClick={onClose} aria-label="Close" className="rounded-md p-1 text-[var(--muted)] hover:bg-black/5"><X className="size-5" /></button></div>
+          <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-6 py-4"><h2 className="text-[15.5px] font-bold">{title}</h2><button onClick={onClose} aria-label="Close" className="rounded-md p-1 text-[var(--muted)] hover:bg-black/5"><X className="size-5" /></button></div>
           <div className="overflow-y-auto px-6 py-5">{children}</div>
           {footer && <div className="flex justify-end gap-2 border-t border-[var(--line)] bg-[var(--bg)]/60 px-6 py-3">{footer}</div>}
         </div>
@@ -1126,7 +1126,7 @@ export function Drawer({ open, onClose, title, children, footer, width = "max-w-
           <motion.div className="absolute inset-0 bg-[#07050d]/50 backdrop-blur-[2px]" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} />
           <motion.aside role="dialog" aria-modal className={cx("absolute inset-y-0 right-0 flex w-full flex-col border-l border-[var(--line)] bg-[var(--card)] shadow-2xl", width)}
             initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }} transition={{ type: "spring", stiffness: 380, damping: 40 }}>
-            <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-6 py-4"><h2 className="text-[17px] font-bold">{title}</h2><button onClick={onClose} aria-label="Close" className="rounded-md p-1 text-[var(--muted)] hover:bg-black/5"><X className="size-5" /></button></div>
+            <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-6 py-4"><h2 className="text-[15.5px] font-bold">{title}</h2><button onClick={onClose} aria-label="Close" className="rounded-md p-1 text-[var(--muted)] hover:bg-black/5"><X className="size-5" /></button></div>
             <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
             {footer && <div className="flex justify-end gap-2 border-t border-[var(--line)] bg-[var(--bg)]/60 px-6 py-3">{footer}</div>}
           </motion.aside>
@@ -1315,7 +1315,7 @@ export function Empty({ title, children, action, icon }: { title: string; childr
   return (
     <div className="rounded-xl border border-dashed border-[var(--line)] bg-[var(--card)] p-10 text-center">
       {icon && <div className="mx-auto mb-3 grid size-10 place-items-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)] [&_svg]:size-5">{icon}</div>}
-      <h3 className="text-[15.5px] font-bold">{title}</h3>
+      <h3 className="text-[14.5px] font-bold">{title}</h3>
       {children && <p className="mx-auto mt-1 max-w-md text-[14px] text-[var(--muted)]">{children}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>

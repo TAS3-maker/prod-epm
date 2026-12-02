@@ -206,7 +206,7 @@ function Attendance() {
     <>
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <Button variant="secondary" size="sm" aria-label="Previous month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}><ChevronLeft /></Button>
-        <span className="min-w-36 text-center text-[15px] font-bold">{month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span>
+        <span className="min-w-36 text-center text-[14px] font-bold">{month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span>
         <Button variant="secondary" size="sm" aria-label="Next month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}><ChevronRight /></Button>
         <Select value={team} onChange={(e) => setTeam(e.target.value)} className="w-40" aria-label="Team"><option value="">All teams</option>{teams.data?.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select>
         <Select value={dept} onChange={(e) => setDept(e.target.value)} className="w-44" aria-label="Department"><option value="">All departments</option>{depts.data?.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select>

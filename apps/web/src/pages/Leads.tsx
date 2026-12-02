@@ -308,7 +308,7 @@ function Fact({ label: l, children, tone }: { label: string; children: ReactNode
   return (
     <div className="min-w-0 rounded-xl bg-[var(--bg)] px-3.5 py-2.5 dark:bg-white/[.03]">
       <div className="text-[12px] font-medium text-[var(--muted)]">{l}</div>
-      <div className={cx("mt-0.5 truncate text-[15px] font-semibold", tone === "late" && "text-[#b4441f]", tone === "warn" && "text-[#8a5300] dark:text-[#f0a531]")}>{children}</div>
+      <div className={cx("mt-0.5 truncate text-[14px] font-semibold", tone === "late" && "text-[#b4441f]", tone === "warn" && "text-[#8a5300] dark:text-[#f0a531]")}>{children}</div>
     </div>
   );
 }

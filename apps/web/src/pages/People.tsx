@@ -314,8 +314,8 @@ function Teams() {
             <Button size="sm" variant="ghost" aria-label="Delete team" onClick={async () => { if (await confirm({ title: `Delete ${current.name}?`, body: "Members stay in the company without a team.", confirm: "Delete team", danger: true }) !== false) act.run(() => del(`/teams/${current.id}`), "Team deleted", ["teams", "users"]); }}><Trash2 /></Button>
           </>}>
           <div className="mb-4 grid gap-3 sm:grid-cols-3">
-            <Stat label="Team Lead" value={<span className="text-[16px]">{current.lead_name ?? "—"}</span>} />
-            <Stat label="Reporting manager" value={<span className="text-[16px]">{current.manager_name ?? "—"}</span>} />
+            <Stat label="Team Lead" value={<span className="text-[15px]">{current.lead_name ?? "—"}</span>} />
+            <Stat label="Reporting manager" value={<span className="text-[15px]">{current.manager_name ?? "—"}</span>} />
             <Stat label="Members" value={current.member_count} />
           </div>
           <DataTable rows={current.members} rowKey={(m: any) => m.id} search={false} pageSize={50} rowHref={(m: any) => `/people/${m.id}`} empty="No members yet."

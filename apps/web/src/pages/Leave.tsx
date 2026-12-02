@@ -66,7 +66,7 @@ export function Leave() {
             return (
               <div key={b.leave_type_id} className="rounded-xl border border-[var(--line)] bg-[var(--card)] p-4">
                 <div className="flex items-center justify-between text-[13px] font-medium text-[var(--muted)]"><span>{b.name}</span>{!b.paid && <Pill status="unpaid">Unpaid</Pill>}</div>
-                <div className="mt-1.5 text-[22px] font-bold tabnum">{Number(b.left_days)} <span className="text-[13px] font-medium text-[var(--muted)]">days left</span></div>
+                <div className="mt-1.5 text-[20px] font-bold tabnum">{Number(b.left_days)} <span className="text-[13px] font-medium text-[var(--muted)]">days left</span></div>
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-black/[.07] dark:bg-white/10"><div className="h-full rounded-full bg-[var(--brand)]" style={{ width: `${total ? Math.min(100, (Number(b.used_days) / total) * 100) : 0}%` }} /></div>
                 <div className="mt-1.5 text-[12.5px] text-[var(--muted)]">{Number(b.used_days)} used of {total}{Number(b.carried_days) ? ` (${Number(b.carried_days)} carried forward)` : ""}</div>
               </div>

@@ -266,7 +266,7 @@ function Brand({ mini }: { mini?: boolean }) {
       {b.logoUrl ? <img src={b.logoUrl} alt="" className="size-8 rounded-lg object-contain" /> : (
         <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-gradient shadow-[0_0_18px_-2px_rgb(168_85_247/.8)]"><span className="h-3.5 w-3 rounded-[2px] bg-[linear-gradient(180deg,#fff_0_28%,transparent_28%_36%,#fff_36%_64%,transparent_64%_72%,#fff_72%)]" /></span>
       )}
-      {!mini && <span className="truncate font-display text-[16px] font-bold tracking-[-0.02em] text-white">{b.displayName || me!.tenant.name}</span>}
+      {!mini && <span className="truncate font-display text-[15px] font-bold tracking-[-0.02em] text-white">{b.displayName || me!.tenant.name}</span>}
     </div>
   );
 }
@@ -346,7 +346,7 @@ function Notifications() {
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
           <div className="absolute right-0 top-11 z-40 w-[min(400px,92vw)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--card)] shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3"><strong className="text-[14.5px]">Notifications</strong>{unread > 0 && <button className="text-[13px] font-semibold text-[var(--brand)] dark:text-[var(--accent)]" onClick={markAll}>Mark all as read</button>}</div>
+            <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3"><strong className="text-[14px]">Notifications</strong>{unread > 0 && <button className="text-[13px] font-semibold text-[var(--brand)] dark:text-[var(--accent)]" onClick={markAll}>Mark all as read</button>}</div>
             <ul className="max-h-[65vh] overflow-y-auto">
               {(q.data ?? []).slice(0, 50).map((n) => (
                 <li key={n.id}>
