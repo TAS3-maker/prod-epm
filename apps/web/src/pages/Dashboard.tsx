@@ -81,8 +81,8 @@ export function Dashboard() {
 
       <DashboardWidgets from={range.from} to={range.to} period={period} />
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="grid min-w-0 content-start gap-5">
+      {/* Cards flow into balanced columns (like a masonry wall), so neither side ends early and leaves a gap. */}
+      <div className="columns-1 gap-5 lg:columns-2 2xl:columns-3 [&>*]:mb-5 [&>*]:break-inside-avoid">
           {e.me && (
             <Card title={range.preset === "month" ? "My month so far" : `My hours ${period}`} sub="Expected hours follow your working days, leave, WFH and holidays.">
               <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
@@ -93,12 +93,12 @@ export function Dashboard() {
               <div className="mt-5"><SplitBar format={hrs2} parts={[...CATS.map((c) => ({ key: c.key, label: c.label, value: e.me[c.key], color: c.color })), { key: "p", label: "Waiting", value: e.me.pending, color: "var(--series-4)" }]} /></div>
             </Card>
           )}
-          <Charts data={charts.data} label={range.preset === "month" ? "last 14 days" : period} />
+          {chartCards(charts.data, range.preset === "month" ? "last 14 days" : period, money)}
           {(e.myProjects?.length > 0 || e.myTasks?.length > 0) && (
-            <div className={cx("grid gap-5", e.myProjects?.length > 0 && e.myTasks?.length > 0 && "lg:grid-cols-2")}>
+            <>
               {e.myProjects?.length > 0 && (
                 <Card title="My projects" actions={<CardLink to="/projects?status=active">All projects</CardLink>}>
-                  <ul className={cx("grid gap-4", !(e.myTasks?.length > 0) && e.myProjects.length > 1 && "sm:grid-cols-2 sm:gap-x-8")}>
+                  <ul className="grid gap-4">
                     {e.myProjects.map((p: any) => (
                       <li key={p.id}>
                         <div className="mb-1.5 flex items-baseline justify-between gap-3 text-[13px]"><Link to={`/projects/${p.id}`} className="truncate font-semibold hover:underline">{p.name}</Link><span className="shrink-0 whitespace-nowrap text-[12px] text-[var(--muted)]">me {hrs2(p.my_month_minutes)} this month</span></div>
@@ -120,20 +120,17 @@ export function Dashboard() {
                   </ul>
                 </Card>
               )}
-            </div>
+            </>
           )}
           {d.projectsNearCap && (
             <Card title="Projects near their cap" sub="Active projects above 85% of their hours" actions={<CardLink to="/projects">All projects</CardLink>}>
               {d.projectsNearCap.length === 0 ? <p className="text-[13px] text-[var(--muted)]">No active project is above 85% of its hours.</p> : (
-                <ul className="grid gap-4 sm:grid-cols-2">
+                <ul className="grid gap-4">
                   {d.projectsNearCap.map((p: any) => <li key={p.id} className="min-w-0"><Link to={`/projects/${p.id}`} className="mb-1.5 block truncate text-[13px] font-semibold hover:underline">{p.name}</Link><CapBar used={Number(p.used_minutes)} cap={Number(p.cap_minutes)} /></li>)}
                 </ul>
               )}
             </Card>
           )}
-        </div>
-
-        <div className="grid content-start gap-5">
           {e.teamWeek && (
             <Card title={range.preset === "week" ? "Team this week" : `Team ${period}`}
               sub={`${hrs2(e.teamWeek.logged)} logged of ${hrs2(e.teamWeek.expected)} expected${e.teamWeek.expected ? ` (${Math.round((e.teamWeek.logged / e.teamWeek.expected) * 100)}%)` : ""} · ${Number(e.teamWeek.unfilled).toLocaleString()} unfilled ${e.teamWeek.unfilled === 1 ? "day" : "days"}`} actions={<CardLink to="/reports?tab=unfilled">Unfilled sheets</CardLink>}>
@@ -172,7 +169,6 @@ export function Dashboard() {
               {perf.data?.sales && <p className="mt-3 text-[12.5px] text-[var(--muted)]">This month: {perf.data.sales.leads_converted} of {perf.data.sales.leads_brought} of your leads converted; {perf.data.sales.calls_converted} conversions from {perf.data.sales.calls_made} calls.</p>}
             </Card>
           )}
-        </div>
       </div>
     </>
   );
@@ -187,10 +183,10 @@ const STATUS_ORDER: [string, string, string][] = [["paid", "Paid", "#1c7a4f"], [
 const FUNNEL: [string, string][] = [["pending_approval", "Pending approval"], ["new", "New"], ["contacted", "Contacted"], ["follow_up", "Follow-up"], ["qualified", "Qualified"],
   ["proposal_sent", "Proposal sent"], ["negotiation", "Negotiation"], ["converted", "Converted"], ["onboarded", "Onboarded"], ["lost", "Lost"]];
 
-function Charts({ data, label = "last 14 days" }: { data: any; label?: string }) {
-  const { money } = useSession();
-  if (!data) return null;
-  const cards = [];
+/** The dashboard's charts as separate cards, so they flow with the other cards instead of sitting in their own grid. */
+function chartCards(data: any, label: string, money: (v: number) => string): ReactNode[] {
+  if (!data) return [];
+  const cards: ReactNode[] = [];
   if (data.myHours?.some((d: any) => d.approved + d.other > 0)) cards.push(
     <Card key="mine"><BarChart title={`My hours, ${label}`} data={data.myHours} x={(d) => day(d.date)} stacked format={hrs}
       series={[{ key: "approved", label: "Approved", color: "var(--series-1)" }, { key: "other", label: "Not approved yet", color: "var(--series-2)" }]} /></Card>);
@@ -206,7 +202,5 @@ function Charts({ data, label = "last 14 days" }: { data: any; label?: string })
     })} /></Card>);
   if (data.funnel?.length) cards.push(
     <Card key="funnel"><HBars title="Leads by stage" rows={FUNNEL.map(([k, l]) => ({ label: l, value: data.funnel.find((f: any) => f.status === k)?.n ?? 0 }))} /></Card>);
-  if (!cards.length) return null;
-  // With an odd number of charts the last one takes the full width, so there's no empty hole in the grid.
-  return <div className="grid gap-5 lg:grid-cols-2">{cards.map((c, i) => (cards.length % 2 && i === cards.length - 1 ? <div key={`w${i}`} className="lg:col-span-2">{c}</div> : c))}</div>;
+  return cards;
 }
