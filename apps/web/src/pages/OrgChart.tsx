@@ -158,14 +158,14 @@ function TeamsView({ people, onOpen, editMode }: { people: P[]; onOpen: (id: str
     <div className="grid gap-6">
       {sorted.map(([dept, teams]) => (
         <section key={dept}>
-          <h2 className="mb-3 flex items-center gap-2 text-[14px] font-bold"><Building2 className="size-4 text-[var(--muted)]" />{dept}<span className="text-[13px] font-medium text-[var(--muted)]">{[...teams.values()].reduce((a, l) => a + l.length, 0)} people</span></h2>
+          <h2 className="mb-3 flex items-center gap-2 text-[13.5px] font-bold"><Building2 className="size-4 text-[var(--muted)]" />{dept}<span className="text-[13px] font-medium text-[var(--muted)]">{[...teams.values()].reduce((a, l) => a + l.length, 0)} people</span></h2>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {[...teams.entries()].sort(([a], [b]) => (a === "No team" ? 1 : b === "No team" ? -1 : a.localeCompare(b))).map(([team, list]) => {
               const lead = list.find((p) => p.leads_team);
               return (
                 <Card key={team} pad={false}>
                   <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
-                    <div className="min-w-0"><div className="truncate text-[14px] font-bold">{team}</div>{lead && <div className="text-[12px] text-[var(--muted)]">Led by {lead.name}</div>}</div>
+                    <div className="min-w-0"><div className="truncate text-[13.5px] font-bold">{team}</div>{lead && <div className="text-[12px] text-[var(--muted)]">Led by {lead.name}</div>}</div>
                     <span className="rounded-full bg-[var(--bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--muted)] ring-1 ring-[var(--line)] tabnum">{list.length}</span>
                   </div>
                   <ul className="divide-y divide-[var(--line)]">
@@ -176,7 +176,7 @@ function TeamsView({ people, onOpen, editMode }: { people: P[]; onOpen: (id: str
                         <li key={p.id}>
                           <button onClick={() => onOpen(p.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[var(--bg)]/60">
                             <span className="grid size-8 shrink-0 place-items-center rounded-full text-[11.5px] font-bold text-white" style={{ background: t.color }}>{initials(p.name)}</span>
-                            <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-semibold">{p.name}</span><span className="block truncate text-[12px] text-[var(--muted)]">{p.designation || t.label}{mgr ? ` · reports to ${mgr.name}` : ""}</span></span>
+                            <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold">{p.name}</span><span className="block truncate text-[12px] text-[var(--muted)]">{p.designation || t.label}{mgr ? ` · reports to ${mgr.name}` : ""}</span></span>
                             {editMode && <Pencil className="size-3.5 shrink-0 text-[var(--muted)]" />}
                           </button>
                         </li>
@@ -460,7 +460,7 @@ function ChartCanvas({ root, folded, setFolded, search, setSearch, onOpen, meId 
       </div>
       {matches.length > 1 && (
         <ul className="absolute left-4 top-[66px] max-h-60 w-[min(320px,calc(100%-32px))] overflow-y-auto rounded-xl border border-[var(--line)] bg-[var(--card)] shadow-lg">
-          {matches.slice(0, 12).map((m) => <li key={m.id}><button onClick={() => flyTo(m)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13.5px] hover:bg-[var(--bg)]"><span className="size-2 rounded-full" style={{ background: m.tone.color }} /><b>{m.label}</b><span className="truncate text-[var(--muted)]">{m.sub}</span></button></li>)}
+          {matches.slice(0, 12).map((m) => <li key={m.id}><button onClick={() => flyTo(m)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] hover:bg-[var(--bg)]"><span className="size-2 rounded-full" style={{ background: m.tone.color }} /><b>{m.label}</b><span className="truncate text-[var(--muted)]">{m.sub}</span></button></li>)}
         </ul>
       )}
       <div className="absolute bottom-4 right-4 flex flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--card)]/90 shadow-lg backdrop-blur">
@@ -514,7 +514,7 @@ function AddUnder({ person, onDone }: { person: P; onDone: () => void }) {
   return (
     <section className="mt-6 rounded-xl border border-[var(--line)] p-4">
       <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between text-left">
-        <span><span className="block text-[14px] font-bold">Add someone under {person.name.split(" ")[0]}</span><span className="block text-[12.5px] text-[var(--muted)]">A new person who reports to them, in their team and department.</span></span>
+        <span><span className="block text-[13.5px] font-bold">Add someone under {person.name.split(" ")[0]}</span><span className="block text-[12.5px] text-[var(--muted)]">A new person who reports to them, in their team and department.</span></span>
         <UserPlus className="size-4 text-[var(--muted)]" />
       </button>
       {open && (
@@ -556,7 +556,7 @@ function RemoveNode({ person, people, onDone }: { person: P; people: P[]; onDone
   if (person.is_owner || person.id === me!.user.id) return null;
   return (
     <section className="mt-4 rounded-xl border border-[#f3c3b0] p-4 dark:border-[#7a2b10]">
-      <span className="block text-[14px] font-bold">Remove from the chart</span>
+      <span className="block text-[13.5px] font-bold">Remove from the chart</span>
       <span className="block text-[12.5px] text-[var(--muted)]">{reports.length ? `${reports.length} ${reports.length === 1 ? "person reports" : "people report"} to them; they'll report to ${up?.name ?? "nobody (top level)"} instead.` : "Nobody reports to them."}</span>
       <div className="mt-3"><ErrorNote error={err} /></div>
       <div className="mt-3 flex flex-wrap gap-2">

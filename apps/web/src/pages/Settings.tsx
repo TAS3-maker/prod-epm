@@ -37,7 +37,7 @@ export function SettingsPage() {
     <>
       <PageHeader title="Settings" sub="Company-wide choices. Masters, and roles and permissions, have their own pages in the menu." />
       <SideNavLayout groups={groups} value={tab} onChange={(id) => nav(`/settings/${id}`)}>
-        <h2 className="mb-4 text-[17px] font-bold">{title}</h2>
+        <h2 className="mb-4 text-[16px] font-bold">{title}</h2>
         {["general", "appearance", "policies", "billing", "invoice-design", "signin", "backups"].includes(tab) && <CompanySettings section={tab} />}
         {tab === "leave" && <LeaveTypesTab />}
         {tab === "assistant" && <AssistantSettings />}

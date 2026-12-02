@@ -34,6 +34,7 @@ const People = lazy(() => import("./pages/People").then((module) => ({ default: 
 const EmployeeDetail = lazy(() => import("./pages/EmployeeDetail").then((module) => ({ default: module.EmployeeDetail })));
 const Assignments = lazy(() => import("./pages/Assignments").then((module) => ({ default: module.Assignments })));
 const Handover = lazy(() => import("./pages/Handover").then((module) => ({ default: module.Handover })));
+const InboxPage = lazy(() => import("./pages/Inbox").then((module) => ({ default: module.InboxPage })));
 const NotesPage = lazy(() => import("./pages/Notes").then((module) => ({ default: module.NotesPage })));
 const SettingsPage = lazy(() => import("./pages/Settings").then((module) => ({ default: module.SettingsPage })));
 const ConsoleApp = lazy(() => import("./console/Console").then((module) => ({ default: module.ConsoleApp })));
@@ -114,6 +115,7 @@ function CompanyRoutes() {
         <Route path="assignments" element={<Assignments />} />
         <Route path="handover" element={<Handover />} />
         <Route path="notes" element={<NotesPage />} />
+        <Route path="inbox" element={<InboxPage />} />
         <Route path="settings/:tab?" element={<SettingsPage />} />
         <Route path="masters/:list?" element={<MastersPage />} />
         <Route path="roles" element={<RolesPage />} />

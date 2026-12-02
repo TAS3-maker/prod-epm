@@ -111,7 +111,7 @@ function Pending({ sheets, loading }: { sheets?: any[]; loading: boolean }) {
                     <button onClick={() => { setPerson(p.id); pg.setPage(0); }} className={cx("flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition", on ? "bg-[var(--brand-soft)] ring-1 ring-[var(--brand-2)]/25" : "hover:bg-[var(--bg)]")}>
                       {p.id ? <Avatar id={p.id} name={p.name} size={32} /> : <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-gradient text-white"><Users className="size-4" /></span>}
                       <span className="min-w-0 flex-1">
-                        <span className={cx("block truncate text-[13.5px] font-semibold", on && "text-[var(--brand)] dark:text-white")}>{p.name}</span>
+                        <span className={cx("block truncate text-[13px] font-semibold", on && "text-[var(--brand)] dark:text-white")}>{p.name}</span>
                         <span className="block truncate text-[12px] text-[var(--muted)] tabnum">{p.sheets.length} {p.sheets.length === 1 ? "sheet" : "sheets"} · {hrs(p.minutes)}</span>
                       </span>
                       {late && <span title={`Oldest sheet ${fmtDate(p.oldest)}`} className="size-2 shrink-0 rounded-full bg-[#f0a531]" />}
@@ -126,7 +126,7 @@ function Pending({ sheets, loading }: { sheets?: any[]; loading: boolean }) {
         {/* sheets */}
         <div className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <label className="flex items-center gap-2.5 text-[13.5px] font-semibold">
+            <label className="flex items-center gap-2.5 text-[13px] font-semibold">
               <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={allOn} onChange={(e) => toggle(allIds, e.target.checked)} aria-label="Select every sheet shown" />
               {person ? people.find((p) => p.id === person)?.name : "All sheets"}<span className="font-normal text-[var(--muted)]">{list.length} waiting · {hrs(total)}</span>
             </label>
@@ -148,7 +148,7 @@ function Pending({ sheets, loading }: { sheets?: any[]; loading: boolean }) {
         {sel.size > 0 && (
           <motion.div initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 24, opacity: 0 }}
             className="fixed inset-x-0 bottom-5 z-30 mx-auto flex w-fit items-center gap-3 rounded-2xl border border-[var(--brand-2)]/30 bg-[#0d0b14] px-4 py-2.5 text-white shadow-[0_24px_60px_-20px_rgb(109_40_217/.8)]">
-            <span className="text-[13.5px] font-semibold tabnum">{sel.size} selected · {hrs(all.filter((s) => sel.has(s.id)).reduce((a, s) => a + s.minutes, 0))}</span>
+            <span className="text-[13px] font-semibold tabnum">{sel.size} selected · {hrs(all.filter((s) => sel.has(s.id)).reduce((a, s) => a + s.minutes, 0))}</span>
             <button className="text-[13px] text-white/60 hover:text-white" onClick={() => setSel(new Set())}>Clear</button>
             <Button size="sm" variant="secondary" busy={!!busy} onClick={() => reject([...sel])}><Undo2 />Send back</Button>
             <Button size="sm" busy={!!busy} onClick={() => approve([...sel])}><Check />Approve {sel.size}</Button>
@@ -176,12 +176,12 @@ function SheetCard({ s, showName, open, late, onToggle, selected, onSelect, onAp
         <input type="checkbox" className="size-4 shrink-0 accent-[var(--brand)]" checked={selected} onChange={(e) => onSelect(e.target.checked)} aria-label={`Select ${s.user_name}'s sheet for ${s.date}`} />
         <span className={cx("grid w-[52px] shrink-0 place-items-center rounded-xl py-1.5 leading-none", late ? "bg-[#fdf0d9] text-[#7d4c00] dark:bg-[#7d4c00]/25 dark:text-[#f5c879]" : "bg-[var(--brand-soft)] text-[var(--brand)] dark:text-white")}>
           <span className="text-[10.5px] font-semibold uppercase tracking-wide opacity-80">{d.toLocaleDateString(undefined, { weekday: "short" })}</span>
-          <span className="mt-0.5 font-display text-[18px] font-bold">{d.getDate()}</span>
+          <span className="mt-0.5 font-display text-[16px] font-bold">{d.getDate()}</span>
           <span className="text-[10.5px] font-semibold opacity-80">{d.toLocaleDateString(undefined, { month: "short" })}</span>
         </span>
         <button onClick={onToggle} className="min-w-[12rem] flex-1 text-left" aria-expanded={open}>
           <span className="flex flex-wrap items-center gap-2">
-            <span className="text-[14.5px] font-bold">{showName ? s.user_name : fmtDate(s.date, { weekday: "long", day: "numeric", month: "long" })}</span>
+            <span className="text-[14px] font-bold">{showName ? s.user_name : fmtDate(s.date, { weekday: "long", day: "numeric", month: "long" })}</span>
             {s.wfh && <Pill status="wfh">WFH {s.wfh === "full" ? "full day" : s.wfh === "half" ? "half day" : "hours"}</Pill>}
             {late && <Pill status="amber">From an earlier week</Pill>}
           </span>
@@ -195,7 +195,7 @@ function SheetCard({ s, showName, open, late, onToggle, selected, onSelect, onAp
         </button>
         <div className="ml-auto flex items-center gap-3">
           <div className="text-right">
-            <div className="whitespace-nowrap font-display text-[18px] font-bold leading-none tabnum">{formatMinutes(s.minutes)}</div>
+            <div className="whitespace-nowrap font-display text-[16px] font-bold leading-none tabnum">{formatMinutes(s.minutes)}</div>
             <div className="mt-1 text-[11.5px] text-[var(--muted)]">logged</div>
           </div>
           <span className="h-9 w-px bg-[var(--line)]" />
@@ -214,7 +214,7 @@ function SheetCard({ s, showName, open, late, onToggle, selected, onSelect, onAp
           <motion.div initial={{ height: 0 }} animate={{ height: "auto" }} exit={{ height: 0 }} transition={{ duration: 0.22 }} className="overflow-hidden">
             <ul className="grid gap-2 border-t border-[var(--line)] bg-[var(--bg)]/50 p-3 sm:pl-[6.6rem]">
               {s.entries.map((e: any) => (
-                <li key={e.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 rounded-xl border border-[var(--line)] bg-[var(--card)] px-3.5 py-2.5 text-[13.5px]">
+                <li key={e.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 rounded-xl border border-[var(--line)] bg-[var(--card)] px-3.5 py-2.5 text-[13px]">
                   <div className="min-w-0">
                     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                       <i className="block size-2 shrink-0 rounded-full" style={{ background: colorFor(e.project_id) }} />
@@ -229,7 +229,7 @@ function SheetCard({ s, showName, open, late, onToggle, selected, onSelect, onAp
                     {e.review && <div className="mt-1.5"><ReviewBadge e={e} /></div>}
                   </div>
                   <span className="flex items-start gap-3">
-                    <span className="whitespace-nowrap text-right text-[14px] font-bold tabnum">{formatMinutes(e.minutes)}</span>
+                    <span className="whitespace-nowrap text-right text-[13.5px] font-bold tabnum">{formatMinutes(e.minutes)}</span>
                     <EntryReviewButtons e={e} busy={er.busy || busy} onReview={er.review} />
                   </span>
                 </li>
@@ -246,7 +246,7 @@ function Offline({ rows }: { rows: any[] }) {
   const { decide, err, busy } = useDecide();
   return (
     <>
-      <p className="mb-4 text-[13.5px] text-[var(--muted)]">Hours people worked but didn't track in the client's tracker, in sheets waiting for you. Approving or sending back applies to the whole day's sheet.</p>
+      <p className="mb-4 text-[13px] text-[var(--muted)]">Hours people worked but didn't track in the client's tracker, in sheets waiting for you. Approving or sending back applies to the whole day's sheet.</p>
       <ErrorNote error={err} />
       <DataTable dateFilter={false} rows={rows} rowKey={(r: any) => r.id} exportName="not-tracked-hours" empty="No offline hours waiting."
         columns={[
@@ -268,7 +268,7 @@ function Requests({ rows, loading }: { rows?: any[]; loading: boolean }) {
   const done = () => qc.invalidateQueries({ queryKey: ["sheet-requests"] });
   return (
     <>
-      <p className="mb-4 text-[13.5px] text-[var(--muted)]">Days outside the edit window need your OK before someone can fill them. Allowing opens that day for them for a limited time.</p>
+      <p className="mb-4 text-[13px] text-[var(--muted)]">Days outside the edit window need your OK before someone can fill them. Allowing opens that day for them for a limited time.</p>
       <ErrorNote error={act.err} />
       <DataTable dateFilter={false} rows={rows} loading={loading} rowKey={(r: any) => r.id} empty="No requests waiting."
         columns={[

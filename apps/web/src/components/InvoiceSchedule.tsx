@@ -49,7 +49,7 @@ export function InvoiceScheduleFields({ value: v, onChange, capPeriod, prepaid, 
         {on && <Field label={startLabel} hint={isDaily(v.frequency) ? "The first invoice is on this day; the next ones follow at the interval." : "The first invoice is on the first matching day from here."}><Input type="date" value={v.startsOn} onChange={(e) => set({ startsOn: e.target.value })} /></Field>}
       </div>
       {sched && (
-        <div className={misfit ? "rounded-xl border border-[#f3c2ad] bg-[#fbe5dc] p-3.5 text-[13.5px] text-[#9c3a19]" : "rounded-xl border border-[var(--line)] bg-[var(--bg)] p-3.5 text-[13.5px]"}>
+        <div className={misfit ? "rounded-xl border border-[#f3c2ad] bg-[#fbe5dc] p-3.5 text-[13px] text-[#9c3a19]" : "rounded-xl border border-[var(--line)] bg-[var(--bg)] p-3.5 text-[13px]"}>
           {misfit ? <>A {capPeriod}ly billing cap can't be invoiced {frequencyLabel(sched.frequency).toLowerCase()}. Pick a schedule that fits whole {capPeriod}s, or change the cap to per {isWeekly(sched.frequency) ? "week" : "month"}{isDaily(sched.frequency) ? " (or pick weeks or months)" : ""}.</> : (
             <>
               <div className="flex items-center gap-2 font-semibold"><CalendarClock className="size-4 text-[var(--brand)]" />{describeSchedule(sched)}</div>

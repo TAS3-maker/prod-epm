@@ -65,7 +65,7 @@ export function InvoiceDesign({ s, up, save, busy, err }: { s: any; up: (sec: st
               <button key={tp.id} type="button" onClick={() => up("invoices", { template: tp.id })}
                 className={cx("rounded-xl border p-3 text-left transition", i.template === tp.id ? "border-[var(--brand-2)] ring-2 ring-[var(--brand-2)]/25" : "border-[var(--line)] hover:border-[var(--brand-2)]/50")}>
                 <TemplateThumb id={tp.id} color={color} />
-                <div className="mt-2 text-[13.5px] font-semibold">{tp.name}</div>
+                <div className="mt-2 text-[13px] font-semibold">{tp.name}</div>
                 <div className="text-[12px] text-[var(--muted)]">{tp.desc}</div>
               </button>
             ))}

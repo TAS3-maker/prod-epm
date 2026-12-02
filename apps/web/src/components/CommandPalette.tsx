@@ -58,7 +58,7 @@ export function CommandPalette({ open, onClose, pages }: { open: boolean; onClos
               else if (e.key === "ArrowUp") { e.preventDefault(); setAt((i) => Math.max(0, i - 1)); }
               else if (e.key === "Enter") { e.preventDefault(); go(hits[at]); }
             }}
-            className="min-w-0 flex-1 bg-transparent text-[15.5px] outline-none placeholder:text-[var(--muted)]" />
+            className="min-w-0 flex-1 bg-transparent text-[14.5px] outline-none placeholder:text-[var(--muted)]" />
           <kbd className="rounded-md border border-[var(--line)] px-1.5 py-0.5 text-[11px] text-[var(--muted)]">Esc</kbd>
         </div>
         <div className="flex gap-1 border-b border-[var(--line)] px-3 py-2">
@@ -68,11 +68,11 @@ export function CommandPalette({ open, onClose, pages }: { open: boolean; onClos
           ))}
         </div>
         <div ref={list} className="min-h-0 flex-1 overflow-y-auto p-2">
-          {!hits.length ? <p className="px-3 py-8 text-center text-[13.5px] text-[var(--muted)]">{projects.isLoading ? "Loading…" : "Nothing matches."}</p> : hits.map((h, i) => (
+          {!hits.length ? <p className="px-3 py-8 text-center text-[13px] text-[var(--muted)]">{projects.isLoading ? "Loading…" : "Nothing matches."}</p> : hits.map((h, i) => (
             <button key={h.key} data-i={i} type="button" onMouseEnter={() => setAt(i)} onClick={() => go(h)}
               className={cx("flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left", i === at && "bg-[var(--bg)]")}>
               <span className="grid size-7 shrink-0 place-items-center text-[var(--muted)] [&>svg]:size-4">{h.icon}</span>
-              <span className="min-w-0 flex-1"><span className="block truncate text-[14px] font-medium">{h.label}</span>{h.sub && <span className="block truncate text-[12px] text-[var(--muted)]">{h.sub}</span>}</span>
+              <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-medium">{h.label}</span>{h.sub && <span className="block truncate text-[12px] text-[var(--muted)]">{h.sub}</span>}</span>
               <span className="shrink-0 text-[11.5px] capitalize text-[var(--muted)]">{h.kind === "pages" ? "page" : h.kind.replace(/s$/, "")}</span>
               {i === at && <CornerDownLeft className="size-4 shrink-0 text-[var(--brand)]" />}
             </button>

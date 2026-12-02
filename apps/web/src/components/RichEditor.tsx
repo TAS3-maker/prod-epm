@@ -84,10 +84,10 @@ export const RichEditor = forwardRef<HTMLTextAreaElement, Props>(function RichEd
         </div>
       )}
       {preview ? (
-        <div className="min-h-24 px-3 py-2 text-[14px]">{text.trim() ? <RichText text={text} /> : <p className="text-[var(--muted)]">Nothing to preview yet.</p>}</div>
+        <div className="min-h-24 px-3 py-2 text-[13.5px]">{text.trim() ? <RichText text={text} /> : <p className="text-[var(--muted)]">Nothing to preview yet.</p>}</div>
       ) : (
         <textarea ref={ta} value={value} onChange={onChange} disabled={disabled} rows={rows ?? 4} {...p} onKeyDown={onKeyDown}
-          className={cx("block w-full resize-y bg-transparent px-3 py-2 text-[14px] leading-relaxed outline-none placeholder:text-[var(--muted)]/70", inputClassName)} />
+          className={cx("block w-full resize-y bg-transparent px-3 py-2 text-[13.5px] leading-relaxed outline-none placeholder:text-[var(--muted)]/70", inputClassName)} />
       )}
     </div>
   );
@@ -133,7 +133,7 @@ export function htmlToMd(t: string | null | undefined): string {
 }
 
 /** Shows text written with the editor: headings, lists, quotes, bold, italic, code and links. Safe: everything else is escaped. */
-export function RichText({ text, className }: { text: string; className?: string }) {
+export function RichText({ text, className, mentions }: { text: string; className?: string; mentions?: string[] }) {
   const out: string[] = [];
   let list: "ul" | "ol" | null = null;
   const close = () => { if (list) { out.push(`</${list}>`); list = null; } };
@@ -147,13 +147,19 @@ export function RichText({ text, className }: { text: string; className?: string
       continue;
     }
     close();
-    if (hd) out.push(`<p class="mt-2 font-bold ${hd[1].length === 1 ? "text-[15.5px]" : "text-[14px]"}">${inline(hd[2])}</p>`);
+    if (hd) out.push(`<p class="mt-2 font-bold ${hd[1].length === 1 ? "text-[14.5px]" : "text-[13.5px]"}">${inline(hd[2])}</p>`);
     else if (q) out.push(`<blockquote class="my-1 border-l-2 border-[var(--brand-2)]/50 pl-3 text-[var(--muted)]">${inline(q[1])}</blockquote>`);
     else if (!line.trim()) out.push('<div class="h-2"></div>');
     else out.push(`<p>${inline(line)}</p>`);
   }
   close();
-  return <div className={cx("rich-text break-words leading-relaxed", className)} dangerouslySetInnerHTML={{ __html: out.join("") }} />;
+  let html = out.join("");
+  // @mentions of real people show as a coloured tag. Names are escaped the same way the text was.
+  for (const n of [...(mentions ?? [])].filter(Boolean).sort((a, b) => b.length - a.length)) {
+    const e = esc(n);
+    html = html.split(`@${e}`).join(`<span class="mention">@${e}</span>`);
+  }
+  return <div className={cx("rich-text break-words leading-relaxed", className)} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 /** The same text without formatting marks, for one-line places (table cells, notifications). */
 export const plainText = (s: string | null | undefined) =>

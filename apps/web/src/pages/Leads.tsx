@@ -72,14 +72,14 @@ export function Leads() {
           {can("leads.create") && <Button onClick={() => setOpen(true)}><Plus />New lead</Button>}
         </>} />
       {approver && pending > 0 && tab !== "pending_approval" && (
-        <button onClick={() => { setTab("pending_approval"); setView("list"); }} className="mb-4 flex w-full items-center justify-between rounded-xl border border-[#f0c36d]/60 bg-[#fff7e6] px-4 py-3 text-left text-[14px] text-[#7a4b00] dark:bg-[#7a4b00]/20 dark:text-[#f5d08a]">
+        <button onClick={() => { setTab("pending_approval"); setView("list"); }} className="mb-4 flex w-full items-center justify-between rounded-xl border border-[#f0c36d]/60 bg-[#fff7e6] px-4 py-3 text-left text-[13.5px] text-[#7a4b00] dark:bg-[#7a4b00]/20 dark:text-[#f5d08a]">
           <span><b>{pending} new lead{pending > 1 ? "s" : ""}</b> waiting for your approval. Nobody works on them until you approve.</span><span className="font-semibold">Review →</span>
         </button>
       )}
       {view === "board" ? <LeadBoard leads={openRows} currency={cur} /> : (
         <>
           <Tabs value={tab} onChange={setTab} tabs={tabs} />
-          {tab === "pending_approval" && <p className="mb-3 text-[13.5px] text-[var(--muted)]">Check each lead is genuine. Approved leads move to New; rejected leads need a comment and never enter the pipeline.</p>}
+          {tab === "pending_approval" && <p className="mb-3 text-[13px] text-[var(--muted)]">Check each lead is genuine. Approved leads move to New; rejected leads need a comment and never enter the pipeline.</p>}
           <DataTable rows={rows} loading={q.isLoading} rowKey={(l: any) => l.id} rowHref={(l: any) => `/leads/${l.id}`} searchPlaceholder="Search title, company, contact or email" exportName="leads" tableId="leads"
             empty={tab === "pending_approval" ? "No leads waiting for approval." : "No leads here yet."} initialSort={{ key: "c", dir: "desc" }} dateFilter="c" columns={cols} />
         </>
@@ -102,7 +102,7 @@ function LeadBoard({ leads, currency }: { leads: any[]; currency: string }) {
             <div className="grid gap-2">
               {ls.map((l) => (
                 <button key={l.id} onClick={() => nav(`/leads/${l.id}`)} className="rounded-xl border border-[var(--line)] bg-[var(--card)] p-3 text-left shadow-sm transition hover:border-[var(--brand)]/50">
-                  <div className="text-[13.5px] font-semibold">{l.company || l.title}</div>
+                  <div className="text-[13px] font-semibold">{l.company || l.title}</div>
                   <div className="text-[12.5px] text-[var(--muted)]">{[l.contact_name, countryName(l.country)].filter(Boolean).join(" · ")}</div>
                   <div className="mt-2 flex items-center justify-between border-t border-[var(--line)] pt-2 text-[12.5px]">
                     <span className="tabnum">{budget(l, currency) ?? "—"}</span><span className="text-[var(--muted)]">{l.caller_name ?? l.bringer_name}</span>
@@ -145,7 +145,7 @@ function ReviewModal({ review, onClose }: { review: { lead: any; kind: "approve"
     <Modal open onClose={close} title={`${approve ? "Approve" : "Reject"} ${l.title}`}
       footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button variant={approve ? "primary" : "danger"} busy={busy} disabled={!approve && !comment.trim()} onClick={save}>{approve ? "Approve · move to New" : "Reject lead"}</Button></>}>
       <div className="grid gap-4">
-        <p className="text-[14px]"><b>{[l.contact_name, l.company].filter(Boolean).join(", ")}</b><span className="text-[var(--muted)]"> · {[l.email, l.phone, l.source_name].filter(Boolean).join(" · ")}</span></p>
+        <p className="text-[13.5px]"><b>{[l.contact_name, l.company].filter(Boolean).join(", ")}</b><span className="text-[var(--muted)]"> · {[l.email, l.phone, l.source_name].filter(Boolean).join(" · ")}</span></p>
         {approve ? (
           <Field label="Caller" hint="Who makes the calls. They're told once you approve. Leave as is to keep what the bringer picked.">
             <UserPicker value={caller === undefined ? l.caller_id ?? null : caller} onChange={(x) => setCaller(x)} empty="Not assigned (the bringer calls)" />
@@ -230,7 +230,7 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
       footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button busy={busy} onClick={() => save(false)}>{lead ? "Save" : "Save lead"}</Button></>}>
       <div className="grid gap-5">
         {dups && (
-          <div ref={dupRef} className="scroll-mt-4 rounded-xl border border-[#f0c36d]/70 bg-[#fff7e6] p-4 text-[14px] text-[#5c3a00] dark:bg-[#7a4b00]/20 dark:text-[#f5d08a]">
+          <div ref={dupRef} className="scroll-mt-4 rounded-xl border border-[#f0c36d]/70 bg-[#fff7e6] p-4 text-[13.5px] text-[#5c3a00] dark:bg-[#7a4b00]/20 dark:text-[#f5d08a]">
             <b>This looks like someone you already have.</b> Add the enquiry to the existing record instead of creating a second one.
             <ul className="mt-3 grid gap-2">
               {dups.leads.map((x) => (
@@ -299,7 +299,7 @@ function Person({ name, role, children }: { name: string | null; role: string; c
       <span className={cx("grid size-9 shrink-0 place-items-center rounded-full text-[12.5px] font-bold", name ? "bg-[var(--brand-soft)] text-[var(--brand)] dark:text-white" : "bg-[var(--bg)] text-[var(--muted)] ring-1 ring-[var(--line)]")}>{name ? initials(name) : "–"}</span>
       <div className="min-w-0 flex-1">
         <div className="text-[12px] font-medium uppercase tracking-wide text-[var(--muted)]">{role}</div>
-        {children ?? <div className={cx("truncate text-[14px] font-semibold", !name && "font-normal text-[var(--muted)]")}>{name ?? "Not yet"}</div>}
+        {children ?? <div className={cx("truncate text-[13.5px] font-semibold", !name && "font-normal text-[var(--muted)]")}>{name ?? "Not yet"}</div>}
       </div>
     </div>
   );
@@ -308,7 +308,7 @@ function Fact({ label: l, children, tone }: { label: string; children: ReactNode
   return (
     <div className="min-w-0 rounded-xl bg-[var(--bg)] px-3.5 py-2.5 dark:bg-white/[.03]">
       <div className="text-[12px] font-medium text-[var(--muted)]">{l}</div>
-      <div className={cx("mt-0.5 truncate text-[14px] font-semibold", tone === "late" && "text-[#b4441f]", tone === "warn" && "text-[#8a5300] dark:text-[#f0a531]")}>{children}</div>
+      <div className={cx("mt-0.5 truncate text-[13.5px] font-semibold", tone === "late" && "text-[#b4441f]", tone === "warn" && "text-[#8a5300] dark:text-[#f0a531]")}>{children}</div>
     </div>
   );
 }
@@ -373,13 +373,13 @@ export function LeadDetail() {
         actions={<><Pill status={l.status}>{label(l.status)}</Pill>{canEdit && <Button variant="outline" onClick={() => setModal("edit")}><Pencil />Edit</Button>}</>} />
       <ErrorNote error={err} />
       {pending && (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f0c36d]/60 bg-[#fff7e6] px-4 py-3 text-[14px] text-[#7a4b00] dark:bg-[#7a4b00]/20 dark:text-[#f5d08a]">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f0c36d]/60 bg-[#fff7e6] px-4 py-3 text-[13.5px] text-[#7a4b00] dark:bg-[#7a4b00]/20 dark:text-[#f5d08a]">
           <span><b>Waiting for approval.</b> Nobody works on this lead until the Sales TL approves it.</span>
           {can("leads.approve") && <span className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => setModal("reject")}><X />Reject</Button><Button size="sm" onClick={() => setModal("approve")}><Check />Approve</Button></span>}
         </div>
       )}
       {rejected && (
-        <div className="mb-5 rounded-xl border border-[#f3b7a8] bg-[#fdf0ec] px-4 py-3 text-[14px] text-[#8a2a16] dark:bg-[#8a2a16]/20 dark:text-[#f5b4a3]">
+        <div className="mb-5 rounded-xl border border-[#f3b7a8] bg-[#fdf0ec] px-4 py-3 text-[13.5px] text-[#8a2a16] dark:bg-[#8a2a16]/20 dark:text-[#f5b4a3]">
           <b>Rejected</b> by {l.reviewer_name ?? "the Sales TL"}{l.reviewed_at ? ` on ${fmtDate(l.reviewed_at)}` : ""}: “{l.rejection_comment}”. A rejected lead is kept with its comment and can't be reopened.
         </div>
       )}
@@ -417,7 +417,7 @@ export function LeadDetail() {
             </div>
           )}
         </div>
-        {l.status === "lost" && <p className="mt-3 rounded-lg bg-[#fde8e4] px-3 py-2 text-[13.5px] text-[#a1301b]"><b>Lost</b>{l.lost_reason_name ? `: ${l.lost_reason_name}` : ""}{l.lost_note ? `. ${l.lost_note}` : ""}</p>}
+        {l.status === "lost" && <p className="mt-3 rounded-lg bg-[#fde8e4] px-3 py-2 text-[13px] text-[#a1301b]"><b>Lost</b>{l.lost_reason_name ? `: ${l.lost_reason_name}` : ""}{l.lost_note ? `. ${l.lost_note}` : ""}</p>}
         <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-[var(--line)] pt-4 sm:grid-cols-4">
           <Fact label="Budget">{budget(l, cur) ?? <span className="font-normal text-[var(--muted)]">Not given</span>}</Fact>
           <Fact label="Priority" tone={l.priority === "high" ? "warn" : undefined}>{l.priority === "high" ? "High" : l.priority === "low" ? "Low" : "Normal"}</Fact>
@@ -448,22 +448,22 @@ export function LeadDetail() {
                 </div>
               </div>
             )}
-            {l.calls.length === 0 ? <p className="text-[14px] text-[var(--muted)]">No calls yet.</p> : (
+            {l.calls.length === 0 ? <p className="text-[13.5px] text-[var(--muted)]">No calls yet.</p> : (
               <ol className="relative grid gap-4 border-l border-[var(--line)] pl-5">
                 {l.calls.map((c: any) => (
                   <li key={c.id} className="relative">
                     <span className="absolute -left-[26.5px] top-1.5 size-3 rounded-full border-2 border-[var(--card)] bg-[var(--brand-2)]" />
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[14px]"><b>{c.caller_name}</b> <span className="text-[var(--muted)]">· {fmtDateTime(c.called_at)}</span></span>
+                      <span className="text-[13.5px]"><b>{c.caller_name}</b> <span className="text-[var(--muted)]">· {fmtDateTime(c.called_at)}</span></span>
                       <Pill status={c.outcome === "no_answer" ? "draft" : c.outcome === "not_interested" ? "lost" : c.outcome}>{OUTCOMES.find(([v]) => v === c.outcome)?.[1] ?? c.outcome.replace(/_/g, " ")}</Pill>
                     </div>
-                    {c.notes && <RichText className="mt-1 text-[14px]" text={c.notes} />}
+                    {c.notes && <RichText className="mt-1 text-[13.5px]" text={c.notes} />}
                   </li>
                 ))}
               </ol>
             )}
           </Card>
-          {l.notes && <Card title="Notes"><RichText className="text-[14px]" text={l.notes} /></Card>}
+          {l.notes && <Card title="Notes"><RichText className="text-[13.5px]" text={l.notes} /></Card>}
           <Card title="Activity" sub="Approval, calls, assignments and changes to this lead."><ActivityLog entity="lead" id={l.id} compact /></Card>
         </div>
         <div className="grid content-start gap-5 lg:sticky lg:top-4">
@@ -478,7 +478,7 @@ export function LeadDetail() {
             </div>
           </Card>
           <Card title="Details" actions={canEdit ? <Button size="sm" variant="ghost" onClick={() => setModal("edit")}>Edit</Button> : undefined}>
-            <dl className="grid grid-cols-[118px_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-[14px]">
+            <dl className="grid grid-cols-[118px_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-[13.5px]">
               {details.map(([k, v]) => (
                 <Fragment key={k}><dt className="text-[var(--muted)]">{k}</dt><dd className={cx("min-w-0 break-words", v == null || v === "" ? "text-[var(--muted)]" : "font-medium")}>{v == null || v === "" ? "—" : v}</dd></Fragment>
               ))}
@@ -504,7 +504,7 @@ function WonModal({ open, lead: l, onClose, onDone }: { open: boolean; lead: any
     <Modal open={open} onClose={onClose} title="Mark won"
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button busy={busy} onClick={async () => { setBusy(true); setErr(null); try { await post(`/leads/${l.id}/calls`, { outcome: "converted", notes: note }); toast("Lead won · now onboard the client"); onDone(); onClose(); } catch (e) { setErr(e); } finally { setBusy(false); } }}>Mark won</Button></>}>
       <div className="grid gap-4">
-        <p className="text-[14px] text-[var(--muted)]">You're recorded as the person who converted it. Next: create or link the client, then set up the project.</p>
+        <p className="text-[13.5px] text-[var(--muted)]">You're recorded as the person who converted it. Next: create or link the client, then set up the project.</p>
         <Field label="Note"><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <ErrorNote error={err} />
       </div>
@@ -560,7 +560,7 @@ function OnboardingCard({ lead: l, canAct, onChange }: { lead: any; canAct: bool
       <ErrorNote error={err} />
       <ol className="grid gap-2.5">
         {steps.map((st, i) => (
-          <li key={i} className="flex items-center gap-3 text-[14px]">
+          <li key={i} className="flex items-center gap-3 text-[13.5px]">
             <span className={cx("grid size-6 shrink-0 place-items-center rounded-full text-[12px] font-bold", st.done ? "bg-[#e2f3ea] text-[#17623f] dark:bg-[#17623f]/30 dark:text-[#8fd8b2]" : "bg-[var(--bg)] text-[var(--muted)] ring-1 ring-[var(--line)]")}>{st.done ? "✓" : i + 1}</span>
             <span className={st.done ? "" : "text-[var(--muted)]"}>{st.label}</span>
           </li>
@@ -569,7 +569,7 @@ function OnboardingCard({ lead: l, canAct, onChange }: { lead: any; canAct: bool
       {canAct && !l.client && (
         <div className="mt-4 grid gap-3">
           {l.suggestedClient && can("clients.manage") && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#a8dcc0] bg-[#ecf8f1] px-4 py-3 text-[14px] text-[#17623f] dark:bg-[#17623f]/20 dark:text-[#8fd8b2]">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#a8dcc0] bg-[#ecf8f1] px-4 py-3 text-[13.5px] text-[#17623f] dark:bg-[#17623f]/20 dark:text-[#8fd8b2]">
               <span>Suggested match: <b>{l.suggestedClient.name}</b> (same {l.suggestedClient.why}). Its billing profile already exists.</span>
               <Button size="sm" busy={busy} onClick={() => link(l.suggestedClient.id)}>Link {l.suggestedClient.name}</Button>
             </div>

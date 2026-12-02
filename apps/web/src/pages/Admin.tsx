@@ -35,7 +35,7 @@ export function MastersPage() {
     <>
       <PageHeader title="Masters and onboarding" sub="The lists people pick from across eszy: on sheets, clients, projects and the project board." />
       <SideNavLayout groups={["Projects", "Sales", "Billing"].map((g) => ({ label: g, items: MASTERS.filter((x) => x.group === g) }))} value={id} onChange={(x) => nav(`/masters/${x}`)}>
-        <h2 className="mb-1 text-[17px] font-bold">{m.label}</h2>
+        <h2 className="mb-1 text-[16px] font-bold">{m.label}</h2>
         <MasterTable key={id} id={id} />
       </SideNavLayout>
     </>
@@ -98,7 +98,7 @@ function ByRole({ editable }: { editable: boolean }) {
           <ul className="grid max-h-[calc(100vh-16rem)] gap-0.5 overflow-y-auto scrollbar-thin">
             {roles.data.map((r) => (
               <li key={r.id}>
-                <button onClick={() => setSel(r.id)} className={cx("flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[14px] font-medium transition", r.id === role.id ? "bg-[var(--brand-soft)] text-[var(--brand)] ring-1 ring-[var(--brand-2)]/25 dark:text-white" : "text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--text)]")}>
+                <button onClick={() => setSel(r.id)} className={cx("flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[13.5px] font-medium transition", r.id === role.id ? "bg-[var(--brand-soft)] text-[var(--brand)] ring-1 ring-[var(--brand-2)]/25 dark:text-white" : "text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--text)]")}>
                   <span className="truncate">{r.name}</span>
                   <span className="flex items-center gap-1 text-[12px] tabnum opacity-80"><Users className="size-3.5" />{r.user_count}</span>
                 </button>
@@ -119,7 +119,7 @@ function ByRole({ editable }: { editable: boolean }) {
             <div className="flex min-w-0 items-center gap-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand)] dark:text-white"><KeyRound className="size-5" /></span>
               <div className="min-w-0">
-                <Input value={draft.name} disabled={!editable} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className="h-9 w-64 max-w-full text-[15px] font-bold" aria-label="Role name" />
+                <Input value={draft.name} disabled={!editable} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className="h-9 w-64 max-w-full text-[14px] font-bold" aria-label="Role name" />
                 <p className="mt-1 text-[12.5px] text-[var(--muted)]">{isAdmin ? "Admin always has every permission. You can rename it." : `${draft.permissions.length} of ${total} permissions · ${role.user_count} ${role.user_count === 1 ? "person" : "people"}`}</p>
               </div>
             </div>
@@ -143,13 +143,13 @@ function ByRole({ editable }: { editable: boolean }) {
             return (
               <Card key={g} pad={false}>
                 <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
-                  <h3 className="text-[14px] font-bold">{GROUP_LABEL[g] ?? g}<span className="ml-2 text-[12px] font-semibold text-[var(--muted)] tabnum">{n}/{ks.length}</span></h3>
+                  <h3 className="text-[13.5px] font-bold">{GROUP_LABEL[g] ?? g}<span className="ml-2 text-[12px] font-semibold text-[var(--muted)] tabnum">{n}/{ks.length}</span></h3>
                   {!locked && <div className="flex gap-1 text-[12.5px] font-semibold"><button className="rounded-md px-2 py-0.5 text-[var(--brand)] hover:bg-[var(--brand-soft)] dark:text-[var(--accent)]" onClick={() => setMany(ks, true)}>All</button><button className="rounded-md px-2 py-0.5 text-[var(--muted)] hover:bg-[var(--bg)]" onClick={() => setMany(ks, false)}>None</button></div>}
                 </div>
                 <ul className="grid gap-0.5 p-2">
                   {items.map(([k, label]) => (
                     <li key={k}>
-                      <label className={cx("flex items-start gap-3 rounded-lg px-2.5 py-2 text-[13.5px] transition", locked ? "cursor-default" : "cursor-pointer hover:bg-[var(--bg)]")}>
+                      <label className={cx("flex items-start gap-3 rounded-lg px-2.5 py-2 text-[13px] transition", locked ? "cursor-default" : "cursor-pointer hover:bg-[var(--bg)]")}>
                         <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-[var(--brand)]" disabled={locked} checked={has(k)} onChange={(e) => setMany([k], e.target.checked)} />
                         <span className="min-w-0"><span className="block">{label}</span>{k === "money.view" && <span className="block text-[12px] text-[var(--muted)]">Amounts, rates, revenue, costs and payment status</span>}</span>
                       </label>
@@ -159,11 +159,11 @@ function ByRole({ editable }: { editable: boolean }) {
               </Card>
             );
           })}
-          {!shownGroups.length && <p className="text-[14px] text-[var(--muted)]">No permission matches.</p>}
+          {!shownGroups.length && <p className="text-[13.5px] text-[var(--muted)]">No permission matches.</p>}
         </div>
         {editable && dirty && (
           <div className="sticky bottom-4 z-20 mt-5 flex items-center justify-between gap-3 rounded-2xl border border-[var(--brand-2)]/30 bg-[var(--card)]/95 px-4 py-3 shadow-[0_20px_40px_-20px_rgb(109_40_217/.5)] backdrop-blur">
-            <span className="text-[13.5px] font-semibold">Unsaved changes to {draft.name}</span>
+            <span className="text-[13px] font-semibold">Unsaved changes to {draft.name}</span>
             <div className="flex gap-2"><Button variant="secondary" size="sm" onClick={() => setDraft({ name: role.name, permissions: role.permissions })}>Discard</Button><Button size="sm" onClick={save}>Save role</Button></div>
           </div>
         )}

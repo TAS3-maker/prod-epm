@@ -28,7 +28,7 @@ export const Button = forwardRef<HTMLButtonElement, BtnProps>(function Button({ 
   return (
     <button ref={ref} type={type} disabled={disabled || busy}
       className={cx("inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-4",
-        size === "sm" ? "h-8 px-3 text-[13px]" : "h-10 px-4 text-sm", v, className)} {...p}>
+        size === "sm" ? "h-8 px-3 text-[13px]" : "h-9 px-3.5 text-[13px]", v, className)} {...p}>
       {busy && <Loader2 className="animate-spin" aria-hidden />}
       {children}
     </button>
@@ -36,7 +36,7 @@ export const Button = forwardRef<HTMLButtonElement, BtnProps>(function Button({ 
 });
 export function LinkButton({ to, children, variant = "secondary", size = "md" }: { to: string; children: ReactNode; variant?: BtnProps["variant"]; size?: "sm" | "md" }) {
   const v = variant === "primary" ? "btn-primary hover:brightness-110" : "border border-[var(--line)] bg-[var(--card)] hover:bg-[var(--bg)]";
-  return <Link to={to} className={cx("inline-flex items-center gap-2 whitespace-nowrap rounded-xl font-semibold shadow-sm [&_svg]:size-4", size === "sm" ? "h-8 px-3 text-[13px]" : "h-10 px-4 text-sm", v)}>{children}</Link>;
+  return <Link to={to} className={cx("inline-flex items-center gap-2 whitespace-nowrap rounded-xl font-semibold shadow-sm [&_svg]:size-4", size === "sm" ? "h-8 px-3 text-[13px]" : "h-9 px-3.5 text-[13px]", v)}>{children}</Link>;
 }
 
 // =====================================================================================================
@@ -85,8 +85,8 @@ export function focusFirstError() {
 }
 /** Turns field → message into the { field: [message] } shape the server uses, so both show the same way. */
 export const asFieldErrors = (e: Record<string, string>) => Object.fromEntries(Object.entries(e).map(([k, m]) => [k, [m]])) as Record<string, string[]>;
-const inputBase = "rounded-xl border border-[var(--line)] bg-[var(--card)] px-3 text-[14px] outline-none transition placeholder:text-[var(--muted)]/70 focus:border-[var(--brand-2)] focus:ring-[3px] focus:ring-[var(--brand-2)]/20 disabled:bg-[var(--bg)] disabled:text-[var(--muted)]";
-const inputCls = (c?: string) => cx(inputBase, !/(^|\s)w-/.test(c ?? "") && "w-full", !/(^|\s)(h-|py-)/.test(c ?? "") && "h-10", c);
+const inputBase = "rounded-xl border border-[var(--line)] bg-[var(--card)] px-3 text-[13.5px] outline-none transition placeholder:text-[var(--muted)]/70 focus:border-[var(--brand-2)] focus:ring-[3px] focus:ring-[var(--brand-2)]/20 disabled:bg-[var(--bg)] disabled:text-[var(--muted)]";
+const inputCls = (c?: string) => cx(inputBase, !/(^|\s)w-/.test(c ?? "") && "w-full", !/(^|\s)(h-|py-)/.test(c ?? "") && "h-9", c);
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...p }, ref) {
   return <input ref={ref} className={inputCls(className)} {...p} />;
 });
@@ -103,13 +103,13 @@ export function Checkbox({ label, checked, onChange, hint }: { label: ReactNode;
   return (
     <label className="flex cursor-pointer items-start gap-2.5">
       <input type="checkbox" className="mt-0.5 size-4 accent-[var(--brand)]" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span><span className="text-[14px] font-medium">{label}</span>{hint && <span className="block text-[12.5px] text-[var(--muted)]">{hint}</span>}</span>
+      <span><span className="text-[13.5px] font-medium">{label}</span>{hint && <span className="block text-[12.5px] text-[var(--muted)]">{hint}</span>}</span>
     </label>
   );
 }
 export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="inline-flex items-center gap-2.5 text-[14px] font-medium">
+    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="inline-flex items-center gap-2.5 text-[13.5px] font-medium">
       <span className={cx("relative h-5 w-9 rounded-full transition", checked ? "bg-[var(--brand)]" : "bg-black/15 dark:bg-white/20")}>
         <span className={cx("absolute top-0.5 size-4 rounded-full bg-white shadow transition-all", checked ? "left-[18px]" : "left-0.5")} />
       </span>
@@ -119,7 +119,7 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
 }
 export function SearchInput({ value, onChange, placeholder = "Search", className }: { value: string; onChange: (v: string) => void; placeholder?: string; className?: string }) {
   return (
-    <div className={cx("relative", className ?? "w-full sm:w-72", !/(^|\s)h-/.test(className ?? "") && "h-10")}>
+    <div className={cx("relative", className ?? "w-full sm:w-72", !/(^|\s)h-/.test(className ?? "") && "h-9")}>
       <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]" />
       <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="h-full pl-9" aria-label={placeholder} />
       {value && <button onClick={() => onChange("")} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-[var(--muted)] hover:bg-black/5"><X className="size-3.5" /></button>}
@@ -160,7 +160,7 @@ function CreateRow({ q, options, onCreate, onCreated, busy, setBusy, createLabel
   return (
     <li className="border-t border-[var(--line)]">
       <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { const v = await onCreate(label); if (v) onCreated(v); } finally { setBusy(false); } }}
-        className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[14px] font-semibold text-[var(--brand)] hover:bg-[var(--bg)] disabled:opacity-60">
+        className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[13.5px] font-semibold text-[var(--brand)] hover:bg-[var(--bg)] disabled:opacity-60">
         <Plus className="size-4" />{busy ? "Adding…" : createLabel ? createLabel(label) : <>Add “{label}”</>}
       </button>
     </li>
@@ -193,7 +193,7 @@ export function Combobox({ value, onChange, options, placeholder = "Select", cle
     <div ref={ref} className="relative">
       <button type="button" id={id} aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={open} disabled={disabled} onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => { if ((e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") && !open) { e.preventDefault(); setOpen(true); } }}
-        className={cx(inputBase, "flex h-10 w-full items-center justify-between gap-2 text-left")}>
+        className={cx(inputBase, "flex h-9 w-full items-center justify-between gap-2 text-left")}>
         <span className={cx("truncate", !sel && "text-[var(--muted)]")}>{sel?.label ?? placeholder}</span>
         <span className="flex items-center gap-1">
           {clearable && sel && !disabled && <span role="button" tabIndex={-1} aria-label="Clear" onClick={(e) => { e.stopPropagation(); onChange(null); }} className="rounded p-0.5 text-[var(--muted)] hover:bg-black/5"><X className="size-3.5" /></span>}
@@ -220,7 +220,7 @@ export function Combobox({ value, onChange, options, placeholder = "Select", cle
             {list.map((o, i) => (
               <li key={o.value}>
                 <button type="button" data-i={i} role="option" aria-selected={o.value === value} onMouseEnter={() => setHi(i)} onClick={() => pick(o.value)}
-                  className={cx("flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[14px]", i === hi && "bg-[var(--bg)]", o.value === value && "font-semibold")}>
+                  className={cx("flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[13.5px]", i === hi && "bg-[var(--bg)]", o.value === value && "font-semibold")}>
                   <span className="min-w-0"><span className="block truncate">{o.label}</span>{o.sub && <span className="block truncate text-[12.5px] font-normal text-[var(--muted)]">{o.sub}</span>}</span>
                   {o.value === value && <Check className="size-4 shrink-0 text-[var(--brand)]" />}
                 </button>
@@ -231,7 +231,7 @@ export function Combobox({ value, onChange, options, placeholder = "Select", cle
           </ul>
           {addAction && (
             <button type="button" onClick={() => { const t = q.trim(); setOpen(false); setQ(""); addAction.onClick(t); }}
-              className="flex w-full items-center gap-2 border-t border-[var(--line)] px-3 py-2.5 text-left text-[14px] font-semibold text-[var(--brand)] hover:bg-[var(--bg)]">
+              className="flex w-full items-center gap-2 border-t border-[var(--line)] px-3 py-2.5 text-left text-[13.5px] font-semibold text-[var(--brand)] hover:bg-[var(--bg)]">
               <Plus className="size-4" />{addAction.label}
             </button>
           )}
@@ -262,9 +262,9 @@ export function MultiSelect({ value, onChange, options, placeholder = "Add", onC
   const toggle = (v: string) => { onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v]); setQ(""); setOpen(false); };
   return (
     <div ref={ref} className="relative">
-      <div ref={box} className={cx(inputBase, "flex h-10 w-full items-center gap-2")} onClick={() => setOpen(true)}>
+      <div ref={box} className={cx(inputBase, "flex h-9 w-full items-center gap-2")} onClick={() => setOpen(true)}>
         <Search className="size-4 shrink-0 text-[var(--muted)]" />
-        <input value={q} aria-haspopup="listbox" onChange={(e) => { setQ(e.target.value); setOpen(true); }} placeholder={placeholder} className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-[var(--muted)]/70"
+        <input value={q} aria-haspopup="listbox" onChange={(e) => { setQ(e.target.value); setOpen(true); }} placeholder={placeholder} className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-[var(--muted)]/70"
           onKeyDown={async (e) => {
             // Opens on a click in the box, typing or ↓ — not on focus, so clicking the field's label never pops it open.
             if (e.key === "ArrowDown") setOpen(true);
@@ -292,7 +292,7 @@ export function MultiSelect({ value, onChange, options, placeholder = "Add", onC
         <Floating anchor={box} pop={pop} match minWidth={224}><ul className="max-h-64 overflow-y-auto rounded-xl border border-[var(--line)] bg-[var(--card)] py-1 shadow-[0_18px_50px_-12px_rgba(20,10,50,.35)]">
           {list.map((o) => (
             <li key={o.value}><button type="button" role="option" aria-selected={value.includes(o.value)} onClick={() => toggle(o.value)}
-              className={cx("flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[14px] hover:bg-[var(--bg)]", value.includes(o.value) && "font-semibold")}>
+              className={cx("flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[13.5px] hover:bg-[var(--bg)]", value.includes(o.value) && "font-semibold")}>
               <span className="min-w-0 truncate">{o.label}{o.sub && <span className="ml-1.5 text-[12.5px] font-normal text-[var(--muted)]">{o.sub}</span>}</span>
               {value.includes(o.value) && <Check className="size-4 shrink-0 text-[var(--brand)]" />}
             </button></li>
@@ -386,7 +386,7 @@ export function Card({ children, className, title, sub, actions, pad = true }: {
     <section className={cx("glow-card animate-fade-up rounded-2xl border border-[var(--line)] bg-[var(--card)] shadow-[0_1px_2px_rgba(16,24,40,.05)] dark:shadow-[0_1px_2px_rgba(0,0,0,.3)] transition-[border-color] duration-300", pad && "p-5", className)}>
       {(title || actions) && (
         <div className={cx("mb-4 flex flex-wrap items-center justify-between gap-3", !pad && "border-b border-[var(--line)] px-5 py-3.5 mb-0")}>
-          <div className="min-w-0"><h2 className="text-[14px] font-bold tracking-[-0.01em]">{title}</h2>{sub && <p className="mt-0.5 text-[13px] text-[var(--muted)]">{sub}</p>}</div>
+          <div className="min-w-0"><h2 className="text-[13.5px] font-bold tracking-[-0.01em]">{title}</h2>{sub && <p className="mt-0.5 text-[13px] text-[var(--muted)]">{sub}</p>}</div>
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
@@ -400,8 +400,8 @@ export function PageHeader({ title, sub, actions, back, meta }: { title: ReactNo
       {back && <Link to={back.to} className="mb-2 inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--muted)] hover:text-[var(--text)]"><ArrowLeft className="size-3.5" />{back.label}</Link>}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-[21px] font-bold leading-tight tracking-[-0.02em]">{title}</h1>
-          {sub && <p className="mt-1 max-w-[75ch] text-[14px] text-[var(--muted)]">{sub}</p>}
+          <h1 className="text-[19px] font-bold leading-tight tracking-[-0.02em]">{title}</h1>
+          {sub && <p className="mt-1 max-w-[75ch] text-[13.5px] text-[var(--muted)]">{sub}</p>}
           {meta && <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[var(--muted)]">{meta}</div>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -439,9 +439,9 @@ const TONE_CHIP: Record<string, string> = {
 /** Long values (₹10,00,000.00) get a smaller size instead of being cut off or wrapped. */
 const valueSize = (v: ReactNode, flat: boolean) => {
   const n = typeof v === "string" || typeof v === "number" ? String(v).length : 0;
-  if (n > 15) return "text-[14px]";
-  if (n > 11) return flat ? "text-[15px]" : "text-[15.5px]";
-  return flat ? "text-[17px]" : "text-[18px]";
+  if (n > 15) return "text-[13.5px]";
+  if (n > 11) return flat ? "text-[14px]" : "text-[14.5px]";
+  return flat ? "text-[16px]" : "text-[16px]";
 };
 export function Stat({ label, value, tone, sub, icon, onClick, active, info }: { label: string; value: ReactNode; tone?: "late" | "paid" | "amber" | "brand"; sub?: ReactNode; icon?: ReactNode | false; onClick?: () => void; active?: boolean; info?: string }) {
   const flat = useContext(InCard);
@@ -470,7 +470,7 @@ export const StatGrid = ({ children, cols = 4 }: { children: ReactNode; cols?: 3
 export function DetailList({ items, cols = 2 }: { items: [string, ReactNode][]; cols?: 1 | 2 | 3 }) {
   return (
     <dl className={cx("grid gap-x-6 gap-y-4", cols === 2 && "sm:grid-cols-2", cols === 3 && "sm:grid-cols-3")}>
-      {items.map(([k, v]) => <div key={k} className="min-w-0"><dt className="text-[12.5px] font-medium text-[var(--muted)]">{k}</dt><dd className="mt-0.5 break-words text-[14px] font-medium">{v === null || v === undefined || v === "" ? "—" : v}</dd></div>)}
+      {items.map(([k, v]) => <div key={k} className="min-w-0"><dt className="text-[12.5px] font-medium text-[var(--muted)]">{k}</dt><dd className="mt-0.5 break-words text-[13.5px] font-medium">{v === null || v === undefined || v === "" ? "—" : v}</dd></div>)}
     </dl>
   );
 }
@@ -556,7 +556,7 @@ export function Table({ head, children, empty, dense, pageSize = 25 }: { head: R
         <thead><tr>{head.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>
         <tbody>{pg.rows}</tbody>
       </table>
-      {!all.length && <div className="p-10 text-center text-[14px] text-[var(--muted)]">{empty ?? "Nothing here yet."}</div>}
+      {!all.length && <div className="p-10 text-center text-[13.5px] text-[var(--muted)]">{empty ?? "Nothing here yet."}</div>}
       {all.length > 10 && <div className="border-t border-[var(--line)]"><Pager {...pg} /></div>}
     </div>
   );
@@ -692,7 +692,7 @@ export function DataTable<T>({ rows, columns, rowKey, search = true, searchPlace
         <div className="relative z-10 border-b border-[var(--line)] px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-              {title && <h2 className="mr-2 text-[14px] font-bold">{title}</h2>}
+              {title && <h2 className="mr-2 text-[13.5px] font-bold">{title}</h2>}
               {search && <SearchInput value={q} onChange={setQ} placeholder={searchPlaceholder} className="w-full sm:w-64" />}
               {dateCol && <DateRange value={range} onChange={setRange} allowAll label={typeof dateCol.header === "string" ? dateCol.header : "Date"} />}
               {filters}
@@ -754,7 +754,7 @@ export function DataTable<T>({ rows, columns, rowKey, search = true, searchPlace
         </table>
         {loading && <TableSkeleton rows={Math.min(pageSize, 8)} cols={columns.length} />}
         {!loading && !filtered.length && (
-          <div className="grid place-items-center gap-2 p-12 text-center text-[14px] text-[var(--muted)]">
+          <div className="grid place-items-center gap-2 p-12 text-center text-[13.5px] text-[var(--muted)]">
             <ListFilter className="size-6 opacity-50" />
             {narrowed ? <>Nothing matches these filters.<button type="button" onClick={clearAll} className="font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]">Clear filters</button></> : empty ?? "Nothing here yet."}
           </div>
@@ -778,11 +778,11 @@ export function AddFilter({ options, onPick, label = "Filter" }: { options: { ke
   useOutside(ref, () => setOpen(false), pop);
   return (
     <div ref={ref} className="relative">
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex h-10 items-center gap-1.5 rounded-xl border border-dashed border-[var(--line)] px-3 text-[13.5px] font-semibold text-[var(--muted)] transition hover:border-[var(--brand-2)] hover:text-[var(--brand)] dark:hover:text-white"><Plus className="size-4" />{label}</button>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex h-9 items-center gap-1.5 rounded-xl border border-dashed border-[var(--line)] px-3 text-[13px] font-semibold text-[var(--muted)] transition hover:border-[var(--brand-2)] hover:text-[var(--brand)] dark:hover:text-white"><Plus className="size-4" />{label}</button>
       {open && (
         <Floating anchor={ref} pop={pop} className="w-52 rounded-xl border border-[var(--line)] bg-[var(--card)] p-1.5 shadow-[0_18px_50px_-12px_rgba(20,10,50,.35)]">
           <p className="px-2 pb-1 pt-1 text-[12px] font-semibold text-[var(--muted)]">Filter by</p>
-          {options.map((o) => <button key={o.key} type="button" onClick={() => { onPick(o.key); setOpen(false); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13.5px] hover:bg-[var(--bg)]"><FilterIcon className="size-3.5 text-[var(--muted)]" />{o.label}</button>)}
+          {options.map((o) => <button key={o.key} type="button" onClick={() => { onPick(o.key); setOpen(false); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] hover:bg-[var(--bg)]"><FilterIcon className="size-3.5 text-[var(--muted)]" />{o.label}</button>)}
         </Floating>
       )}
     </div>
@@ -813,7 +813,7 @@ export function FilterChip({ label, options, value, onChange, onRemove, open, se
             {options.length > 6 && <SearchInput value={q} onChange={setQ} placeholder={`Search ${label.toLowerCase()}`} className="mb-1.5 h-8" />}
             <div className="max-h-64 overflow-y-auto scrollbar-thin">
               {list.map((o) => (
-                <label key={o.value} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-[13.5px] hover:bg-[var(--bg)]">
+                <label key={o.value} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-[13px] hover:bg-[var(--bg)]">
                   <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={value.includes(o.value)} onChange={(e) => onChange(e.target.checked ? [...value, o.value] : value.filter((x) => x !== o.value))} />
                   <span className="min-w-0 flex-1 truncate">{o.label ?? o.value}</span>{o.count !== undefined && <span className="text-[12px] text-[var(--muted)] tabnum">{o.count}</span>}
                 </label>
@@ -843,7 +843,7 @@ function ColumnPicker({ cols, onChange }: { cols: { key: string; label: string; 
         <Floating anchor={ref} pop={pop} align="right" className="w-56 rounded-xl border border-[var(--line)] bg-[var(--card)] p-1.5 shadow-[0_18px_50px_-12px_rgba(20,10,50,.35)]">
           <p className="px-2 pb-1 pt-1 text-[12px] font-semibold text-[var(--muted)]">Show columns</p>
           {cols.map((c) => (
-            <label key={c.key} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-[13.5px] hover:bg-[var(--bg)]">
+            <label key={c.key} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-[13px] hover:bg-[var(--bg)]">
               <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={c.on} onChange={(e) => onChange(c.key, e.target.checked)} />{c.label}
             </label>
           ))}
@@ -880,7 +880,7 @@ export function Tabs({ tabs, value, onChange }: { tabs: { id: string; label: Rea
             </span>
           )}
           <button role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)}
-            className={cx("relative shrink-0 whitespace-nowrap px-3 py-2.5 text-[14px] font-semibold transition", value === t.id ? "text-[var(--text)]" : "text-[var(--muted)] hover:text-[var(--text)]")}>
+            className={cx("relative shrink-0 whitespace-nowrap px-3 py-2.5 text-[13.5px] font-semibold transition", value === t.id ? "text-[var(--text)]" : "text-[var(--muted)] hover:text-[var(--text)]")}>
             {t.label}{t.count !== undefined && <span className={cx("ml-1.5 rounded-md px-1.5 py-px text-[11.5px] tabnum", value === t.id ? "bg-[var(--brand-soft)] text-[var(--brand)] dark:text-white" : "bg-black/5 dark:bg-white/10")}>{t.count}</span>}
             {value === t.id && <motion.span layoutId={group} className="absolute inset-x-1 -bottom-px h-[2.5px] rounded-full bg-brand-gradient shadow-[0_0_12px_rgb(168_85_247/.7)]" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
           </button>
@@ -920,7 +920,7 @@ export function SideNavLayout({ groups, value, onChange, children }: {
                   return (
                     <li key={it.id}>
                       <button onClick={() => onChange(it.id)} aria-current={on ? "page" : undefined}
-                        className={cx("relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[14px] font-medium transition [&_svg]:size-4 [&_svg]:shrink-0", on ? "text-[var(--brand)] dark:text-white" : "text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--text)]")}>
+                        className={cx("relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13.5px] font-medium transition [&_svg]:size-4 [&_svg]:shrink-0", on ? "text-[var(--brand)] dark:text-white" : "text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--text)]")}>
                         {on && <motion.span layoutId="side-nav-pill" className="absolute inset-0 rounded-xl bg-[var(--brand-soft)] ring-1 ring-[var(--brand-2)]/25" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
                         {on && <motion.span layoutId="side-nav-bar" className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-brand-gradient" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
                         <span className="relative flex min-w-0 flex-1 items-center gap-2.5">{it.icon}<span className="truncate">{it.label}</span></span>
@@ -1027,7 +1027,7 @@ export function DateRange({ value, onChange, presets = ["today", "yesterday", "w
   return (
     <div ref={ref} className="relative">
       <button type="button" onClick={() => (open ? setOpen(false) : show())} aria-expanded={open} aria-label={`${label}: ${text}`}
-        className={cx("flex h-10 items-center gap-2 rounded-xl border px-3 text-[13.5px] font-medium transition", active && allowAll ? "border-[var(--brand-2)]/50 bg-[var(--brand-soft)] text-[var(--brand)] dark:text-white" : "border-[var(--line)] bg-[var(--card)] hover:border-[var(--brand-2)]/50")}>
+        className={cx("flex h-9 items-center gap-2 rounded-xl border px-3 text-[13px] font-medium transition", active && allowAll ? "border-[var(--brand-2)]/50 bg-[var(--brand-soft)] text-[var(--brand)] dark:text-white" : "border-[var(--line)] bg-[var(--card)] hover:border-[var(--brand-2)]/50")}>
         <CalendarDays className="size-4 shrink-0 opacity-70" />
         {allowAll && <span className="text-[var(--muted)]">{label}:</span>}
         <span className="whitespace-nowrap tabnum">{text}</span>
@@ -1056,7 +1056,7 @@ export function DateRange({ value, onChange, presets = ["today", "yesterday", "w
                 </div>
                 <div className="mt-3 flex items-center justify-between">
                   <button type="button" aria-label="Previous month" onClick={() => shift(-1)} className="grid size-8 place-items-center rounded-lg hover:bg-[var(--bg)]"><ChevronLeft className="size-4" /></button>
-                  <span className="text-[13.5px] font-bold">{first.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span>
+                  <span className="text-[13px] font-bold">{first.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span>
                   <button type="button" aria-label="Next month" onClick={() => shift(1)} className="grid size-8 place-items-center rounded-lg hover:bg-[var(--bg)]"><ChevronRight className="size-4" /></button>
                 </div>
                 <div className="mt-1 grid grid-cols-7 text-center text-[11.5px] font-semibold text-[var(--muted)]">{WD.map((d) => <span key={d} className="py-1">{d}</span>)}</div>
@@ -1104,7 +1104,7 @@ export function Modal({ open, onClose, title, children, wide, footer }: { open: 
     <dialog ref={ref} onClose={onClose} onCancel={onClose} className={cx("m-auto max-h-[92vh] w-[calc(100%-32px)] overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)] p-0 text-[var(--text)] shadow-2xl backdrop:bg-[#07050d]/60 backdrop:backdrop-blur-sm open:animate-[fade-up_.25s_cubic-bezier(.2,.7,.2,1)]", wide === "xl" ? "max-w-5xl" : wide ? "max-w-3xl" : "max-w-lg")}>
       {open && (
         <div className="flex max-h-[92vh] flex-col">
-          <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-6 py-4"><h2 className="text-[15.5px] font-bold">{title}</h2><button onClick={onClose} aria-label="Close" className="rounded-md p-1 text-[var(--muted)] hover:bg-black/5"><X className="size-5" /></button></div>
+          <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-6 py-4"><h2 className="text-[14.5px] font-bold">{title}</h2><button onClick={onClose} aria-label="Close" className="rounded-md p-1 text-[var(--muted)] hover:bg-black/5"><X className="size-5" /></button></div>
           <div className="overflow-y-auto px-6 py-5">{children}</div>
           {footer && <div className="flex justify-end gap-2 border-t border-[var(--line)] bg-[var(--bg)]/60 px-6 py-3">{footer}</div>}
         </div>
@@ -1126,7 +1126,7 @@ export function Drawer({ open, onClose, title, children, footer, width = "max-w-
           <motion.div className="absolute inset-0 bg-[#07050d]/50 backdrop-blur-[2px]" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} />
           <motion.aside role="dialog" aria-modal className={cx("absolute inset-y-0 right-0 flex w-full flex-col border-l border-[var(--line)] bg-[var(--card)] shadow-2xl", width)}
             initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }} transition={{ type: "spring", stiffness: 380, damping: 40 }}>
-            <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-6 py-4"><h2 className="text-[15.5px] font-bold">{title}</h2><button onClick={onClose} aria-label="Close" className="rounded-md p-1 text-[var(--muted)] hover:bg-black/5"><X className="size-5" /></button></div>
+            <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-6 py-4"><h2 className="text-[14.5px] font-bold">{title}</h2><button onClick={onClose} aria-label="Close" className="rounded-md p-1 text-[var(--muted)] hover:bg-black/5"><X className="size-5" /></button></div>
             <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
             {footer && <div className="flex justify-end gap-2 border-t border-[var(--line)] bg-[var(--bg)]/60 px-6 py-3">{footer}</div>}
           </motion.aside>
@@ -1146,7 +1146,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       {children}
       <Modal open={!!st} onClose={() => close(false)} title={st?.o.title ?? ""}
         footer={<><Button variant="secondary" onClick={() => close(false)}>Cancel</Button><Button variant={st?.o.danger ? "danger" : "primary"} disabled={!!st?.o.reason && reason.trim().length < 3} onClick={() => close(reason)}>{st?.o.confirm ?? "Confirm"}</Button></>}>
-        {st?.o.body && <div className="text-[14px] text-[var(--muted)]">{st.o.body}</div>}
+        {st?.o.body && <div className="text-[13.5px] text-[var(--muted)]">{st.o.body}</div>}
         {st?.o.reason && <Field label={st.o.reason} className="mt-4"><Textarea autoFocus value={reason} onChange={(e) => setReason(e.target.value)} /></Field>}
       </Modal>
     </ConfirmCtx.Provider>
@@ -1286,7 +1286,7 @@ export function ErrorNote({ error }: { error: unknown }) {
   if (!error) return null;
   const problems = e instanceof ApiError ? e.problems : [];
   return (
-    <div ref={ref} role="alert" className="rounded-lg border border-[#f3c3b0] bg-[#fdf1ec] p-3 text-[13.5px] text-[#7a2b10] dark:border-[#7a2b10] dark:bg-[#7a2b10]/20 dark:text-[#f3a98c]">
+    <div ref={ref} role="alert" className="rounded-lg border border-[#f3c3b0] bg-[#fdf1ec] p-3 text-[13px] text-[#7a2b10] dark:border-[#7a2b10] dark:bg-[#7a2b10]/20 dark:text-[#f3a98c]">
       <strong>{lines.length ? (lines.length === 1 ? "One thing needs fixing:" : `${lines.length} things need fixing:`) : e.message}</strong>
       {problems.length > 0 && <ul className="mt-1 list-disc pl-5">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
       {lines.length > 0 && <ul className="mt-1 list-disc pl-5">{lines.map((l) => <li key={l.key}>{l.text}</li>)}</ul>}
@@ -1315,8 +1315,8 @@ export function Empty({ title, children, action, icon }: { title: string; childr
   return (
     <div className="rounded-xl border border-dashed border-[var(--line)] bg-[var(--card)] p-10 text-center">
       {icon && <div className="mx-auto mb-3 grid size-10 place-items-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)] [&_svg]:size-5">{icon}</div>}
-      <h3 className="text-[14.5px] font-bold">{title}</h3>
-      {children && <p className="mx-auto mt-1 max-w-md text-[14px] text-[var(--muted)]">{children}</p>}
+      <h3 className="text-[14px] font-bold">{title}</h3>
+      {children && <p className="mx-auto mt-1 max-w-md text-[13.5px] text-[var(--muted)]">{children}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -1339,7 +1339,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastCtx.Provider value={push}>
       <ConfirmProvider>{children}</ConfirmProvider>
       <div aria-live="polite" className="fixed bottom-4 right-4 z-[60] flex flex-col gap-2">
-        {items.map((t) => <div key={t.id} className={cx("flex max-w-sm items-center gap-2 rounded-xl px-4 py-3 text-[13.5px] font-semibold text-white shadow-xl", t.tone === "ok" ? "bg-[#12201c]" : "bg-[#b4441f]")}>{t.tone === "ok" && <Check className="size-4 text-[#8fd8b2]" />}{t.msg}</div>)}
+        {items.map((t) => <div key={t.id} className={cx("flex max-w-sm items-center gap-2 rounded-xl px-4 py-3 text-[13px] font-semibold text-white shadow-xl", t.tone === "ok" ? "bg-[#12201c]" : "bg-[#b4441f]")}>{t.tone === "ok" && <Check className="size-4 text-[#8fd8b2]" />}{t.msg}</div>)}
       </div>
     </ToastCtx.Provider>
   );

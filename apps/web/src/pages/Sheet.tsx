@@ -41,7 +41,7 @@ function KindPicker({ r, projects, np, set }: { r: Row; projects: any[]; np: { p
     <div role="radiogroup" aria-label="Kind of time" className="inline-flex rounded-xl bg-[var(--card)] p-1 ring-1 ring-[var(--line)]">
       {KINDS.map((k) => (
         <button key={k.id} type="button" role="radio" aria-checked={r.kind === k.id} title={k.hint} onClick={() => pick(k.id)}
-          className={cx("flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[13.5px] font-semibold transition [&_svg]:size-4", r.kind === k.id ? "bg-brand-gradient text-white shadow-sm" : "text-[var(--muted)] hover:text-[var(--text)]")}>
+          className={cx("flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[13px] font-semibold transition [&_svg]:size-4", r.kind === k.id ? "bg-brand-gradient text-white shadow-sm" : "text-[var(--muted)] hover:text-[var(--text)]")}>
           {k.icon}{k.label}
         </button>
       ))}
@@ -240,10 +240,10 @@ function DaySheet() {
             <div className="flex items-center gap-1.5">
               <button onClick={() => go(-1)} aria-label="Previous day" className="grid size-8 place-items-center rounded-lg text-[var(--muted)] ring-1 ring-[var(--line)] hover:text-[var(--text)]"><ChevronLeft className="size-4" /></button>
               <button onClick={() => go(1)} disabled={date >= today} aria-label="Next day" className="grid size-8 place-items-center rounded-lg text-[var(--muted)] ring-1 ring-[var(--line)] hover:text-[var(--text)] disabled:opacity-40"><ChevronRight className="size-4" /></button>
-              <Input type="date" value={date} max={today} onChange={(e) => e.target.value && setParams({ date: e.target.value })} className="h-8 w-[150px] text-[13.5px]" aria-label="Pick a day" />
+              <Input type="date" value={date} max={today} onChange={(e) => e.target.value && setParams({ date: e.target.value })} className="h-8 w-[150px] text-[13px]" aria-label="Pick a day" />
               {date !== today && <Button variant="ghost" size="sm" onClick={() => setParams({ date: today })}>Today</Button>}
             </div>
-            <h2 className="mt-3 font-display text-[20px] font-bold leading-tight tracking-[-0.02em]">{dayName}<span className="font-semibold text-[var(--muted)]">, {dayDate}</span></h2>
+            <h2 className="mt-3 font-display text-[18px] font-bold leading-tight tracking-[-0.02em]">{dayName}<span className="font-semibold text-[var(--muted)]">, {dayDate}</span></h2>
             <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px]">
               <Pill status={status}>{status === "none" ? "Not started" : undefined}</Pill>
               <span className="text-[var(--muted)]">{d.expected.reason}{d.expected.reason.startsWith("WFH") ? "" : d.expected.minutes ? " · from office" : ""}</span>
@@ -251,7 +251,7 @@ function DaySheet() {
           </div>
           <div className="flex items-center gap-4">
             <Ring value={total} max={expected} size={96} stroke={9} tone={tone}>
-              <div className="text-center"><div className="font-display text-[15.5px] font-bold leading-none tabnum">{formatMinutes(total)}</div><div className="mt-0.5 text-[11px] text-[var(--muted)]">{expected ? `of ${formatMinutes(expected)}` : "day off"}</div></div>
+              <div className="text-center"><div className="font-display text-[14.5px] font-bold leading-none tabnum">{formatMinutes(total)}</div><div className="mt-0.5 text-[11px] text-[var(--muted)]">{expected ? `of ${formatMinutes(expected)}` : "day off"}</div></div>
             </Ring>
             <div className="text-[13px]">
               <div className={cx("font-semibold", left ? "text-[#9c3a19]" : expected ? "text-[#1c7a4f]" : "text-[var(--muted)]")}>{left ? `${formatMinutes(left)} to log` : expected ? `Day complete${total > expected ? ` · +${formatMinutes(total - expected)}` : ""}` : "No hours needed"}</div>
@@ -279,7 +279,7 @@ function DaySheet() {
                   <span className={cx(on && "text-[var(--brand)] dark:text-white")}>{new Date(`${w.date}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" })} {new Date(`${w.date}T00:00:00Z`).getUTCDate()}</span>
                   {dot ? <i className={cx("size-1.5 rounded-full", dot)} /> : isToday ? <span className="text-[10px] font-bold uppercase text-[var(--brand)] dark:text-[var(--accent)]">Today</span> : null}
                 </div>
-                <div className={cx("mt-0.5 text-[14px] font-bold tabnum", !w.minutes && "font-normal text-[var(--muted)]")}>{w.minutes ? formatMinutes(w.minutes) : "—"}</div>
+                <div className={cx("mt-0.5 text-[13.5px] font-bold tabnum", !w.minutes && "font-normal text-[var(--muted)]")}>{w.minutes ? formatMinutes(w.minutes) : "—"}</div>
                 <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-black/[.07] dark:bg-white/10"><div className={cx("h-full rounded-full", fill >= 1 ? "bg-[#1c7a4f]" : "bg-[var(--brand-2)]")} style={{ width: `${fill * 100}%` }} /></div>
               </button>
             );
@@ -294,8 +294,8 @@ function DaySheet() {
         <Card>
           <div className="grid place-items-center px-6 py-10 text-center">
             <span className="grid size-14 place-items-center rounded-2xl bg-brand-gradient text-white"><Briefcase className="size-6" /></span>
-            <p className="mt-4 font-display text-[15.5px] font-bold">You're not on any active project yet</p>
-            <p className="mt-1 max-w-md text-[14px] text-[var(--muted)]">Your Project Manager or Team Lead adds you to the projects you work on. Once they do, you can log hours on them here.</p>
+            <p className="mt-4 font-display text-[14.5px] font-bold">You're not on any active project yet</p>
+            <p className="mt-1 max-w-md text-[13.5px] text-[var(--muted)]">Your Project Manager or Team Lead adds you to the projects you work on. Once they do, you can log hours on them here.</p>
           </div>
         </Card>
       ) : (
@@ -313,7 +313,7 @@ function DaySheet() {
                   return (
                     <div key={r.key} className="flex flex-1 flex-col gap-4">
                       <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-[15px] font-semibold">{r.existing ? "Edit entry" : "Log time"}</h3>
+                        <h3 className="text-[14px] font-semibold">{r.existing ? "Edit entry" : "Log time"}</h3>
                         {r.existing && <button type="button" className="text-[13px] font-semibold text-[var(--muted)] hover:text-[var(--text)]" onClick={() => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, open: false } : x)))}>Cancel</button>}
                       </div>
                       <KindPicker r={r} projects={projects} np={np} set={(patch) => set(r.key, patch)} />
@@ -333,7 +333,7 @@ function DaySheet() {
                   <ul className="grid gap-4">
                     {capped.map((p) => (
                       <li key={p.id}>
-                        <div className="mb-1 truncate text-[14px] font-semibold">{p.name}</div>
+                        <div className="mb-1 truncate text-[13.5px] font-semibold">{p.name}</div>
                         {p.remaining.projectCap !== null && <CapBar used={p.remaining.projectUsed} cap={p.remaining.projectCap} label={`${formatMinutes(Math.max(0, p.remaining.projectLeft))} left on the project`} />}
                         {p.remaining.periodCap !== null && <div className="mt-2"><CapBar used={p.remaining.periodUsed} cap={p.remaining.periodCap} label={`${formatMinutes(Math.max(0, p.remaining.periodLeft))} left this period`} /></div>}
                       </li>
@@ -349,7 +349,7 @@ function DaySheet() {
             <section className="flex flex-1 flex-col rounded-2xl border border-[var(--line)] bg-[var(--card)] shadow-[0_1px_2px_rgba(16,24,40,.05)]">
               <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-4">
                 <div>
-                  <h3 className="text-[15px] font-semibold">{date === today ? "Today's entries" : "Entries"}{saved.length > 0 && <span className="ml-1.5 text-[var(--muted)] tabnum">· {saved.length}</span>}</h3>
+                  <h3 className="text-[14px] font-semibold">{date === today ? "Today's entries" : "Entries"}{saved.length > 0 && <span className="ml-1.5 text-[var(--muted)] tabnum">· {saved.length}</span>}</h3>
                   <p className="text-[13px] text-[var(--muted)]">{locked ? (status === "approved" ? "Approved. Ask your TL if something needs changing." : status === "submitted" ? "Submitted and waiting for your TL." : "This day can't be changed.") : saved.length ? "Click an entry to change it." : "Entries you add show up here."}</p>
                 </div>
                 <SheetSteps status={status} />
@@ -373,14 +373,14 @@ function DaySheet() {
                 ) : (
                   <div className="grid place-items-center py-10 text-center">
                     <Clock3 className="size-6 text-[var(--muted)]" />
-                    <p className="mt-2 text-[14px] font-semibold">{locked ? "No entries on this sheet" : "Nothing logged yet"}</p>
+                    <p className="mt-2 text-[13.5px] font-semibold">{locked ? "No entries on this sheet" : "Nothing logged yet"}</p>
                     {!locked && <p className="mt-0.5 text-[13px] text-[var(--muted)]">Fill in the form on the left and press Add entry.</p>}
                   </div>
                 )}
               </div>
               <footer className="flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border-t border-[var(--line)] bg-[var(--bg)]/50 px-5 py-3.5">
                 <div className="min-w-[12rem] flex-1">
-                  <div className="tabnum"><span className="font-display text-[17.5px] font-bold">{formatMinutes(total)}</span> <span className="text-[13px] text-[var(--muted)]">of {formatMinutes(expected)}{left ? ` · ${formatMinutes(left)} to go` : ""}</span></div>
+                  <div className="tabnum"><span className="font-display text-[16px] font-bold">{formatMinutes(total)}</span> <span className="text-[13px] text-[var(--muted)]">of {formatMinutes(expected)}{left ? ` · ${formatMinutes(left)} to go` : ""}</span></div>
                   {expected > 0 && <div className="mt-1.5 h-1.5 max-w-xs overflow-hidden rounded-full bg-black/[.07] dark:bg-white/10"><div className={cx("h-full rounded-full transition-all", total >= expected ? "bg-[#1c7a4f]" : "bg-brand-gradient")} style={{ width: `${Math.min(100, (total / expected) * 100)}%` }} /></div>}
                   {d.selfApprove && !locked && <p className="mt-1.5 text-[12px] text-[var(--muted)]">You approve your own sheet in Sheet approvals after submitting.</p>}
                 </div>
@@ -471,7 +471,7 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
                 const c = CATS.find((x) => x.key === k)!;
                 return (
                   <button key={k} type="button" role="radio" aria-checked={on} disabled={locked} title={CAT_LABEL[k].hint} onClick={() => set({ category: k as Row["category"] })}
-                    className={cx("flex items-center justify-center gap-2 rounded-lg text-[13.5px] font-semibold transition disabled:cursor-default", on ? "bg-[var(--brand-soft)] text-[var(--text)] ring-1 ring-[var(--brand-2)]/30" : "text-[var(--muted)] hover:text-[var(--text)]")}>
+                    className={cx("flex items-center justify-center gap-2 rounded-lg text-[13px] font-semibold transition disabled:cursor-default", on ? "bg-[var(--brand-soft)] text-[var(--text)] ring-1 ring-[var(--brand-2)]/30" : "text-[var(--muted)] hover:text-[var(--text)]")}>
                     <i className="block size-2 rounded-full" style={{ background: c.color }} />{CAT_LABEL[k].label}
                   </button>
                 );
@@ -490,7 +490,7 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
             <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--muted)]"><Radar className="size-3.5" />Tracking<span className="text-[#b4441f]" aria-hidden>*</span></span>
             {p.allowOffline ? (
               <button type="button" role="switch" aria-checked={tracked} aria-label="Tracked" disabled={locked} onClick={() => set(tracked ? { offline: true, trackerId: null, source: "eszy", offlineReason: "" } : { offline: false, offlineReason: "" })}
-                className="flex items-center gap-2.5 text-[13.5px] font-semibold">
+                className="flex items-center gap-2.5 text-[13px] font-semibold">
                 <span className={tracked ? "text-[var(--text)]" : "text-[var(--muted)]"}>{tracked ? "Tracked" : "Not tracked (offline)"}</span>
                 <span className={cx("relative h-6 w-11 rounded-full transition", tracked ? "bg-brand-gradient" : "bg-black/15 dark:bg-white/15")}><span className={cx("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", tracked ? "left-[22px]" : "left-0.5")} /></span>
               </button>
@@ -507,12 +507,12 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
               <legend className="mb-1.5 text-[12.5px] font-semibold">Reason for offline tracking<span className="text-[#b4441f]" aria-hidden>*</span></legend>
               <div className="grid gap-1.5 sm:grid-cols-2">
                 {reasons.map((x) => (
-                  <label key={x} className={cx("flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-[13.5px] transition", r.offlineReason === x ? "border-[var(--brand)] bg-[var(--brand-soft)]" : "border-[var(--line)] hover:border-[var(--brand-2)]/50")}>
+                  <label key={x} className={cx("flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-[13px] transition", r.offlineReason === x ? "border-[var(--brand)] bg-[var(--brand-soft)]" : "border-[var(--line)] hover:border-[var(--brand-2)]/50")}>
                     <input type="radio" name={`reason-${r.key}`} className="size-4 accent-[var(--brand)]" checked={r.offlineReason === x} disabled={locked} onChange={() => set({ offlineReason: x })} />{x}
                   </label>
                 ))}
                 {otherReason && (
-                  <label className={cx("flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-[13.5px] transition", usingOther ? "border-[var(--brand)] bg-[var(--brand-soft)]" : "border-[var(--line)] hover:border-[var(--brand-2)]/50")}>
+                  <label className={cx("flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-[13px] transition", usingOther ? "border-[var(--brand)] bg-[var(--brand-soft)]" : "border-[var(--line)] hover:border-[var(--brand-2)]/50")}>
                     <input type="radio" name={`reason-${r.key}`} className="size-4 accent-[var(--brand)]" checked={!!usingOther} disabled={locked} onChange={() => set({ offlineReason: " " })} />Something else
                   </label>
                 )}
@@ -577,7 +577,7 @@ function EntrySummary({ r, p, cat, task, activity, onEdit }: { r: Row; p: any; c
       <i className="h-9 w-1 shrink-0 rounded-full" style={{ background: cat.color }} />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-[14px] font-semibold">{title}</span>
+          <span className="truncate text-[13.5px] font-semibold">{title}</span>
           {sub && <span className="truncate text-[13px] text-[var(--muted)]">· {sub}</span>}
           <span className="shrink-0 text-[12px] text-[var(--muted)]">{r.kind === "nonproject" ? cat.label : activity ?? cat.label}</span>
           {r.offline && <Pill status="amber">Offline</Pill>}
@@ -585,7 +585,7 @@ function EntrySummary({ r, p, cat, task, activity, onEdit }: { r: Row; p: any; c
         <p className={cx("truncate text-[13px]", r.description.trim() ? "text-[var(--muted)]" : "italic text-[#9c3a19]")}>{r.description.trim() ? plainText(r.description) : "Add what you did"}</p>
         {r.review && <div className="mt-1"><ReviewBadge e={r} /></div>}
       </div>
-      <span className="shrink-0 font-display text-[14px] font-bold tabnum">{r.minutes ? formatMinutes(r.minutes) : "—"}</span>
+      <span className="shrink-0 font-display text-[13.5px] font-bold tabnum">{r.minutes ? formatMinutes(r.minutes) : "—"}</span>
     </Tag>
   );
 }
@@ -610,7 +610,7 @@ function SheetSteps({ status }: { status: string }) {
 }
 function Notice({ tone, icon, children }: { tone: "brand" | "late"; icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <p className={cx("mb-4 flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 text-[13.5px] [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0",
+    <p className={cx("mb-4 flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 text-[13px] [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0",
       tone === "late" ? "bg-[#fbe5dc] text-[#7a2b10] dark:bg-[#9c3a19]/25 dark:text-[#f3a98c]" : "bg-[var(--brand-soft)] text-[var(--brand)] dark:text-white")}>{icon}<span>{children}</span></p>
   );
 }
@@ -622,7 +622,7 @@ function SheetRules() {
   const day = formatClock(pol.dailyMinimumMinutes ?? 510), wfh = formatClock(pol.wfhFullDayMinutes ?? 600);
   return (
     <Card title={<span className="flex items-center gap-2"><Info className="size-4 text-[var(--muted)]" />Notes</span>}>
-      <ul className="grid gap-2.5 text-[13.5px] leading-relaxed">
+      <ul className="grid gap-2.5 text-[13px] leading-relaxed">
         <li className="flex gap-2.5"><i className="mt-2 size-1.5 shrink-0 rounded-full bg-[var(--brand-2)]" /><span><b>If total working hours are less than {day} hours</b>, the remaining hours will be counted as <b>No-Work</b>.</span></li>
         <li className="flex gap-2.5"><i className="mt-2 size-1.5 shrink-0 rounded-full bg-[var(--brand-2)]" /><span><b>If you have taken Work From Home</b>, you must complete <b>{wfh} hours</b>. Any hours less than {wfh} will be considered as <b>No-Work</b>.</span></li>
         <li className="flex gap-2.5"><i className="mt-2 size-1.5 shrink-0 rounded-full bg-[var(--brand-2)]" /><span><b>If you attend any event or function during working hours</b>, mention the <b>event/function hours under “No Work”</b> with a proper reason.</span></li>
@@ -643,7 +643,7 @@ function SheetNotes() {
       <ul className="grid gap-2.5">
         {list.map((n: any) => (
           <li key={n.id} className="rounded-xl border border-[var(--line)] bg-[var(--bg)]/50 p-3">
-            <div className="flex items-center gap-1.5 text-[13.5px] font-semibold">{n.pinned && <Pin className="size-3.5 text-[var(--accent)]" />}<span className="min-w-0 truncate">{n.title}</span>{n.visibility === "everyone" && <span className="ml-auto shrink-0 rounded-full bg-[var(--brand-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--brand)] dark:text-white">Everyone</span>}</div>
+            <div className="flex items-center gap-1.5 text-[13px] font-semibold">{n.pinned && <Pin className="size-3.5 text-[var(--accent)]" />}<span className="min-w-0 truncate">{n.title}</span>{n.visibility === "everyone" && <span className="ml-auto shrink-0 rounded-full bg-[var(--brand-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--brand)] dark:text-white">Everyone</span>}</div>
             {n.body && <RichText className="mt-1 line-clamp-4 text-[13px] text-[var(--muted)]" text={n.body} />}
             <div className="mt-1.5 text-[11.5px] text-[var(--muted)]">{n.author}</div>
           </li>

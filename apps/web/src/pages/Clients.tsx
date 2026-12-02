@@ -113,7 +113,7 @@ export function ClientForm({ client, onClose, onCreated }: { client: any; onClos
         {isNew && !onCreated && can("projects.manage", "projects.billing") && <Button busy={busy === "project"} onClick={() => save(true)}>Save &amp; set up project →</Button>}
       </>}>
       <div className="grid gap-5">
-        {isNew && <p className="rounded-xl border border-[var(--brand-2)]/30 bg-[var(--brand-soft)]/60 px-4 py-3 text-[14px] text-[var(--brand)] dark:text-white">Created directly, without the lead process. Only the name matters; the rest can be added later. How the client pays and contracts are set on each project.</p>}
+        {isNew && <p className="rounded-xl border border-[var(--brand-2)]/30 bg-[var(--brand-soft)]/60 px-4 py-3 text-[13.5px] text-[var(--brand)] dark:text-white">Created directly, without the lead process. Only the name matters; the rest can be added later. How the client pays and contracts are set on each project.</p>}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Client name" required error={fe.name?.[0]}><Input autoFocus value={v.name} onChange={(e) => set({ name: e.target.value })} placeholder="Company or person" /></Field>
           <Field label="Country" required error={fe.country?.[0]} hint="Sets currency, tax ID type and invoice template."><CountrySelect value={v.country} onChange={(c) => set({ country: c })} /></Field>
@@ -186,7 +186,7 @@ export function ClientDetail() {
               ["From lead", c.lead_id ? <Link to={`/leads/${c.lead_id}`} className="font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]">{c.lead_title ?? "Open lead"}</Link> : "Created directly"],
               ["Added", `${fmtDate(c.created_at)}${c.created_by_name ? ` by ${c.created_by_name}` : ""}`],
             ]} />
-            {c.notes && <RichText className="mt-5 rounded-lg bg-[var(--bg)] p-3 text-[14px]" text={c.notes} />}
+            {c.notes && <RichText className="mt-5 rounded-lg bg-[var(--bg)] p-3 text-[13.5px]" text={c.notes} />}
           </Card>
           <Card title="Who works for them" sub="All-time hours">
             <RankList format={hrs} rows={c.people.map((p: any) => ({ key: p.id, label: <Link to={`/people/${p.id}`} className="hover:underline">{p.name}</Link>, value: p.minutes, sub: `last ${fmtDate(p.last_on, { day: "numeric", month: "short" })}` }))} empty="Nobody has logged hours yet." />
@@ -225,8 +225,8 @@ export function ClientDetail() {
           <div className="mb-4 flex gap-2"><Textarea className="min-h-16" placeholder="Write a note for the team" value={comment} onChange={(e) => setComment(e.target.value)} /><Button disabled={!comment.trim()} busy={!!act.busy} onClick={async () => { if (await act.run(() => post(`/clients/${c.id}/comments`, { body: comment }), "Note added")) { setComment(""); q.refetch(); } }}>Add</Button></div>
           <ErrorNote error={act.err} />
           <ul className="grid gap-3">
-            {c.comments.map((m: any) => <li key={m.id} className="rounded-lg border border-[var(--line)] p-3"><div className="text-[12.5px] text-[var(--muted)]"><b className="text-[var(--text)]">{m.author}</b> · {fmtDateTime(m.created_at)}</div><RichText className="mt-1 text-[14px]" text={m.body} /></li>)}
-            {!c.comments.length && <li className="py-6 text-center text-[13.5px] text-[var(--muted)]">No notes yet.</li>}
+            {c.comments.map((m: any) => <li key={m.id} className="rounded-lg border border-[var(--line)] p-3"><div className="text-[12.5px] text-[var(--muted)]"><b className="text-[var(--text)]">{m.author}</b> · {fmtDateTime(m.created_at)}</div><RichText className="mt-1 text-[13.5px]" text={m.body} /></li>)}
+            {!c.comments.length && <li className="py-6 text-center text-[13px] text-[var(--muted)]">No notes yet.</li>}
           </ul>
         </Card>
       )}

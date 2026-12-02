@@ -48,7 +48,7 @@ export function BarChart({ data, x, series, format, stacked, height = 180, title
       </div>
       {table ? (
         <div className="max-h-56 overflow-auto rounded-lg border border-[var(--line)]">
-          <table className="w-full text-[13.5px]"><thead><tr><th className="p-2 text-left text-[var(--muted)]"></th>{series.map((s) => <th key={s.key} className="p-2 text-right text-[var(--muted)]">{s.label}</th>)}</tr></thead>
+          <table className="w-full text-[13px]"><thead><tr><th className="p-2 text-left text-[var(--muted)]"></th>{series.map((s) => <th key={s.key} className="p-2 text-right text-[var(--muted)]">{s.label}</th>)}</tr></thead>
             <tbody>{data.map((d, i) => <tr key={i} className="border-t border-[var(--line)]"><td className="p-2">{x(d)}</td>{series.map((s) => <td key={s.key} className="p-2 text-right tabnum">{format(Number(d[s.key] ?? 0))}</td>)}</tr>)}</tbody></table>
         </div>
       ) : (
@@ -104,7 +104,7 @@ export function HBars({ rows, title, format = (v) => String(v), color = "var(--s
       <figcaption className="mb-2 font-semibold">{title}</figcaption>
       <ul className="grid gap-2.5">
         {rows.map((r, i) => (
-          <li key={i} className="grid grid-cols-[120px_1fr_auto] items-center gap-3 text-[14px]">
+          <li key={i} className="grid grid-cols-[120px_1fr_auto] items-center gap-3 text-[13.5px]">
             <span className="truncate">{r.label}</span>
             <span className="h-3 rounded-r-[4px] bg-black/5 dark:bg-white/10"><span className={cx("block h-3 rounded-r-[4px]")} style={{ width: `${(r.value / max) * 100}%`, background: r.color ?? color }} /></span>
             <span className="tabnum font-semibold">{format(r.value)}{r.sub && <span className="ml-1 font-normal text-[var(--muted)]">{r.sub}</span>}</span>
@@ -164,11 +164,11 @@ export function SplitBar({ parts, format, height = 14, legend = true }: { parts:
 /** A ranked list with a thin bar per row (top projects, people, work types). */
 export function RankList({ rows, format, color = "var(--series-1)", empty = "No data for these dates." }: { rows: { key: string; label: ReactNode; value: number; sub?: ReactNode; href?: string }[]; format: (v: number) => string; color?: string; empty?: string }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
-  if (!rows.length) return <p className="py-6 text-center text-[13.5px] text-[var(--muted)]">{empty}</p>;
+  if (!rows.length) return <p className="py-6 text-center text-[13px] text-[var(--muted)]">{empty}</p>;
   return (
     <ul className="grid gap-3">
       {rows.map((r) => (
-        <li key={r.key} className="text-[13.5px]">
+        <li key={r.key} className="text-[13px]">
           <div className="mb-1 flex items-baseline justify-between gap-3"><span className="min-w-0 truncate font-medium">{r.label}</span><span className="shrink-0 font-semibold tabnum">{format(r.value)}{r.sub && <span className="ml-1.5 font-normal text-[var(--muted)]">{r.sub}</span>}</span></div>
           <div className="h-1.5 rounded-full bg-black/[.06] dark:bg-white/10"><div className="h-full rounded-full" style={{ width: `${(r.value / max) * 100}%`, background: color }} /></div>
         </li>

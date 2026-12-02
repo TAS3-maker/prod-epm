@@ -11,7 +11,7 @@ import {
   Receipt, Settings, Users, Wallet, X, Building2, Percent, Network, StickyNote, ChevronsUpDown, CalendarRange, Activity, Sheet, PanelLeftClose, PanelLeftOpen, Workflow, ListTree, KeyRound, UserRound, History, Columns3,
   ArrowLeftRight, FileClock, CalendarX2, ReceiptText, HandCoins, TrendingUp, Clock3, SlidersHorizontal, FileText,
   Coffee, Factory, Package, ThumbsDown,
-  FolderOpen, MessageCircle, ChevronDown,
+  FolderOpen, MessageCircle, ChevronDown, Inbox,
 } from "lucide-react";
 import type { Feature, Permission } from "@eszy/shared";
 import { useSession } from "../lib/session";
@@ -21,11 +21,22 @@ import { Avatar } from "./Avatar";
 import { CommandPalette } from "./CommandPalette";
 import { Search } from "lucide-react";
 
-interface Item { to: string; label: string; icon: ReactNode; perms?: Permission[]; feature?: Feature; badge?: "approvals" | "leads" }
-const NAV: { group: string; foldable?: boolean; foldedByDefault?: boolean; items: Item[] }[] = [
-  { group: "", items: [{ to: "/", label: "Dashboard", icon: <Home /> }] },
+interface Item { to: string; label: string; icon: ReactNode; perms?: Permission[]; feature?: Feature; badge?: "approvals" | "leads" | "inbox" }
+/** The coloured rail down the left, like ClickUp's: each section opens its own list in the panel beside it. */
+const SECTIONS: { id: string; label: string; icon: ReactNode }[] = [
+  { id: "home", label: "Home", icon: <Home /> },
+  { id: "sheets", label: "Sheets", icon: <ClipboardList /> },
+  { id: "projects", label: "Projects", icon: <Briefcase /> },
+  { id: "sales", label: "Sales", icon: <PhoneCall /> },
+  { id: "billing", label: "Billing", icon: <Receipt /> },
+  { id: "people", label: "People", icon: <Users /> },
+  { id: "reports", label: "Reports", icon: <BarChart3 /> },
+  { id: "admin", label: "Admin", icon: <Settings /> },
+];
+const NAV: { group: string; section: string; foldable?: boolean; foldedByDefault?: boolean; items: Item[] }[] = [
+  { group: "", section: "home", items: [{ to: "/", label: "Dashboard", icon: <Home /> }, { to: "/inbox", label: "Inbox", icon: <Inbox />, badge: "inbox" }] },
   {
-    group: "My work",
+    group: "My work", section: "home",
     items: [
       { to: "/sheet", label: "My timesheet", icon: <ClipboardList />, perms: ["time.own"], feature: "people_time" },
       { to: "/standup", label: "Standup", icon: <MessageSquare />, feature: "people_time" },
@@ -36,7 +47,7 @@ const NAV: { group: string; foldable?: boolean; foldedByDefault?: boolean; items
   },
   {
     // The team's timesheets in one place: the ones waiting on you, requests for old days, gaps and the full list.
-    group: "Timesheets",
+    group: "Timesheets", section: "sheets",
     items: [
       { to: "/approvals?tab=submitted", label: "Pending for approval", icon: <CheckSquare />, perms: ["time.approve_team", "time.approve_all"], feature: "people_time", badge: "approvals" },
       { to: "/approvals?tab=requests", label: "Old sheet requests", icon: <FileClock />, perms: ["time.approve_team", "time.approve_all"], feature: "people_time" },
@@ -45,7 +56,7 @@ const NAV: { group: string; foldable?: boolean; foldedByDefault?: boolean; items
     ],
   },
   {
-    group: "Projects",
+    group: "Projects", section: "projects",
     items: [
       { to: "/projects", label: "Projects", icon: <Briefcase /> },
       { to: "/assignments", label: "Project assignments", icon: <Network />, perms: ["projects.assign", "projects.manage", "time.approve_team", "projects.view_all"] },
@@ -53,7 +64,7 @@ const NAV: { group: string; foldable?: boolean; foldedByDefault?: boolean; items
     ],
   },
   {
-    group: "Sales",
+    group: "Sales", section: "sales",
     items: [
       { to: "/leads", label: "Leads", icon: <PhoneCall />, feature: "sales_crm", badge: "leads" },
       { to: "/clients", label: "Clients", icon: <Building2 />, perms: ["clients.view", "projects.view_all", "invoices.view"] },
@@ -61,7 +72,7 @@ const NAV: { group: string; foldable?: boolean; foldedByDefault?: boolean; items
   },
   {
     // Money in one place: what's ready to bill, the invoices, what's owed, the reports, and how invoices are set up.
-    group: "Billing",
+    group: "Billing", section: "billing",
     items: [
       { to: "/billing/ready", label: "Ready to invoice", icon: <ReceiptText />, perms: ["invoices.view"], feature: "projects_billing" },
       { to: "/invoices", label: "Invoices", icon: <Receipt />, perms: ["invoices.view"], feature: "projects_billing" },
@@ -75,7 +86,7 @@ const NAV: { group: string; foldable?: boolean; foldedByDefault?: boolean; items
     ],
   },
   {
-    group: "People",
+    group: "People", section: "people",
     items: [
       { to: "/people", label: "Employees and teams", icon: <Users />, perms: ["users.view"] },
       { to: "/org", label: "Org chart", icon: <Workflow /> },
@@ -84,7 +95,7 @@ const NAV: { group: string; foldable?: boolean; foldedByDefault?: boolean; items
     ],
   },
   {
-    group: "Reports",
+    group: "Reports", section: "reports",
     items: [
       { to: "/reports?tab=teams", label: "Team reporting", icon: <BarChart3 />, perms: ["reports.view", "money.view", "time.approve_team", "time.approve_all"] },
       { to: "/reports?tab=sheets", label: "Sheet reporting", icon: <Activity />, perms: ["reports.view", "time.approve_team", "time.approve_all"] },
@@ -92,7 +103,7 @@ const NAV: { group: string; foldable?: boolean; foldedByDefault?: boolean; items
     ],
   },
   {
-    group: "Admin",
+    group: "Admin", section: "admin",
     items: [
       { to: "/roles", label: "Roles and permissions", icon: <KeyRound />, perms: ["roles.view", "roles.manage"] },
       { to: "/settings", label: "Settings", icon: <Settings />, perms: ["settings.manage", "subscription.manage", "leave.manage", "import_export", "audit.view"] },
@@ -101,7 +112,7 @@ const NAV: { group: string; foldable?: boolean; foldedByDefault?: boolean; items
   },
   {
     // The lists other screens pick from. Set up once, so it starts folded at the bottom.
-    group: "Masters",
+    group: "Masters", section: "admin",
     foldable: true,
     foldedByDefault: true,
     items: [
@@ -168,42 +179,61 @@ export function Layout() {
   const loc = useLocation();
   const reduce = useReducedMotion();
 
-  const side = (mini: boolean, mobile = false) => (
-    <nav aria-label="Main" className="flex h-full flex-col bg-[var(--side)] text-[var(--side-text)]">
-      <div className={cx("flex h-16 items-center", mini ? "justify-center px-2" : "justify-between pl-5 pr-3")}>
-        <Brand mini={mini} />
-        {!mini && !mobile && <button onClick={toggle} aria-label="Collapse the menu" title="Collapse" className="grid size-8 place-items-center rounded-lg text-[var(--side-muted)] hover:bg-white/5 hover:text-white"><PanelLeftClose className="size-4" /></button>}
-        {mobile && <button onClick={() => setOpen(false)} aria-label="Close menu" className="grid size-8 place-items-center rounded-lg text-[var(--side-muted)] hover:text-white"><X className="size-4" /></button>}
+  const inbox = useQuery({ queryKey: ["inbox", "count"], queryFn: () => get<{ unread: number; mentions: number }>("/inbox/count"), refetchInterval: 60_000 });
+  const count = (b?: string) => (b === "inbox" ? inbox.data?.unread ?? 0 : badgeCount(b));
+  const sections = SECTIONS.map((x) => ({ ...x, groups: visible.filter((g) => g.section === x.id) })).filter((x) => x.groups.length);
+  // The section of the page you're on; clicking the rail shows another section's list without leaving the page.
+  const here = sections.find((x) => x.groups.some((g) => g.items.some((i) => itemActive(i.to, loc.pathname === i.to.split("?")[0] || (i.to !== "/" && loc.pathname.startsWith(`${i.to.split("?")[0]}/`)), loc))))?.id ?? "home";
+  const [peek, setPeek] = useState<string | null>(null);
+  useEffect(() => setPeek(null), [loc.pathname, loc.search]);
+  const shown = sections.find((x) => x.id === (peek ?? here)) ?? sections[0];
+  const navTo = useNavigate();
+
+  const rail = (mobile = false) => (
+    <div className="flex h-full w-[68px] shrink-0 flex-col items-center bg-[linear-gradient(180deg,#7b2ff7_0%,#6d28d9_45%,#4c1d95_100%)] py-3 text-white">
+      <div className="mb-3"><Brand mini /></div>
+      <div className="scrollbar-none flex w-full flex-1 flex-col items-center gap-0.5 overflow-y-auto px-1.5">
+        {sections.map((x) => {
+          const on = x.id === shown.id;
+          const dot = x.groups.some((g) => g.items.some((i) => count(i.badge) > 0));
+          return (
+            <button key={x.id} type="button" title={x.label} aria-current={x.id === here ? "page" : undefined}
+              onClick={() => { if (collapsed && !mobile) { navTo(x.groups[0].items[0].to); return; } setPeek(x.id === here ? null : x.id); }}
+              className={cx("group relative flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2 text-[10.5px] font-semibold transition [&>span>svg]:size-[19px]", on ? "bg-white text-[#6d28d9] shadow-[0_6px_18px_-8px_rgba(0,0,0,.5)]" : "text-white/85 hover:bg-white/15 hover:text-white")}>
+              <span className="relative">{x.icon}{dot && <span className={cx("absolute -right-1.5 -top-1 size-2.5 rounded-full ring-2", on ? "bg-[#ec4899] ring-white" : "bg-[#f472b6] ring-[#6d28d9]")} />}</span>
+              <span className="w-full truncate text-center leading-none">{x.label}</span>
+            </button>
+          );
+        })}
       </div>
-      {mini && <button onClick={toggle} aria-label="Expand the menu" title="Expand" className="mx-auto mb-2 grid size-9 place-items-center rounded-lg text-[var(--side-muted)] hover:bg-white/5 hover:text-white"><PanelLeftOpen className="size-4" /></button>}
-      <div className={cx("scrollbar-thin flex-1 space-y-4 overflow-y-auto overflow-x-hidden pb-4", mini ? "px-2" : "px-3")}>
-        {visible.map((g) => (
-          <div key={g.group}>
-            {g.group && (mini ? <div className="mx-auto mb-1.5 h-px w-6 bg-[var(--side-line)]" />
-              : g.foldable
-                ? <button type="button" onClick={() => toggleFold(g.group)} aria-expanded={!folded.has(g.group)}
-                    className="mb-1 flex w-full items-center justify-between rounded-md px-2.5 text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--side-muted)] hover:text-[var(--side-text)]">
-                    {g.group}<ChevronDown className={cx("size-3.5 transition-transform", folded.has(g.group) && "-rotate-90")} />
-                  </button>
-                : <div className="mb-1 px-2.5 text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--side-muted)]">{g.group}</div>)}
-            {!(g.foldable && !mini && folded.has(g.group) && !g.items.some((i) => loc.pathname.startsWith(i.to))) && <ul className="grid gap-0.5">
+      {!mobile && <button onClick={toggle} aria-label={collapsed ? "Show the menu panel" : "Hide the menu panel"} title={collapsed ? "Show panel" : "Hide panel"} className="mb-1 mt-2 grid size-9 place-items-center rounded-lg text-white/75 hover:bg-white/15 hover:text-white">{collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}</button>}
+      <UserMenu mini />
+    </div>
+  );
+
+  const panel = (mobile = false) => (
+    <nav aria-label="Main" className="flex h-full min-w-0 flex-1 flex-col border-r border-[var(--line)] bg-[var(--panel)]">
+      <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-4">
+        <h2 className="truncate text-[15px] font-bold tracking-[-0.01em]">{shown.label}</h2>
+        {mobile && <button onClick={() => setOpen(false)} aria-label="Close menu" className="grid size-8 place-items-center rounded-lg text-[var(--muted)] hover:bg-black/5"><X className="size-4" /></button>}
+      </div>
+      <div className="scrollbar-thin flex-1 space-y-4 overflow-y-auto px-2.5 pb-4">
+        {shown.groups.map((g) => (
+          <div key={g.group || "main"}>
+            {g.group && g.group !== shown.label && (g.foldable
+              ? <button type="button" onClick={() => toggleFold(g.group)} aria-expanded={!folded.has(g.group)} className="mb-1 flex w-full items-center justify-between rounded-md px-2 text-[12px] font-semibold text-[var(--muted)] hover:text-[var(--text)]">
+                  {g.group}<ChevronDown className={cx("size-3.5 transition-transform", folded.has(g.group) && "-rotate-90")} />
+                </button>
+              : <div className="mb-1 px-2 text-[12px] font-semibold text-[var(--muted)]">{g.group}</div>)}
+            {!(g.foldable && folded.has(g.group) && !g.items.some((i) => loc.pathname.startsWith(i.to))) && <ul className="grid gap-px">
               {g.items.map((i) => (
                 <li key={i.to}>
-                  <NavLink to={i.to} end={i.to === "/"} onClick={() => setOpen(false)} title={mini ? i.label : undefined}
-                    className={({ isActive: pathActive }) => cx("group relative flex items-center gap-2.5 rounded-xl py-2 text-[14px] font-medium transition-colors [&_svg]:relative [&_svg]:size-[18px] [&_svg]:shrink-0",
-                      mini ? "justify-center px-0" : "px-2.5",
-                      itemActive(i.to, pathActive, loc) ? "text-white" : "text-[var(--side-text)]/75 hover:bg-white/[.05] hover:text-white [&_svg]:text-[var(--side-muted)] hover:[&_svg]:text-white")}>
-                    {({ isActive: pathActive }) => {
-                      const on = itemActive(i.to, pathActive, loc);
-                      return <>
-                        {on && <motion.span layoutId={mobile ? "nav-active-m" : "nav-active"} className="absolute inset-0 rounded-xl bg-brand-gradient shadow-[0_0_0_1px_rgb(178_92_255/.45),0_6px_24px_-6px_rgb(168_85_247/.75)]" transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 40 }} />}
-                        {i.icon}
-                        {!mini && <span className="relative flex-1 truncate">{i.label}</span>}
-                        {!!badgeCount(i.badge) && (mini
-                          ? <span className="absolute right-1 top-1 size-2 rounded-full bg-[var(--neon)] shadow-[0_0_8px_var(--neon)]" />
-                          : <span title={i.badge === "leads" ? "Leads waiting for approval" : undefined} className={cx("relative rounded-md px-1.5 text-[11.5px] font-bold tabnum", on ? "bg-white/20 text-white" : "bg-[var(--neon)]/20 text-[#e3c6ff]")}>{badgeCount(i.badge)}</span>)}
-                      </>;
-                    }}
+                  <NavLink to={i.to} end={i.to === "/"} onClick={() => setOpen(false)}
+                    className={({ isActive: pathActive }) => cx("flex items-center gap-2.5 rounded-lg px-2 py-[7px] text-[13.5px] transition-colors [&_svg]:size-4 [&_svg]:shrink-0",
+                      itemActive(i.to, pathActive, loc) ? "bg-[var(--panel-on)] font-semibold text-[var(--text)] [&_svg]:text-[var(--brand)]" : "text-[var(--text)]/80 hover:bg-[var(--panel-hover)] [&_svg]:text-[var(--muted)]")}>
+                    {i.icon}
+                    <span className="flex-1 truncate">{i.label}</span>
+                    {count(i.badge) > 0 && <span title={i.badge === "leads" ? "Leads waiting for approval" : i.badge === "inbox" ? "Unread" : undefined} className="min-w-5 rounded-full bg-[#ec4899] px-1.5 text-center text-[11px] font-bold leading-5 text-white tabnum">{count(i.badge)}</span>}
                   </NavLink>
                 </li>
               ))}
@@ -211,19 +241,19 @@ export function Layout() {
           </div>
         ))}
       </div>
-      <UserMenu mini={mini} />
+      <div className="border-t border-[var(--line)] px-4 py-3"><Brand /></div>
     </nav>
   );
 
   return (
     <div className="flex min-h-screen">
-      <motion.aside initial={false} animate={{ width: collapsed ? 76 : 264 }} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 38 }}
-        className="sticky top-0 hidden h-screen shrink-0 overflow-hidden border-r border-[var(--side-line)] lg:block">{side(collapsed)}</motion.aside>
+      <motion.aside initial={false} animate={{ width: collapsed ? 68 : 300 }} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 38 }}
+        className="sticky top-0 hidden h-screen shrink-0 overflow-hidden lg:flex">{rail()}{!collapsed && panel()}</motion.aside>
       <AnimatePresence>
         {open && (
           <div className="fixed inset-0 z-40 lg:hidden">
             <motion.div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setOpen(false)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
-            <motion.div className="absolute inset-y-0 left-0 w-72" initial={{ x: -300 }} animate={{ x: 0 }} exit={{ x: -300 }} transition={{ type: "spring", stiffness: 400, damping: 40 }}>{side(false, true)}</motion.div>
+            <motion.div className="absolute inset-y-0 left-0 flex w-[300px]" initial={{ x: -300 }} animate={{ x: 0 }} exit={{ x: -300 }} transition={{ type: "spring", stiffness: 400, damping: 40 }}>{rail(true)}{panel(true)}</motion.div>
           </div>
         )}
       </AnimatePresence>
@@ -266,7 +296,7 @@ function Brand({ mini }: { mini?: boolean }) {
       {b.logoUrl ? <img src={b.logoUrl} alt="" className="size-8 rounded-lg object-contain" /> : (
         <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-gradient shadow-[0_0_18px_-2px_rgb(168_85_247/.8)]"><span className="h-3.5 w-3 rounded-[2px] bg-[linear-gradient(180deg,#fff_0_28%,transparent_28%_36%,#fff_36%_64%,transparent_64%_72%,#fff_72%)]" /></span>
       )}
-      {!mini && <span className="truncate font-display text-[15px] font-bold tracking-[-0.02em] text-white">{b.displayName || me!.tenant.name}</span>}
+      {!mini && <span className="truncate font-display text-[13.5px] font-bold tracking-[-0.02em] text-[var(--text)]">{b.displayName || me!.tenant.name}</span>}
     </div>
   );
 }
@@ -287,10 +317,10 @@ function UserMenu({ mini }: { mini?: boolean }) {
     return () => { document.removeEventListener("mousedown", h); document.removeEventListener("keydown", k); window.removeEventListener("resize", place); };
   }, [open, mini]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="relative border-t border-[var(--side-line)] p-3">
-      <button ref={btn} onClick={() => { place(); setOpen((o) => !o); }} aria-expanded={open} title={mini ? me!.user.name : undefined} className={cx("flex w-full items-center gap-2.5 rounded-xl py-1.5 text-left hover:bg-white/5", mini ? "justify-center px-0" : "px-2")}>
-        <Avatar id={me!.user.id} name={me!.user.name} hasPhoto={(me!.user as any).has_photo} />
-        {!mini && <><span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-semibold text-white">{me!.user.name}</span><span className="block truncate text-[12px] text-[var(--side-muted)]">{me!.user.email}</span></span>
+    <div className={cx("relative", mini ? "p-1.5" : "border-t border-[var(--side-line)] p-3")}>
+      <button ref={btn} onClick={() => { place(); setOpen((o) => !o); }} aria-expanded={open} title={mini ? me!.user.name : undefined} className={cx("flex w-full items-center gap-2.5 rounded-xl py-1.5 text-left hover:bg-white/10", mini ? "justify-center px-0" : "px-2")}>
+        <span className={cx("rounded-full", mini && "ring-2 ring-white/70")}><Avatar id={me!.user.id} name={me!.user.name} hasPhoto={(me!.user as any).has_photo} size={mini ? 34 : 32} /></span>
+        {!mini && <><span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold text-white">{me!.user.name}</span><span className="block truncate text-[12px] text-[var(--side-muted)]">{me!.user.email}</span></span>
         <ChevronsUpDown className="size-4 text-[var(--side-muted)]" /></>}
       </button>
       {createPortal(<AnimatePresence>
@@ -300,11 +330,11 @@ function UserMenu({ mini }: { mini?: boolean }) {
             className="fixed z-50 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)] text-[var(--text)] shadow-[0_24px_60px_-20px_rgb(20_10_40/.5)]">
             <div className="flex items-center gap-2.5 border-b border-[var(--line)] px-3.5 py-3">
               <Avatar id={me!.user.id} name={me!.user.name} hasPhoto={(me!.user as any).has_photo} size={34} />
-              <span className="min-w-0"><span className="block truncate text-[13.5px] font-semibold">{me!.user.name}</span><span className="block truncate text-[12px] text-[var(--muted)]">{me!.user.email}</span></span>
+              <span className="min-w-0"><span className="block truncate text-[13px] font-semibold">{me!.user.name}</span><span className="block truncate text-[12px] text-[var(--muted)]">{me!.user.email}</span></span>
             </div>
             <div className="border-b border-[var(--line)] px-2.5 py-2.5"><p className="mb-1.5 px-1 text-[12px] font-semibold text-[var(--muted)]">Theme</p><ThemeChoices compact /></div>
-            <NavLink to="/profile" onClick={() => setOpen(false)} className="flex items-center gap-2.5 px-3.5 py-2.5 text-[14px] hover:bg-[var(--bg)]"><UserRound className="size-4 text-[var(--muted)]" />My profile</NavLink>
-            <button onClick={signOut} className="flex w-full items-center gap-2.5 border-t border-[var(--line)] px-3.5 py-2.5 text-left text-[14px] hover:bg-[var(--bg)]"><LogOut className="size-4 text-[var(--muted)]" />Sign out</button>
+            <NavLink to="/profile" onClick={() => setOpen(false)} className="flex items-center gap-2.5 px-3.5 py-2.5 text-[13.5px] hover:bg-[var(--bg)]"><UserRound className="size-4 text-[var(--muted)]" />My profile</NavLink>
+            <button onClick={signOut} className="flex w-full items-center gap-2.5 border-t border-[var(--line)] px-3.5 py-2.5 text-left text-[13.5px] hover:bg-[var(--bg)]"><LogOut className="size-4 text-[var(--muted)]" />Sign out</button>
           </motion.div>
         )}
       </AnimatePresence>, document.body)}
@@ -346,7 +376,7 @@ function Notifications() {
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
           <div className="absolute right-0 top-11 z-40 w-[min(400px,92vw)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--card)] shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3"><strong className="text-[14px]">Notifications</strong>{unread > 0 && <button className="text-[13px] font-semibold text-[var(--brand)] dark:text-[var(--accent)]" onClick={markAll}>Mark all as read</button>}</div>
+            <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3"><strong className="text-[13.5px]">Notifications</strong>{unread > 0 && <button className="text-[13px] font-semibold text-[var(--brand)] dark:text-[var(--accent)]" onClick={markAll}>Mark all as read</button>}</div>
             <ul className="max-h-[65vh] overflow-y-auto">
               {(q.data ?? []).slice(0, 50).map((n) => (
                 <li key={n.id}>
@@ -354,14 +384,14 @@ function Notifications() {
                     className={cx("flex w-full gap-3 border-b border-[var(--line)] px-4 py-3 text-left hover:bg-[var(--bg)]", !n.read_at && "bg-[var(--brand-soft)]/50")}>
                     <span className={cx("mt-1.5 size-2 shrink-0 rounded-full", n.read_at ? "bg-transparent" : "bg-[var(--brand)]")} />
                     <span className="min-w-0">
-                      <span className="block text-[13.5px] font-semibold">{n.title}</span>
+                      <span className="block text-[13px] font-semibold">{n.title}</span>
                       {n.body && <span className="block text-[12.5px] text-[var(--muted)]">{n.body}</span>}
                       <span className="mt-0.5 block text-[12px] text-[var(--muted)]">{fmtDateTime(n.created_at)}</span>
                     </span>
                   </button>
                 </li>
               ))}
-              {!q.data?.length && <li className="p-8 text-center text-[13.5px] text-[var(--muted)]">You're all caught up.</li>}
+              {!q.data?.length && <li className="p-8 text-center text-[13px] text-[var(--muted)]">You're all caught up.</li>}
             </ul>
           </div>
         </>
