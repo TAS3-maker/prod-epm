@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Coffee, Columns3, Factory, IdCard, Package, ThumbsDown, KeyRound, ListTree, MessagesSquare, Plus, Radar, Search, ShieldCheck, Trash2, UserCog, Users } from "lucide-react";
+import { Coffee, CreditCard, Columns3, Factory, IdCard, Package, ThumbsDown, KeyRound, ListTree, MessagesSquare, Plus, Radar, Search, ShieldCheck, Trash2, UserCog, Users } from "lucide-react";
 import type { Permission } from "@eszy/shared";
 import { del, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -24,6 +24,7 @@ const MASTERS = [
   { id: "project-accounts", label: "Source accounts", icon: <IdCard />, group: "Sales" },
   { id: "communication-types", label: "Communication types", icon: <MessagesSquare />, group: "Sales" },
   { id: "lost-reasons", label: "Lost reasons", icon: <ThumbsDown />, group: "Sales" },
+  { id: "payment-methods", label: "Payment methods", icon: <CreditCard />, group: "Billing" },
 ];
 export function MastersPage() {
   const { list } = useParams();
@@ -33,7 +34,7 @@ export function MastersPage() {
   return (
     <>
       <PageHeader title="Masters and onboarding" sub="The lists people pick from across eszy: on sheets, clients, projects and the project board." />
-      <SideNavLayout groups={["Projects", "Sales"].map((g) => ({ label: g, items: MASTERS.filter((x) => x.group === g) }))} value={id} onChange={(x) => nav(`/masters/${x}`)}>
+      <SideNavLayout groups={["Projects", "Sales", "Billing"].map((g) => ({ label: g, items: MASTERS.filter((x) => x.group === g) }))} value={id} onChange={(x) => nav(`/masters/${x}`)}>
         <h2 className="mb-1 text-[18px] font-bold">{m.label}</h2>
         <MasterTable key={id} id={id} />
       </SideNavLayout>

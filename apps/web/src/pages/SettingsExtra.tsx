@@ -95,6 +95,7 @@ export const MASTER_INFO: Record<string, { hint: string; noun: string; placehold
   industries: { noun: "industry", placeholder: "e.g. Healthcare", hint: "The client's industry, picked on each lead, for sales reports." },
   services: { noun: "service", placeholder: "e.g. Mobile app", hint: "What you sell. Picked on leads (services they're interested in) and on projects, so reports can compare them." },
   "nonproject-activities": { noun: "activity", placeholder: "e.g. Waiting for client", hint: "Time not on a project, picked on the sheet under Non-project. No work (idle, waiting, blocked) shows the planning gaps; in-house (meetings, research, training) is normal overhead. Never billed." },
+  "payment-methods": { noun: "payment method", placeholder: "e.g. Razorpay", hint: "How clients pay you. Picked when recording a payment on an invoice." },
   "lost-reasons": { noun: "lost reason", placeholder: "e.g. Chose a competitor", hint: "Why a lead was lost. Required when someone marks a lead Lost." },
   "project-stages": { noun: "stage", placeholder: "e.g. Awaiting feedback", hint: "The columns of the project board, in order. PMs drag projects between them. Mark the last one as done so finished work is easy to spot." },
 };

@@ -178,7 +178,11 @@ export function invoicePdf(s: CompanySettings, inv: any, lines: any[], taxes: an
     // ---------------------------------------------------------------- totals
     const paid = Number(inv.paid_minor ?? 0);
     const rows: [string, string, "plain" | "strong" | "due"][] = [
-      ["Sub Total", money(Number(inv.subtotal_minor)), "plain"],
+      ...(Number(inv.discount_minor ?? 0) > 0 ? [
+        ["Sub Total", money(lines.reduce((a, l) => a + Number(l.amount_minor), 0)), "plain"],
+        [inv.discount_label ? `Discount (${inv.discount_label})` : "Discount", `(-) ${money(Number(inv.discount_minor))}`, "plain"],
+        ...(taxes.length ? [["Taxable Amount", money(Number(inv.subtotal_minor)), "plain"]] : []),
+      ] as [string, string, "plain"][] : [["Sub Total", money(Number(inv.subtotal_minor)), "plain"] as [string, string, "plain"]]),
       ...taxes.map((x: any) => [`${x.name} (${Number(x.rate_bp ?? x.rateBp) / 100}%)`, money(Number(x.amount_minor ?? x.amountMinor)), "plain"] as [string, string, "plain"]),
       ["Total", money(Number(inv.total_minor)), "strong"],
       ...(paid > 0 ? [["Payment Made", `(-) ${money(paid)}`, "plain"] as [string, string, "plain"]] : []),
@@ -206,20 +210,42 @@ export function invoicePdf(s: CompanySettings, inv: any, lines: any[], taxes: an
     // ---------------------------------------------------------------- notes, payment details, terms, signature
     const section = (label: string, body: string) => {
       if (!body.trim()) return;
+      const blocks = mdBlocks(body);
       doc.font(R).fontSize(8.8);
-      const h = doc.heightOfString(body, { width: CW }) + 22;
+      const h = doc.heightOfString(blocks.map((b) => b.runs.map((r) => r.t).join("")).join("\n"), { width: CW - 12 }) + 22 + blocks.length * 2;
       if (y + h > bottomLimit) { doc.addPage(); y = 40; }
       doc.fillColor(ink).font(B).fontSize(9.5).text(label, L, y);
-      doc.fillColor(soft).font(R).fontSize(8.8).text(body, L, doc.y + 3, { width: CW, lineGap: 1.5 });
-      y = doc.y + 14;
+      y = doc.y + 3;
+      for (const b of blocks) {
+        if (b.kind === "gap") { y += 5; continue; }
+        if (y + 14 > bottomLimit) { doc.addPage(); y = 40; }
+        const indent = b.kind === "li" || b.kind === "ol" ? 12 : b.kind === "quote" ? 8 : 0;
+        if (b.kind === "li") doc.fillColor(soft).font(R).fontSize(8.8).text("•", L + 2, y, { lineBreak: false });
+        if (b.kind === "ol") doc.fillColor(soft).font(R).fontSize(8.8).text(`${b.n}.`, L, y, { lineBreak: false });
+        const top = y;
+        b.runs.forEach((r, k) => {
+          const last = k === b.runs.length - 1;
+          doc.font(r.b || b.kind === "h" ? B : R).fontSize(b.kind === "h" ? 9.5 : 8.8).fillColor(r.link ? color : b.kind === "h" ? ink : soft);
+          const opt = { width: CW - indent, lineGap: 1.5, continued: !last, link: r.link ?? null, underline: !!r.link, strike: !!r.s, oblique: r.i ? 10 : false } as any;
+          if (k === 0) doc.text(r.t, L + indent, y, opt); else doc.text(r.t, opt);
+        });
+        if (b.kind === "quote") doc.moveTo(L + 2, top).lineTo(L + 2, doc.y).lineWidth(1.5).strokeColor(line).stroke();
+        y = doc.y + 1.5;
+      }
+      y += 12;
     };
     section("Notes", [o.notes, inv.notes].filter((x) => x && x.trim()).join("\n\n"));
     section("Payment Details", [o.paymentDetails, o.paymentLink ? `Pay online: ${o.paymentLink}` : ""].filter(Boolean).join("\n"));
     section("Terms & Conditions", o.terms);
     if (payments.length) section("Payments Received", payments.map((p: any) => `${fmt(p.received_on)}   ${money(Number(p.amount_minor))}${p.reference ? `   ${p.reference}` : ""}`).join("\n"));
-    if (o.showSignature) {
-      if (y + 60 > bottomLimit) { doc.addPage(); y = 40; }
+    const sigImage = imageFromDataUrl(o.signatureImage);
+    if (inv.show_signature ?? o.showSignature) {
+      if (y + (sigImage ? 110 : 60) > bottomLimit) { doc.addPage(); y = 40; }
       y += 26;
+      if (sigImage) {
+        try { doc.image(sigImage, Rt - 150, y - 4, { fit: [120, 50] }); } catch { /* unreadable image: just the line */ }
+        y += 50;
+      }
       doc.moveTo(Rt - 180, y).lineTo(Rt, y).lineWidth(0.8).strokeColor(soft).stroke();
       doc.fillColor(soft).font(R).fontSize(8.5).text(o.signatureName || "Authorized Signature", Rt - 180, y + 4, { width: 180, align: "center" });
       if (o.signatureName) doc.fillColor(faint).fontSize(7.5).text("Authorized Signature", Rt - 180, doc.y + 1, { width: 180, align: "center" });
@@ -279,4 +305,50 @@ export function amountInWords(minor: number, currency: string) {
   const whole = Math.floor(minor / 100), cents = minor % 100;
   const words = `${major} ${numberInWords(whole, c === "INR")}`;
   return `${words}${cents && minorName ? ` and ${numberInWords(cents)} ${minorName}` : ""} Only`;
+}
+
+type Run = { t: string; b?: boolean; i?: boolean; s?: boolean; link?: string };
+type Block = { kind: "p" | "h" | "li" | "ol" | "quote" | "gap"; n?: number; runs: Run[] };
+
+/** Inline markdown as the editor writes it: **bold**, _italic_, ~~strike~~, `code`, [label](url) and bare links. */
+function inlineRuns(text: string, base: Partial<Run> = {}): Run[] {
+  const out: Run[] = [];
+  const re = /\*\*(.+?)\*\*|~~(.+?)~~|`([^`]+)`|\[([^\]]+)\]\((https?:[^)\s]+)\)|(?<![\w*])[_*](?![\s_*])(.+?)(?<!\s)[_*](?![\w*])|(https?:\/\/[^\s)]+)/g;
+  let last = 0, m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push({ ...base, t: text.slice(last, m.index) });
+    if (m[1] != null) out.push(...inlineRuns(m[1], { ...base, b: true }));
+    else if (m[2] != null) out.push(...inlineRuns(m[2], { ...base, s: true }));
+    else if (m[3] != null) out.push({ ...base, t: m[3] });
+    else if (m[4] != null) out.push({ ...base, t: m[4], link: m[5] });
+    else if (m[6] != null) out.push(...inlineRuns(m[6], { ...base, i: true }));
+    else if (m[7] != null) out.push({ ...base, t: m[7], link: m[7] });
+    last = re.lastIndex;
+  }
+  if (last < text.length) out.push({ ...base, t: text.slice(last) });
+  return out.filter((r) => r.t);
+}
+
+/** Splits editor text into printable blocks; old plain text comes out as plain paragraphs. */
+export function mdBlocks(text: string): Block[] {
+  const out: Block[] = [];
+  let n = 0;
+  for (const raw of text.replace(/\r/g, "").split("\n")) {
+    const l = raw.trimEnd();
+    if (!l.trim()) { if (out.length && out[out.length - 1].kind !== "gap") out.push({ kind: "gap", runs: [] }); n = 0; continue; }
+    let m: RegExpExecArray | null;
+    if ((m = /^#{1,6}\s+(.*)$/.exec(l))) out.push({ kind: "h", runs: inlineRuns(m[1]) });
+    else if ((m = /^\s*[-*•]\s+(.*)$/.exec(l))) out.push({ kind: "li", runs: inlineRuns(m[1]) });
+    else if ((m = /^\s*(\d+)[.)]\s+(.*)$/.exec(l))) { n += 1; out.push({ kind: "ol", n: Number(m[1]) || n, runs: inlineRuns(m[2]) }); }
+    else if ((m = /^>\s?(.*)$/.exec(l))) out.push({ kind: "quote", runs: inlineRuns(m[1]) });
+    else out.push({ kind: "p", runs: inlineRuns(l) });
+  }
+  while (out.length && out[out.length - 1].kind === "gap") out.pop();
+  return out.filter((b) => b.kind === "gap" || b.runs.length);
+}
+
+/** A PNG or JPEG data URL as bytes pdfkit can draw; anything else is ignored. */
+function imageFromDataUrl(u?: string | null): Buffer | null {
+  const m = /^data:image\/(png|jpe?g);base64,(.+)$/i.exec(u ?? "");
+  return m ? Buffer.from(m[2], "base64") : null;
 }

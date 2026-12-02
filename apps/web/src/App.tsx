@@ -29,7 +29,6 @@ const NewInvoice = lazy(() => import("./pages/Invoices").then((module) => ({ def
 const ReadyToInvoice = lazy(() => import("./pages/ReadyToInvoice").then((module) => ({ default: module.ReadyToInvoice })));
 const PendingPayments = lazy(() => import("./pages/Invoices").then((module) => ({ default: module.PendingPayments })));
 const Performance = lazy(() => import("./pages/Insights").then((module) => ({ default: module.Performance })));
-const Rates = lazy(() => import("./pages/Insights").then((module) => ({ default: module.Rates })));
 const Reports = lazy(() => import("./pages/Insights").then((module) => ({ default: module.Reports })));
 const People = lazy(() => import("./pages/People").then((module) => ({ default: module.People })));
 const EmployeeDetail = lazy(() => import("./pages/EmployeeDetail").then((module) => ({ default: module.EmployeeDetail })));
@@ -108,7 +107,7 @@ function CompanyRoutes() {
         <Route path="invoices/:id" element={<InvoiceDetail />} />
         <Route path="payments" element={<PendingPayments />} />
         <Route path="performance" element={<Performance />} />
-        <Route path="rates" element={<Rates />} />
+        <Route path="rates" element={<Navigate to="/reports?tab=rates" replace />} />
         <Route path="reports" element={<Reports />} />
         <Route path="people" element={<People />} />
         <Route path="people/:id" element={<EmployeeDetail />} />

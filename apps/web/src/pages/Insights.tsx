@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { get, put, qs } from "../lib/api";
 import { useSession } from "../lib/session";
 import { RankList } from "../components/Charts";
-import { Button, Card, DataTable, DateRange, MoneyInput, PageHeader, Pill, Spinner, Stat, StatGrid, Tabs, hrs, useRange, useToast } from "../components/ui";
+import { Button, Card, DataTable, DateRange, MoneyInput, PageHeader, Pill, Segmented, Spinner, Stat, StatGrid, Tabs, hrs, useRange, useToast, useView } from "../components/ui";
 
 export { Reporting as Reports, Exports } from "./Reporting";
 
@@ -75,23 +75,24 @@ export function Performance() {
   );
 }
 
-export function Rates() {
+/** Rates and profit. Lives in Reporting (Money › Rates and profit); embedded drops the page header. */
+export function Rates({ embedded = false }: { embedded?: boolean }) {
   const { money } = useSession();
-  const [tab, setTab] = useState("projects");
+  const [tab, setTab] = useView<"projects" | "clients" | "cost">("projects", ["projects", "clients", "cost"]);
   const p = useQuery({ queryKey: ["rates-projects"], queryFn: () => get<any[]>("/rates/projects") });
   const c = useQuery({ queryKey: ["rates-clients"], queryFn: () => get<any[]>("/rates/clients"), enabled: tab === "clients" });
   const rows = p.data ?? [];
   const tot = (k: string) => rows.reduce((a, r) => a + Number(r[k] ?? 0), 0);
   return (
     <>
-      <PageHeader title="Rates and profit" sub="Project rate = (invoiced − refunded) ÷ approved hours. Client rate = total revenue ÷ total hours across its projects. Profit takes off each person's cost per hour and expenses." />
+      {embedded ? <p className="mb-4 max-w-4xl text-[13px] text-[var(--muted)]">Project rate = (invoiced − refunded) ÷ approved hours. Client rate = total revenue ÷ total hours across its projects. Profit takes off each person's cost per hour and expenses.</p> : <PageHeader title="Rates and profit" sub="Project rate = (invoiced − refunded) ÷ approved hours. Client rate = total revenue ÷ total hours across its projects. Profit takes off each person's cost per hour and expenses." />}
       <StatGrid cols={4}>
         <Stat label="Revenue" value={money(tot("revenue_minor"))} />
         <Stat label="Team cost" value={money(tot("labour_cost_minor"))} />
         <Stat label="Expenses" value={money(tot("expenses_minor"))} />
         <Stat label="Profit" value={money(tot("profit_minor"))} tone={tot("profit_minor") < 0 ? "late" : "paid"} />
       </StatGrid>
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: "projects", label: "Projects" }, { id: "clients", label: "Clients" }, { id: "cost", label: "Staff cost" }]} />
+      <div className="mb-4"><Segmented<"projects" | "clients" | "cost"> value={tab} onChange={setTab} options={[{ id: "projects", label: "Projects" }, { id: "clients", label: "Clients" }, { id: "cost", label: "Staff cost" }]} /></div>
       {tab === "cost" ? <StaffCost /> : tab === "projects" ? (p.isLoading ? <Spinner /> : (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
           <DataTable dateFilter={false} rows={rows} rowKey={(r: any) => r.project_id} rowHref={(r: any) => `/projects/${r.project_id}`} exportName="project-rates" initialSort={{ key: "pr", dir: "desc" }}

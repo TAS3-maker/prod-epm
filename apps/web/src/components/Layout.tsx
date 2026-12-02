@@ -67,7 +67,7 @@ const NAV: { group: string; foldable?: boolean; foldedByDefault?: boolean; items
       { to: "/reports?tab=receivables", label: "Money owed", icon: <HandCoins />, perms: ["money.view"], feature: "projects_billing" },
       { to: "/reports?tab=revenue", label: "Revenue", icon: <TrendingUp />, perms: ["money.view"], feature: "projects_billing" },
       { to: "/reports?tab=hours", label: "Hours and payments", icon: <Clock3 />, perms: ["money.view"], feature: "projects_billing" },
-      { to: "/rates", label: "Rates and profit", icon: <Percent />, perms: ["money.view"], feature: "performance_rates" },
+      { to: "/reports?tab=rates", label: "Rates and profit", icon: <Percent />, perms: ["money.view"], feature: "performance_rates" },
       { to: "/settings/billing", label: "Invoice settings", icon: <SlidersHorizontal />, perms: ["settings.manage"], feature: "projects_billing" },
       { to: "/settings/invoice-design", label: "Invoice design", icon: <FileText />, perms: ["settings.manage"], feature: "projects_billing" },
     ],
