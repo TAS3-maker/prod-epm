@@ -493,7 +493,21 @@ salesRouter.get("/clients/:id/activity", requirePerm("clients.view", "projects.v
   const id = uuid.parse(req.params.id);
   const money = can(req, "money.view");
   const changes = (await changeRows(db, "client", id)).filter((e: any) => money || !/^(invoice|payment)/.test(e.action));
-  return [...(await commentRows(db, "client_id", id)), ...changes].sort((a, b) => +new Date(b.at) - +new Date(a.at));
+  // The client's story lives in its projects and invoices, so those are on the timeline too.
+  const projects = (await db.query(
+    `SELECT p.id::text || ':p' AS id, 'event' AS kind, 'project' AS icon, p.created_at AS at, u.name AS who, 'added the project' AS verb, p.name AS target, '/projects/' || p.id AS link
+     FROM projects p LEFT JOIN users u ON u.id = p.created_by WHERE p.client_id = $1`, [id])).rows;
+  const billing = can(req, "invoices.view") ? [
+    ...(await db.query(
+      `SELECT i.id::text || ':i' AS id, 'event' AS kind, 'invoice' AS icon, i.created_at AS at, u.name AS who, 'issued invoice' AS verb, i.number AS target, '/invoices/' || i.id AS link,
+         ${money ? "i.total_minor AS amount_minor, i.currency," : ""} i.status AS state
+       FROM invoices i LEFT JOIN users u ON u.id = i.created_by WHERE i.client_id = $1`, [id])).rows,
+    ...(await db.query(
+      `SELECT pay.id::text || ':m' AS id, 'event' AS kind, 'payment' AS icon, pay.created_at AS at, u.name AS who, 'recorded a payment on' AS verb, i.number AS target, '/invoices/' || i.id AS link
+         ${money ? ", pay.amount_minor, i.currency" : ""}
+       FROM payments pay JOIN invoices i ON i.id = pay.invoice_id LEFT JOIN users u ON u.id = pay.recorded_by WHERE i.client_id = $1`, [id])).rows,
+  ] : [];
+  return [...(await commentRows(db, "client_id", id)), ...projects, ...billing, ...changes].sort((a, b) => +new Date(b.at) - +new Date(a.at));
 }));
 /** The lead's panel: comments, calls (with outcome and notes), and every change to the lead. */
 salesRouter.get("/leads/:id/activity", requireFeature("sales_crm"), h(async (req, db) => {

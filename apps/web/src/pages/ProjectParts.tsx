@@ -4,9 +4,10 @@ import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, AtSign, CheckCircle2, ChevronDown, ChevronsLeft, PhoneCall, Tag, CircleDot, ExternalLink, FileText, FileUp, Link2, ListTodo, MessageSquare, MoveRight, Paperclip, Pencil, Plus, Send, Trash2, Undo2, Users, X,
+  ArrowLeft, AtSign, Briefcase, Receipt, Wallet, CheckCircle2, ChevronDown, ChevronsLeft, PhoneCall, Tag, CircleDot, ExternalLink, FileText, FileUp, Link2, ListTodo, MessageSquare, MoveRight, Paperclip, Pencil, Plus, Send, Trash2, Undo2, Users, X,
 } from "lucide-react";
 import { api, del, download, get, post, put } from "../lib/api";
+import { formatMoney } from "@eszy/shared";
 import { useSession } from "../lib/session";
 import { useAction, useList, useTeams, useUsers, userOpts } from "../lib/hooks";
 import { Avatar } from "../components/Avatar";
@@ -357,6 +358,7 @@ function Icon({ a }: { a: any }) {
   const [I, tone] = a.kind === "sheet"
     ? a.action === "approved" ? [CheckCircle2, "bg-[#e3f3ea] text-[#1c6b3f]"] : a.action === "rejected" ? [Undo2, "bg-[#fbe9e2] text-[#9c3a19]"] : [Send, "bg-[#e8f0fb] text-[#2a5db0]"]
     : a.kind === "comment" ? [MessageSquare, "bg-[var(--brand-soft)] text-[var(--brand)]"]
+      : a.kind === "event" ? (a.icon === "payment" ? [Wallet, "bg-[#e3f3ea] text-[#1c6b3f]"] : a.icon === "invoice" ? [Receipt, "bg-[#eef0fd] text-[#4338ca]"] : [Briefcase, "bg-[#e8f0fb] text-[#2a5db0]"])
       : a.kind === "call" ? [PhoneCall, a.action === "converted" ? "bg-[#e3f3ea] text-[#1c6b3f]" : a.action === "not_interested" ? "bg-[#fbe9e2] text-[#9c3a19]" : "bg-[#e8f0fb] text-[#2a5db0]"]
       : a.action === "project.team" ? [Users, "bg-[#f1ecfb] text-[#5b3fb0]"] : a.action?.startsWith("task.") ? [ListTodo, "bg-[#fdf3e1] text-[#8a5a00]"]
         : a.action === "project.stage" ? [MoveRight, "bg-[#fdf3e1] text-[#8a5a00]"] : a.action?.startsWith("file") || a.action === "link.add" ? [Paperclip, "bg-black/5 text-[var(--text)]"] : [CircleDot, "bg-black/5 text-[var(--muted)]"];
@@ -367,6 +369,11 @@ function Headline({ a, taskView }: { a: any; taskView?: boolean }) {
     if (a.action === "submitted") return <span className="text-[var(--muted)]">submitted the sheet for {fmtDate(a.date)} with <b className="text-[var(--text)] tabnum">{hrs(a.minutes)}</b> {taskView ? "on this task" : "here"}</span>;
     return <span className="text-[var(--muted)]">{a.action === "approved" ? "approved" : "sent back"} <b className="text-[var(--text)]">{a.for}</b>’s sheet for {fmtDate(a.date)} ({hrs(a.minutes)})</span>;
   }
+  if (a.kind === "event") return (
+    <span className="text-[var(--muted)]">{a.verb} <Link to={a.link} className="font-semibold text-[var(--text)] hover:text-[var(--brand)] hover:underline">{a.target}</Link>
+      {a.amount_minor != null && <> · <b className="text-[var(--text)] tabnum">{formatMoney(Number(a.amount_minor), a.currency)}</b></>}
+      {a.state && a.icon === "invoice" && a.state !== "unpaid" && <> · {a.state.replace(/_/g, " ")}</>}</span>
+  );
   if (a.kind === "call") return <span className="text-[var(--muted)]">logged a call: <b className="text-[var(--text)]">{CALL_WORD[a.action] ?? String(a.action).replace(/_/g, " ")}</b>{a.next_follow_up_at ? <> · follow up {fmtDate(a.next_follow_up_at)}</> : null}</span>;
   if (a.kind === "comment") return <span className="text-[var(--muted)]">{a.task && !taskView ? <>commented on <b className="text-[var(--text)]">{a.task}</b></> : "commented"}</span>;
   const d = a.data ?? {};
@@ -579,7 +586,7 @@ export function RecordActivityPanel({ base, created, kinds }: { base: string; cr
     }
   };
   return (
-    <aside className="flex min-h-[420px] flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)] xl:sticky xl:top-20 xl:h-[calc(100vh-8.5rem)]">
+    <aside className="flex flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)] xl:sticky xl:top-20 xl:max-h-[calc(100vh-8.5rem)]">
       <header className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
         <h2 className="text-[13.5px] font-bold">Activity {created && <span className="ml-1 text-[12.5px] font-normal text-[var(--muted)]">Created {new Date(created).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>}</h2>
         <span className="text-[12px] text-[var(--muted)] tabnum">{items.length}</span>
@@ -588,7 +595,7 @@ export function RecordActivityPanel({ base, created, kinds }: { base: string; cr
         <Segmented<string> value={kind} onChange={setKind} options={[{ id: "all", label: "All" }, ...kinds.map(([id, label]) => ({ id, label }))]} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 scrollbar-thin">
-        {q.isLoading ? <Spinner /> : items.length ? <ActivityFeed items={items} projectId={null} onReply={setReplyTo} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} /> : <p className="py-8 text-center text-[13px] text-[var(--muted)]">Nothing here yet. Write the first comment below.</p>}
+        {q.isLoading ? <Spinner /> : items.length ? <ActivityFeed items={items} projectId={null} onReply={setReplyTo} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} /> : <div className="py-6 text-center"><MessageSquare className="mx-auto mb-2 size-6 text-[var(--muted)] opacity-50" /><p className="text-[13px] font-semibold">No activity yet</p><p className="mt-0.5 text-[12.5px] text-[var(--muted)]">Projects, invoices, payments, changes and comments show up here. Start the conversation below.</p></div>}
       </div>
       <div className="border-t border-[var(--line)] bg-[var(--bg)]/40 p-3">
         <div className="rounded-xl border border-[var(--line)] bg-[var(--card)] p-2 focus-within:border-[var(--brand)]/50">

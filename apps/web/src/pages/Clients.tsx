@@ -233,7 +233,7 @@ export function ClientDetail() {
             ]} />
         )}
       </div>
-      <RecordActivityPanel base={`/clients/${c.id}`} created={c.created_at} kinds={[["comment", "Comments"], ["change", "Changes"]]} />
+      <RecordActivityPanel base={`/clients/${c.id}`} created={c.created_at} kinds={[["comment", "Comments"], ["event", "Work & billing"], ["change", "Changes"]]} />
       <ClientForm client={edit ? c : null} onClose={() => setEdit(false)} />
     </div>
   );
