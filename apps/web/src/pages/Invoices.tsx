@@ -10,8 +10,9 @@ import { useSession } from "../lib/session";
 import { Button, Card, DataTable, ErrorNote, Field, HoursInput, Input, Modal, MoneyInput, PageHeader, Pill, Select, Spinner, Stat, StatGrid, Table, Tabs, Textarea, fmtDate, useToast } from "../components/ui";
 
 const TABS = [
-  { id: "all", label: "All" }, { id: "unpaid", label: "Unpaid" }, { id: "partially_paid", label: "Partially paid" }, { id: "paid", label: "Paid" },
-  { id: "due_soon", label: "Due soon" }, { id: "overdue", label: "Overdue" }, { id: "refunded", label: "Refunded" }, { id: "cancelled", label: "Cancelled" },
+  { id: "all", label: "All" },
+  { id: "unpaid", label: "Unpaid", group: "Open" }, { id: "partially_paid", label: "Partially paid", group: "Open" }, { id: "due_soon", label: "Due soon", group: "Open" }, { id: "overdue", label: "Overdue", group: "Open" },
+  { id: "paid", label: "Paid", group: "Closed" }, { id: "refunded", label: "Refunded", group: "Closed" }, { id: "cancelled", label: "Cancelled", group: "Closed" },
 ];
 
 const KIND_LABEL: Record<string, string> = { postpaid: "Postpaid", prepaid: "Prepaid", fixed: "Fixed price", manual: "Manual", extra: "Extra hours", retainer: "Retainer", milestone: "Milestone" };
