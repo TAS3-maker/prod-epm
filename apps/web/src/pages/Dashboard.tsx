@@ -9,6 +9,7 @@ import { Ring } from "../components/magic";
 import { Card, CapBar, DateRange, LinkButton, Pill, Progress, Spinner, Stat, StatGrid, cx, useRange } from "../components/ui";
 import { BarChart, CATS, HBars, SplitBar } from "../components/Charts";
 import { Person } from "../components/Avatar";
+import { DashboardWidgets } from "../components/DashboardWidgets";
 
 export function Dashboard() {
   const { me, money, can, has } = useSession();
@@ -77,6 +78,8 @@ export function Dashboard() {
           <Stat label="Overdue" value={money(d.money.overdue)} sub={`${d.money.overdue_count} invoices`} tone={d.money.overdue_count ? "late" : undefined} icon={<AlertTriangle />} />
         </StatGrid>
       )}
+
+      <DashboardWidgets from={range.from} to={range.to} period={period} />
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="grid min-w-0 content-start gap-5">

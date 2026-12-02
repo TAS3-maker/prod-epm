@@ -347,6 +347,11 @@ export const manualInvoiceSchema = z.object({
   lines: z.array(z.object({ description: z.string().min(1), minutes: minutes.default(0), amountMinor: money })).min(1),
   notes: z.string().default(""),
   initialPaymentMinor: money.default(0),
+  /** percent: value is a percentage (e.g. 10 or 12.5); amount: value is in minor units. */
+  discount: z.object({ kind: z.enum(["percent", "amount"]), value: z.number().min(0), label: z.string().trim().max(80).default("") }).nullable().optional(),
+  taxMode: z.enum(["company", "none", "custom"]).default("company"),
+  taxes: z.array(z.object({ name: z.string().trim().min(1).max(40), rateBp: z.number().int().min(0).max(10000) })).max(4).default([]),
+  showSignature: z.boolean().nullable().optional(),
 });
 export const expenseSchema = z.object({ projectId: id.nullable().optional(), date, description: z.string().min(1), amountMinor: money });
 

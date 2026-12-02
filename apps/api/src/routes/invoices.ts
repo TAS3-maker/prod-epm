@@ -15,6 +15,14 @@ import { INVOICED } from "../lib/invoiceState.ts";
 import { cancelInvoice, correctInvoice, createInvoice, displayStatus, recordPayment, refundInvoice } from "../services/invoices.ts";
 
 export const invoicesRouter = Router();
+
+/** The discount in minor units: a percentage of the lines, or a fixed amount (never more than the lines). */
+function discountMinor(b: { lines: { amountMinor: number }[]; discount?: { kind: "percent" | "amount"; value: number } | null }) {
+  const total = b.lines.reduce((a, l) => a + l.amountMinor, 0);
+  if (!b.discount || b.discount.value <= 0) return 0;
+  const v = b.discount.kind === "percent" ? Math.round((total * Math.min(b.discount.value, 100)) / 100) : Math.round(b.discount.value);
+  return Math.min(v, total);
+}
 invoicesRouter.use(requireFeature("projects_billing"));
 
 /**
@@ -207,6 +215,8 @@ invoicesRouter.post("/invoices", requirePerm("invoices.manage"), h(async (req, d
     projectId: b.projectId, kind: "manual", issueDate: b.issueDate, dueDays: b.dueDays, notes: b.notes,
     lines: b.lines.map((l) => ({ description: l.description, minutes: l.minutes, amountMinor: l.amountMinor })),
     initialPaymentMinor: b.initialPaymentMinor, createdBy: userId(req),
+    discountMinor: discountMinor(b), discountLabel: b.discount?.label ?? "",
+    taxMode: b.taxMode, customTaxes: b.taxes, showSignature: b.showSignature ?? null,
   });
   await audit(db, req, "invoice.create", "invoice", inv.id, { number: inv.number });
   return inv;

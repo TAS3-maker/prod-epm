@@ -104,6 +104,8 @@ export const companySettingsSchema = z.object({
     paymentLink: z.string().max(500).default(""),
     showSignature: z.boolean().default(false),
     signatureName: z.string().max(80).default(""),
+    /** A scanned or drawn signature (PNG/JPEG data URL), printed above the signature line. */
+    signatureImage: z.string().max(400_000).default(""),
   }).default({}),
   auth: z.object({
     googleEnabled: z.boolean().default(false),

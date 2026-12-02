@@ -70,6 +70,7 @@ export async function provisionTenant(db: Db, input: ProvisionInput) {
     ["industries", ["Retail and e-commerce", "Hospitality", "Manufacturing", "Technology", "Healthcare", "Professional services", "Real estate", "Education"]],
     ["services", ["Website", "Mobile app", "SEO", "Paid ads", "Branding", "Maintenance", "Custom software"]],
     ["lost_reasons", ["Price too high", "Chose a competitor", "No budget", "No response", "Timing", "Not a fit"]],
+    ["payment_methods", ["Bank transfer", "UPI", "Card", "PayPal", "Upwork", "Wise", "Stripe", "Cash", "Cheque", "Other"]],
   ];
   for (const [table, names] of lists) {
     for (const n of names) await db.query(`INSERT INTO ${table} (tenant_id, name) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [t.id, n]);

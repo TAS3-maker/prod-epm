@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, RefreshCw, Trash2 } from "lucide-react";
+import { Eraser, ImagePlus, PenLine, RefreshCw, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { Button, Card, Checkbox, ErrorNote, Field, Input, Textarea, cx } from "../components/ui";
 
@@ -45,18 +45,15 @@ export function InvoiceDesign({ s, up, save, busy, err }: { s: any; up: (sec: st
   const [logoErr, setLogoErr] = useState<string | null>(null);
   const pickLogo = async (f: File | undefined) => {
     setLogoErr(null);
-    if (!f) return;
-    if (!/^image\/(png|jpe?g|webp|svg\+xml)$/.test(f.type)) { setLogoErr("Use a PNG, JPG, WebP or SVG image."); return; }
-    if (f.size > 5_000_000) { setLogoErr("That image is over 5 MB. Use a smaller one."); return; }
-    const src = URL.createObjectURL(f);
-    try {
-      const img = await new Promise<HTMLImageElement>((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = src; });
-      const scale = Math.min(1, 600 / img.naturalWidth, 240 / img.naturalHeight);
-      const c = document.createElement("canvas");
-      c.width = Math.max(1, Math.round((img.naturalWidth || 600) * scale)); c.height = Math.max(1, Math.round((img.naturalHeight || 240) * scale));
-      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-      up("branding", { logoUrl: c.toDataURL("image/png") });
-    } catch { setLogoErr("That image couldn't be read."); } finally { URL.revokeObjectURL(src); }
+    const r = await imageToPng(f, 600, 240);
+    if (r && typeof r === "object") setLogoErr(r.error); else if (r) up("branding", { logoUrl: r });
+  };
+  const [sigErr, setSigErr] = useState<string | null>(null);
+  const [drawing, setDrawing] = useState(false);
+  const pickSignature = async (f: File | undefined) => {
+    setSigErr(null);
+    const r = await imageToPng(f, 500, 200);
+    if (r && typeof r === "object") setSigErr(r.error); else if (r) up("invoices", { signatureImage: r, showSignature: true });
   };
 
   return (
@@ -129,9 +126,30 @@ export function InvoiceDesign({ s, up, save, busy, err }: { s: any; up: (sec: st
             <Field label="Pay online link" hint="Stripe, PayPal, Razorpay or any payment page"><Input value={i.paymentLink} onChange={(e) => up("invoices", { paymentLink: e.target.value })} placeholder="https://" /></Field>
             <Field label="Terms and conditions / policies"><Textarea rows={4} value={i.terms} onChange={(e) => up("invoices", { terms: e.target.value })} placeholder="Payment is due within the terms above. Late payments carry 1.5% interest per month." /></Field>
             <Field label="Footer" hint="Small print at the bottom of every page, e.g. company registration number"><Input value={i.footer} onChange={(e) => up("invoices", { footer: e.target.value })} /></Field>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Checkbox label="Signature line" checked={i.showSignature} onChange={(v) => up("invoices", { showSignature: v })} />
-              {i.showSignature && <Input value={i.signatureName} onChange={(e) => up("invoices", { signatureName: e.target.value })} placeholder="Name under the signature" />}
+            <div className="grid gap-3 rounded-xl border border-[var(--line)] p-4">
+              <Checkbox label="Signature on invoices" checked={i.showSignature} onChange={(v) => up("invoices", { showSignature: v })} />
+              <p className="-mt-1 text-[12.5px] text-[var(--muted)]">The default for every invoice. Each new invoice can still turn it on or off.</p>
+              {i.showSignature && (
+                <>
+                  {i.signatureImage ? (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="grid h-20 w-56 place-items-center rounded-lg border border-[var(--line)] bg-white p-2"><img src={i.signatureImage} alt="Signature" className="max-h-full max-w-full object-contain" /></div>
+                      <Button size="sm" variant="secondary" onClick={() => setDrawing(true)}>Draw again</Button>
+                      <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 text-[13px] font-semibold hover:bg-[var(--bg)]"><ImagePlus className="size-4" />Upload another<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { pickSignature(e.target.files?.[0]); e.target.value = ""; }} /></label>
+                      <Button size="sm" variant="ghost" onClick={() => up("invoices", { signatureImage: "" })}><Trash2 className="size-4" />Remove</Button>
+                    </div>
+                  ) : !drawing && (
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" variant="secondary" onClick={() => setDrawing(true)}><PenLine className="size-4" />Draw signature</Button>
+                      <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 text-[13px] font-semibold hover:bg-[var(--bg)]"><ImagePlus className="size-4" />Upload image<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { pickSignature(e.target.files?.[0]); e.target.value = ""; }} /></label>
+                      <span className="self-center text-[12.5px] text-[var(--muted)]">Without one, invoices show a blank line to sign.</span>
+                    </div>
+                  )}
+                  {drawing && <SignaturePad onCancel={() => setDrawing(false)} onDone={(png) => { up("invoices", { signatureImage: png }); setDrawing(false); }} />}
+                  {sigErr && <p className="text-[12.5px] text-[#b4441f]">{sigErr}</p>}
+                  <Input value={i.signatureName} onChange={(e) => up("invoices", { signatureName: e.target.value })} placeholder="Name under the signature, e.g. Manish, Director" />
+                </>
+              )}
             </div>
           </div>
         </Card>
@@ -168,5 +186,60 @@ function TemplateThumb({ id, color }: { id: string; color: string }) {
         : <rect x="8" y="50" width="104" height="7" fill={id === "modern" ? `${color}22` : color} />}
       {[62, 68, 74].map((y) => <rect key={y} x="8" y={y} width="104" height="3" rx="1" fill="#eef0f3" />)}
     </svg>
+  );
+}
+
+/** Reads an image file and returns it as a PNG data URL no bigger than w×h, or an error to show. */
+async function imageToPng(f: File | undefined, w: number, h: number): Promise<string | null | { error: string }> {
+  if (!f) return null;
+  if (!/^image\/(png|jpe?g|webp|svg\+xml)$/.test(f.type)) return { error: "Use a PNG, JPG, WebP or SVG image." };
+  if (f.size > 5_000_000) return { error: "That image is over 5 MB. Use a smaller one." };
+  const src = URL.createObjectURL(f);
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = src; });
+    const scale = Math.min(1, w / img.naturalWidth, h / img.naturalHeight);
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round((img.naturalWidth || w) * scale)); c.height = Math.max(1, Math.round((img.naturalHeight || h) * scale));
+    c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/png");
+  } catch { return { error: "That image couldn't be read." }; } finally { URL.revokeObjectURL(src); }
+}
+
+/** Draw a signature with a mouse, finger or pen. Saved as a transparent PNG cropped to the ink. */
+function SignaturePad({ onDone, onCancel }: { onDone: (png: string) => void; onCancel: () => void }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const last = useRef<{ x: number; y: number } | null>(null);
+  const [ink, setInk] = useState(false);
+  useEffect(() => {
+    const c = ref.current!; const r = window.devicePixelRatio || 1;
+    c.width = c.offsetWidth * r; c.height = c.offsetHeight * r;
+    const g = c.getContext("2d")!; g.scale(r, r); g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = 2.4; g.strokeStyle = "#111827";
+  }, []);
+  const pos = (e: React.PointerEvent) => { const b = ref.current!.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
+  const clear = () => { const c = ref.current!; c.getContext("2d")!.clearRect(0, 0, c.width, c.height); setInk(false); };
+  const done = () => {
+    const c = ref.current!; const g = c.getContext("2d")!;
+    const { data, width, height } = g.getImageData(0, 0, c.width, c.height);
+    let x0 = width, y0 = height, x1 = 0, y1 = 0;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (data[(y * width + x) * 4 + 3] > 10) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 <= x0) return;
+    const pad = 6, out = document.createElement("canvas");
+    out.width = x1 - x0 + pad * 2; out.height = y1 - y0 + pad * 2;
+    out.getContext("2d")!.drawImage(c, x0 - pad, y0 - pad, out.width, out.height, 0, 0, out.width, out.height);
+    onDone(out.toDataURL("image/png"));
+  };
+  return (
+    <div className="grid gap-2">
+      <canvas ref={ref} className="h-36 w-full touch-none rounded-lg border border-dashed border-[var(--line)] bg-white"
+        onPointerDown={(e) => { (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId); last.current = pos(e); }}
+        onPointerMove={(e) => { if (!last.current) return; const g = ref.current!.getContext("2d")!; const p = pos(e); g.beginPath(); g.moveTo(last.current.x, last.current.y); g.lineTo(p.x, p.y); g.stroke(); last.current = p; setInk(true); }}
+        onPointerUp={() => { last.current = null; }} onPointerLeave={() => { last.current = null; }} aria-label="Signature pad" />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" disabled={!ink} onClick={done}>Use this signature</Button>
+        <Button size="sm" variant="secondary" disabled={!ink} onClick={clear}><Eraser className="size-4" />Clear</Button>
+        <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
+        <span className="text-[12.5px] text-[var(--muted)]">Sign inside the box.</span>
+      </div>
+    </div>
   );
 }

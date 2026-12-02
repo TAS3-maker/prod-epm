@@ -178,7 +178,11 @@ export function invoicePdf(s: CompanySettings, inv: any, lines: any[], taxes: an
     // ---------------------------------------------------------------- totals
     const paid = Number(inv.paid_minor ?? 0);
     const rows: [string, string, "plain" | "strong" | "due"][] = [
-      ["Sub Total", money(Number(inv.subtotal_minor)), "plain"],
+      ...(Number(inv.discount_minor ?? 0) > 0 ? [
+        ["Sub Total", money(lines.reduce((a, l) => a + Number(l.amount_minor), 0)), "plain"],
+        [inv.discount_label ? `Discount (${inv.discount_label})` : "Discount", `(-) ${money(Number(inv.discount_minor))}`, "plain"],
+        ...(taxes.length ? [["Taxable Amount", money(Number(inv.subtotal_minor)), "plain"]] : []),
+      ] as [string, string, "plain"][] : [["Sub Total", money(Number(inv.subtotal_minor)), "plain"] as [string, string, "plain"]]),
       ...taxes.map((x: any) => [`${x.name} (${Number(x.rate_bp ?? x.rateBp) / 100}%)`, money(Number(x.amount_minor ?? x.amountMinor)), "plain"] as [string, string, "plain"]),
       ["Total", money(Number(inv.total_minor)), "strong"],
       ...(paid > 0 ? [["Payment Made", `(-) ${money(paid)}`, "plain"] as [string, string, "plain"]] : []),
@@ -234,9 +238,14 @@ export function invoicePdf(s: CompanySettings, inv: any, lines: any[], taxes: an
     section("Payment Details", [o.paymentDetails, o.paymentLink ? `Pay online: ${o.paymentLink}` : ""].filter(Boolean).join("\n"));
     section("Terms & Conditions", o.terms);
     if (payments.length) section("Payments Received", payments.map((p: any) => `${fmt(p.received_on)}   ${money(Number(p.amount_minor))}${p.reference ? `   ${p.reference}` : ""}`).join("\n"));
-    if (o.showSignature) {
-      if (y + 60 > bottomLimit) { doc.addPage(); y = 40; }
+    const sigImage = imageFromDataUrl(o.signatureImage);
+    if (inv.show_signature ?? o.showSignature) {
+      if (y + (sigImage ? 110 : 60) > bottomLimit) { doc.addPage(); y = 40; }
       y += 26;
+      if (sigImage) {
+        try { doc.image(sigImage, Rt - 150, y - 4, { fit: [120, 50] }); } catch { /* unreadable image: just the line */ }
+        y += 50;
+      }
       doc.moveTo(Rt - 180, y).lineTo(Rt, y).lineWidth(0.8).strokeColor(soft).stroke();
       doc.fillColor(soft).font(R).fontSize(8.5).text(o.signatureName || "Authorized Signature", Rt - 180, y + 4, { width: 180, align: "center" });
       if (o.signatureName) doc.fillColor(faint).fontSize(7.5).text("Authorized Signature", Rt - 180, doc.y + 1, { width: 180, align: "center" });
@@ -336,4 +345,10 @@ export function mdBlocks(text: string): Block[] {
   }
   while (out.length && out[out.length - 1].kind === "gap") out.pop();
   return out.filter((b) => b.kind === "gap" || b.runs.length);
+}
+
+/** A PNG or JPEG data URL as bytes pdfkit can draw; anything else is ignored. */
+function imageFromDataUrl(u?: string | null): Buffer | null {
+  const m = /^data:image\/(png|jpe?g);base64,(.+)$/i.exec(u ?? "");
+  return m ? Buffer.from(m[2], "base64") : null;
 }

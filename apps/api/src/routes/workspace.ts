@@ -49,6 +49,7 @@ const LISTS: Record<string, { table: string; extra?: string[] }> = {
   industries: { table: "industries" },
   services: { table: "services" },
   "lost-reasons": { table: "lost_reasons" },
+  "payment-methods": { table: "payment_methods" },
   "nonproject-activities": { table: "nonproject_activities" },
 };
 /** How many leads and projects use each item, so people can see what's safe to hide. */
@@ -56,6 +57,7 @@ const USAGE: Record<string, string> = {
   industries: "(SELECT count(*)::int FROM leads l WHERE l.industry_id = x.id) AS lead_count",
   services: "(SELECT count(*)::int FROM leads l WHERE x.id = ANY(l.service_ids)) AS lead_count, (SELECT count(*)::int FROM projects p WHERE x.id = ANY(p.service_ids)) AS project_count",
   lost_reasons: "(SELECT count(*)::int FROM leads l WHERE l.lost_reason_id = x.id) AS lead_count",
+  payment_methods: "(SELECT count(*)::int FROM payments pm WHERE lower(pm.method) = lower(x.name)) AS payment_count",
   nonproject_activities: "(SELECT coalesce(sum(e.minutes),0)::int FROM time_entries e WHERE e.nonproject_activity_id = x.id) AS logged_minutes",
 };
 workspaceRouter.get("/lists/:list", h(async (req, db) => {
@@ -89,7 +91,9 @@ workspaceRouter.post("/lists/:list", h(async (req, db) => {
   const inline = ["project_sources", "project_accounts", "communication_types", "industries", "services"].includes(l.table);
   // Salespeople can add a source, industry or service straight from the lead form.
   const salesInline = ["project_sources", "industries", "services", "lost_reasons"].includes(l.table) && can(req, "leads.create");
-  if (!can(req, "masters.manage") && !can(req, "settings.manage") && !can(req, "projects.manage") && !(inline && can(req, "clients.manage")) && !salesInline) throw forbidden();
+  // Whoever records payments can add a new method straight from the payment form.
+  const payInline = l.table === "payment_methods" && (can(req, "payments.record") || can(req, "invoices.manage"));
+  if (!can(req, "masters.manage") && !can(req, "settings.manage") && !can(req, "projects.manage") && !(inline && can(req, "clients.manage")) && !salesInline && !payInline) throw forbidden();
   const b = listSchema.parse(req.body);
   if (l.table !== "project_accounts") {
     const same = (await db.query(`SELECT * FROM ${l.table} WHERE lower(name) = lower($1)`, [b.name])).rows[0];

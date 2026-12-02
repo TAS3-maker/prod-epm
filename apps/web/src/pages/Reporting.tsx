@@ -12,15 +12,17 @@ import {
   Button, Card, DataTable, DateRange, Input, PageHeader, Pill, Progress, Segmented, Select, Spinner, Stat, StatGrid, Tabs, useView, fmtDate, hrs, iso, useRange, type Column, type Range,
 } from "../components/ui";
 import { LeaveReporting, TimesheetManager } from "./ReportingExtra";
+import { Rates } from "./Insights";
 
 export function Reporting() {
-  const { can } = useSession();
+  const { can, has } = useSession();
   const [params, setParams] = useSearchParams();
   const money = can("money.view");
   const tabs = [
     { id: "teams", label: "Teams", group: "Time" }, { id: "sheets", label: "Sheets", group: "Time" }, { id: "timesheets", label: "Timesheets", group: "Time" },
     { id: "attendance", label: "Attendance", group: "Time" }, { id: "unfilled", label: "Unfilled sheets", group: "Time" }, { id: "leave", label: "Leave", group: "Time" },
     { id: "hours", label: "Hours and payments", hide: !money, group: "Money" }, { id: "revenue", label: "Revenue", hide: !money, group: "Money" }, { id: "receivables", label: "Money owed", hide: !money, group: "Money" },
+    { id: "rates", label: "Rates and profit", hide: !money || !has("performance_rates"), group: "Money" },
     { id: "exports", label: "Exports", hide: !can("import_export") },
   ];
   const raw = params.get("tab") ?? "teams";
@@ -38,6 +40,7 @@ export function Reporting() {
       {tab === "hours" && <HoursPayments />}
       {tab === "revenue" && <Revenue />}
       {tab === "receivables" && <Receivables />}
+      {tab === "rates" && <Rates embedded />}
       {tab === "exports" && <Exports />}
     </>
   );

@@ -1,6 +1,11 @@
 /** Every permission a role can hold. The Permissions tab in company settings lists these. */
 export const PERMISSIONS = {
   "dashboard.view": "See the dashboard",
+  "dashboard.revenue": "Dashboard: revenue widget (invoiced, collected, top clients)",
+  "dashboard.projects": "Dashboard: projects widget (active, new, finished, by stage)",
+  "dashboard.clients": "Dashboard: clients widget (new clients, busiest clients)",
+  "dashboard.leads": "Dashboard: leads widget (new, converted, lost, by source)",
+  "dashboard.people": "Dashboard: employees widget (headcount, joiners, leavers)",
   "users.view": "See people in the company",
   "users.manage": "Invite, edit and disable people",
   "roles.view": "See roles and who has which access",
@@ -52,7 +57,7 @@ export const DEFAULT_ROLES: { key: string; name: string; permissions: Permission
   {
     key: "billing_manager",
     name: "Billing Manager",
-    permissions: [
+    permissions: ["dashboard.revenue", "dashboard.projects", "dashboard.clients", 
       "dashboard.view", "users.view", "clients.view", "clients.manage", "projects.view_all", "projects.billing", "projects.assign",
       "invoices.view", "invoices.manage", "payments.record", "refunds.manage", "money.view", "expenses.manage",
       "reports.view", "performance.view", "import_export", "time.own", "leave.request",
@@ -61,7 +66,7 @@ export const DEFAULT_ROLES: { key: string; name: string; permissions: Permission
   {
     key: "sales_tl",
     name: "Sales TL",
-    permissions: [
+    permissions: ["dashboard.leads", "dashboard.clients", "dashboard.projects", 
       "dashboard.view", "users.view", "leads.view_all", "leads.create", "leads.approve", "leads.assign", "leads.manage",
       "clients.view", "clients.manage", "projects.view_all", "projects.manage", "projects.assign", "time.own", "leave.request",
     ],
@@ -70,7 +75,7 @@ export const DEFAULT_ROLES: { key: string; name: string; permissions: Permission
   {
     key: "project_manager",
     name: "Project Manager",
-    permissions: ["dashboard.view", "users.view", "clients.view", "projects.view_all", "projects.manage", "tasks.manage", "reports.view", "time.own", "leave.request", "standup.view_all"],
+    permissions: ["dashboard.projects", "dashboard.clients", "dashboard.view", "users.view", "clients.view", "projects.view_all", "projects.manage", "tasks.manage", "reports.view", "time.own", "leave.request", "standup.view_all"],
   },
   {
     key: "team_lead",
@@ -82,7 +87,7 @@ export const DEFAULT_ROLES: { key: string; name: string; permissions: Permission
     name: "Reporting Manager",
     permissions: ["dashboard.view", "users.view", "time.approve_team", "leave.approve_team", "performance.view_team", "standup.view_all", "reports.view", "time.own", "leave.request"],
   },
-  { key: "hr", name: "HR", permissions: ["dashboard.view", "users.view", "users.manage", "teams.manage", "roles.view", "leave.manage", "time.own", "leave.request", "reports.view", "assets.manage", "events.manage", "standup.view_all"] },
+  { key: "hr", name: "HR", permissions: ["dashboard.people", "dashboard.view", "users.view", "users.manage", "teams.manage", "roles.view", "leave.manage", "time.own", "leave.request", "reports.view", "assets.manage", "events.manage", "standup.view_all"] },
   { key: "employee", name: "Employee", permissions: ["dashboard.view", "time.own", "leave.request"] },
 ];
 
@@ -103,6 +108,11 @@ export type Access = "hidden" | "view" | "edit";
 export type AccessModule = { key: string; group: string; label: string; info: string; view: Permission[]; edit: Permission[] };
 export const ACCESS_MODULES: AccessModule[] = [
   { key: "dashboard", group: "Overview", label: "Dashboard", info: "The home page with money, hours and charts.", view: ["dashboard.view"], edit: [] },
+  { key: "dash_revenue", group: "Dashboard widgets", label: "Revenue", info: "Invoiced, collected and owed in the chosen dates, and the top clients by revenue.", view: ["dashboard.revenue"], edit: [] },
+  { key: "dash_projects", group: "Dashboard widgets", label: "Projects", info: "Active, new, finished and on-hold projects, and the newest projects.", view: ["dashboard.projects"], edit: [] },
+  { key: "dash_clients", group: "Dashboard widgets", label: "Clients", info: "New clients in the chosen dates and the clients with the most hours.", view: ["dashboard.clients"], edit: [] },
+  { key: "dash_leads", group: "Dashboard widgets", label: "Leads", info: "New, converted and lost leads, conversion rate and where leads come from.", view: ["dashboard.leads"], edit: [] },
+  { key: "dash_people", group: "Dashboard widgets", label: "Employees", info: "Headcount, who joined and who left, and people per department.", view: ["dashboard.people"], edit: [] },
   { key: "employees", group: "People", label: "Employee management", info: "View: see everyone's profile. Edit: add, edit and disable people.", view: ["users.view"], edit: ["users.manage"] },
   { key: "teams", group: "People", label: "Departments and teams", info: "Create teams and departments and set Team Leads.", view: [], edit: ["teams.manage"] },
   { key: "roles", group: "People", label: "Roles and permissions", info: "View: see roles and who has which access. Edit: change roles and other people's access.", view: ["roles.view"], edit: ["roles.manage"] },

@@ -199,3 +199,94 @@ reportsRouter.get("/dashboard", h(async (req, db) => {
   if (!Object.keys(out).length) throw forbidden();
   return out;
 }));
+
+/** Dashboard widgets. Each block is sent only to people whose role has that widget's permission. */
+reportsRouter.get("/dashboard/widgets", h(async (req, db) => {
+  const s = await getSettings(db);
+  const today = todayIn(s.locale.timezone);
+  const rq = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(req.query);
+  const dm = periodBounds(today, "month");
+  const from = rq.from ?? dm.start, to = rq.to ?? dm.end;
+  const f = req.tenant!.features;
+  const out: Record<string, unknown> = {};
+  const q = async (sql: string, args: unknown[] = [from, to]) => (await db.query(sql, args)).rows;
+
+  if (can(req, "dashboard.revenue") && f.has("projects_billing")) {
+    const [t] = await q(
+      `SELECT coalesce(sum(subtotal_minor) FILTER (WHERE status IN ('unpaid','partially_paid','paid')),0)::bigint AS invoiced,
+              count(*) FILTER (WHERE status IN ('unpaid','partially_paid','paid'))::int AS invoices,
+              coalesce(sum(discount_minor) FILTER (WHERE status IN ('unpaid','partially_paid','paid')),0)::bigint AS discounts,
+              coalesce(sum(tax_minor) FILTER (WHERE status IN ('unpaid','partially_paid','paid')),0)::bigint AS tax
+       FROM invoices WHERE issue_date BETWEEN $1 AND $2`);
+    const [c] = await q("SELECT coalesce(sum(amount_minor),0)::bigint AS collected, count(*)::int AS payments FROM payments WHERE received_on BETWEEN $1 AND $2");
+    const [o] = await q("SELECT coalesce(sum(total_minor - paid_minor),0)::bigint AS owed FROM invoices WHERE status IN ('unpaid','partially_paid')", []);
+    // Same length window just before, for the "vs previous" change.
+    const days = daysBetween(from, to) + 1;
+    const [prev] = await q(`SELECT coalesce(sum(subtotal_minor),0)::bigint AS invoiced FROM invoices WHERE status IN ('unpaid','partially_paid','paid') AND issue_date BETWEEN $1 AND $2`, [addDays(from, -days), addDays(from, -1)]);
+    const top = await q(
+      `SELECT c.id, coalesce(nullif(c.company,''), c.name) AS name, sum(i.subtotal_minor)::bigint AS amount, count(*)::int AS invoices
+       FROM invoices i JOIN clients c ON c.id = i.client_id
+       WHERE i.issue_date BETWEEN $1 AND $2 AND i.status IN ('unpaid','partially_paid','paid')
+       GROUP BY c.id ORDER BY amount DESC LIMIT 5`);
+    out.revenue = { ...t, ...c, owed: o.owed, previous: prev.invoiced, topClients: top };
+  }
+  if (can(req, "dashboard.projects") && f.has("projects_billing")) {
+    const [t] = await q(
+      `SELECT count(*) FILTER (WHERE status = 'active')::int AS active, count(*) FILTER (WHERE status = 'paused')::int AS paused,
+              count(*) FILTER (WHERE status = 'awaiting_payment')::int AS awaiting_payment, count(*) FILTER (WHERE status = 'ended')::int AS ended,
+              count(*) FILTER (WHERE created_at::date BETWEEN $1 AND $2)::int AS new
+       FROM projects WHERE NOT is_internal AND system_kind IS NULL`);
+    const stages = await q(
+      `SELECT coalesce(st.name, 'No stage') AS name, count(*)::int AS n FROM projects p LEFT JOIN project_stages st ON st.id = p.stage_id
+       WHERE p.status = 'active' AND NOT p.is_internal AND p.system_kind IS NULL GROUP BY st.name, st.position ORDER BY st.position NULLS LAST LIMIT 8`, []);
+    const latest = await q(
+      `SELECT p.id, p.name, p.status, p.created_at, coalesce(nullif(c.company,''), c.name) AS client_name FROM projects p JOIN clients c ON c.id = p.client_id
+       WHERE NOT p.is_internal AND p.system_kind IS NULL AND p.created_at::date BETWEEN $1 AND $2 ORDER BY p.created_at DESC LIMIT 5`);
+    out.projects = { ...t, stages, latest };
+  }
+  if (can(req, "dashboard.clients") && can(req, "clients.view")) {
+    const [t] = await q(
+      `SELECT count(*)::int AS total, count(*) FILTER (WHERE created_at::date BETWEEN $1 AND $2)::int AS new,
+              count(*) FILTER (WHERE EXISTS (SELECT 1 FROM projects p WHERE p.client_id = c.id AND p.status = 'active'))::int AS with_active
+       FROM clients c WHERE NOT c.is_system`);
+    const latest = await q(
+      `SELECT c.id, coalesce(nullif(c.company,''), c.name) AS name, c.country, c.created_at, (SELECT count(*)::int FROM projects p WHERE p.client_id = c.id) AS projects
+       FROM clients c WHERE NOT c.is_system AND c.created_at::date BETWEEN $1 AND $2 ORDER BY c.created_at DESC LIMIT 5`);
+    const busiest = await q(
+      `SELECT c.id, coalesce(nullif(c.company,''), c.name) AS name, sum(e.minutes)::int AS minutes
+       FROM time_entries e JOIN projects p ON p.id = e.project_id JOIN clients c ON c.id = p.client_id
+       WHERE e.date BETWEEN $1 AND $2 AND NOT c.is_system AND NOT p.is_internal AND p.system_kind IS NULL GROUP BY c.id ORDER BY minutes DESC LIMIT 5`);
+    out.clients = { ...t, latest, busiest };
+  }
+  if (can(req, "dashboard.leads") && f.has("sales_crm")) {
+    const [t] = await q(
+      `SELECT count(*) FILTER (WHERE created_at::date BETWEEN $1 AND $2)::int AS new,
+              count(*) FILTER (WHERE converted_at::date BETWEEN $1 AND $2)::int AS converted,
+              count(*) FILTER (WHERE lost_at::date BETWEEN $1 AND $2)::int AS lost,
+              count(*) FILTER (WHERE status IN ('new','contacted','follow_up','qualified','proposal_sent','negotiation'))::int AS open,
+              count(*) FILTER (WHERE status = 'pending_approval')::int AS pending
+       FROM leads`);
+    const sources = await q(
+      `SELECT coalesce(ps.name, nullif(l.source,''), 'Not set') AS name, count(*)::int AS n,
+              count(*) FILTER (WHERE l.status IN ('converted','onboarded'))::int AS won
+       FROM leads l LEFT JOIN project_sources ps ON ps.id = l.source_id
+       WHERE l.created_at::date BETWEEN $1 AND $2 GROUP BY 1 ORDER BY n DESC LIMIT 6`);
+    out.leads = { ...t, sources };
+  }
+  if (can(req, "dashboard.people")) {
+    const [t] = await q(
+      `SELECT count(*) FILTER (WHERE status = 'active')::int AS headcount,
+              count(*) FILTER (WHERE joined_on BETWEEN $1 AND $2)::int AS joined,
+              count(*) FILTER (WHERE coalesce(last_working_day, deactivated_at::date) BETWEEN $1 AND $2 AND status <> 'active')::int AS left,
+              count(*) FILTER (WHERE status = 'active' AND notice_starts_on IS NOT NULL AND (last_working_day IS NULL OR last_working_day >= $3))::int AS on_notice,
+              count(*) FILTER (WHERE status = 'active' AND probation_ends_on >= $3)::int AS on_probation
+       FROM users`, [from, to, today]);
+    const departments = await q(
+      `SELECT coalesce(d.name, 'No department') AS name, count(*)::int AS n FROM users u LEFT JOIN departments d ON d.id = u.department_id
+       WHERE u.status = 'active' GROUP BY 1 ORDER BY n DESC LIMIT 8`, []);
+    const joiners = await q(
+      `SELECT u.id, u.name, u.designation, u.joined_on FROM users u WHERE u.joined_on BETWEEN $1 AND $2 ORDER BY u.joined_on DESC LIMIT 5`);
+    out.people = { ...t, departments, joiners };
+  }
+  return out;
+}));

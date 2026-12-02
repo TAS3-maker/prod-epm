@@ -20,6 +20,14 @@ export interface NewInvoice {
   createdBy?: string | null;
   entryIds?: string[];
   correctsInvoiceId?: string | null;
+  /** Taken off the lines before tax. */
+  discountMinor?: number;
+  discountLabel?: string;
+  /** company: the tax settings; none: no tax on this invoice; custom: the rates given here. */
+  taxMode?: "company" | "none" | "custom";
+  customTaxes?: { name: string; rateBp: number }[];
+  /** null/undefined: follow Invoice design. */
+  showSignature?: boolean | null;
 }
 
 async function nextNumber(db: Db, prefix: string) {
@@ -32,14 +40,21 @@ async function nextNumber(db: Db, prefix: string) {
 export async function createInvoice(db: Db, settings: CompanySettings, inv: NewInvoice) {
   const p = (await db.query("SELECT p.*, c.country AS client_country, c.state AS client_state, c.email AS client_email, c.name AS client_name, c.due_days AS client_due_days FROM projects p JOIN clients c ON c.id = p.client_id WHERE p.id = $1", [inv.projectId])).rows[0];
   if (!p) throw notFound("Project not found");
-  const gross = inv.lines.reduce((a, l) => a + l.amountMinor, 0);
-  if (gross <= 0) throw badRequest("An invoice needs an amount above zero");
+  const linesTotal = inv.lines.reduce((a, l) => a + l.amountMinor, 0);
+  const discount = Math.max(0, Math.min(inv.discountMinor ?? 0, linesTotal));
+  const gross = linesTotal - discount;
+  if (gross <= 0) throw badRequest(discount ? "The discount can't take the invoice to zero" : "An invoice needs an amount above zero");
+  const mode = inv.taxMode ?? "company";
+  const taxFor = (base: number) =>
+    mode === "none" ? []
+    : mode === "custom" ? (inv.customTaxes ?? []).filter((t) => t.rateBp > 0).map((t) => ({ name: t.name, rateBp: t.rateBp, amountMinor: Math.round((base * t.rateBp) / 10000) }))
+    : computeTax(base, settings.tax, { country: p.client_country, state: p.client_state });
   let subtotal = gross;
-  let taxes = computeTax(subtotal, settings.tax, { country: p.client_country, state: p.client_state });
+  let taxes = taxFor(subtotal);
   if (settings.tax.pricesIncludeTax && taxes.length) {
     const rate = taxes.reduce((a, t) => a + t.rateBp, 0);
     subtotal = splitInclusive(gross, rate).subtotal;
-    taxes = computeTax(subtotal, settings.tax, { country: p.client_country, state: p.client_state });
+    taxes = taxFor(subtotal);
     const diff = gross - subtotal - taxes.reduce((a, t) => a + t.amountMinor, 0);
     if (taxes.length && diff) taxes[taxes.length - 1].amountMinor += diff;
   }
@@ -49,10 +64,12 @@ export async function createInvoice(db: Db, settings: CompanySettings, inv: NewI
   const number = await nextNumber(db, settings.invoices.numberPrefix);
   const row = (
     await db.query(
-      `INSERT INTO invoices (tenant_id, project_id, client_id, number, kind, issue_date, due_date, currency, subtotal_minor, tax_minor, total_minor, period_start, period_end, notes, created_by, corrects_invoice_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
+      `INSERT INTO invoices (tenant_id, project_id, client_id, number, kind, issue_date, due_date, currency, subtotal_minor, tax_minor, total_minor, period_start, period_end, notes, created_by, corrects_invoice_id,
+         discount_minor, discount_label, tax_mode, show_signature)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *`,
       [p.tenant_id, p.id, p.client_id, number, inv.kind, inv.issueDate, addDays(inv.issueDate, dueDays), p.currency ?? settings.locale.currency,
-        subtotal, taxTotal, subtotal + taxTotal, inv.periodStart ?? null, inv.periodEnd ?? null, inv.notes ?? "", inv.createdBy ?? null, inv.correctsInvoiceId ?? null],
+        subtotal, taxTotal, subtotal + taxTotal, inv.periodStart ?? null, inv.periodEnd ?? null, inv.notes ?? "", inv.createdBy ?? null, inv.correctsInvoiceId ?? null,
+        discount, discount ? (inv.discountLabel ?? "") : "", mode, inv.showSignature ?? null],
     )
   ).rows[0];
   for (const l of inv.lines) {
@@ -368,7 +385,10 @@ export async function correctInvoice(db: Db, settings: CompanySettings, cancelle
   for (const l of lines) if (l.billingLineId && (await db.query("SELECT 1 FROM billing_lines WHERE id = $1 AND invoice_id IS NOT NULL", [l.billingLineId])).rowCount) l.billingLineId = null;
   const entryIds = (await db.query("SELECT id FROM time_entries WHERE project_id = $1 AND invoice_id IS NULL AND id IN (SELECT entry_id FROM time_allocations) AND $2 = 'postpaid' AND date BETWEEN coalesce($3::date, '-infinity') AND coalesce($4::date, 'infinity')",
     [old.project_id, old.kind, old.period_start, old.period_end])).rows.map((r) => r.id);
+  // The corrected invoice keeps the old one's discount, tax choice and signature.
+  const oldTaxes = old.tax_mode === "custom" ? (await db.query("SELECT name, rate_bp FROM invoice_taxes WHERE invoice_id = $1", [cancelledId])).rows.map((t) => ({ name: t.name, rateBp: Number(t.rate_bp) })) : [];
   return createInvoice(db, settings, {
+    discountMinor: Number(old.discount_minor ?? 0), discountLabel: old.discount_label ?? "", taxMode: old.tax_mode ?? "company", customTaxes: oldTaxes, showSignature: old.show_signature,
     projectId: old.project_id, kind: old.kind, issueDate: opts.issueDate, dueDays: opts.dueDays, periodStart: old.period_start, periodEnd: old.period_end,
     notes: opts.notes ?? `Replaces ${old.number}${old.cancel_reason ? ` (${old.cancel_reason})` : ""}.`, lines, entryIds, createdBy: by, correctsInvoiceId: cancelledId,
   });
