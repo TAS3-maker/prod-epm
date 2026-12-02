@@ -12,6 +12,7 @@ import {
   ArrowLeftRight, FileClock, CalendarX2, ReceiptText, HandCoins, TrendingUp, Clock3, SlidersHorizontal, FileText,
   Coffee, Factory, Package, ThumbsDown,
   FolderOpen, MessageCircle, ChevronDown, Inbox,
+  Database,
 } from "lucide-react";
 import type { Feature, Permission } from "@eszy/shared";
 import { useSession } from "../lib/session";
@@ -23,15 +24,20 @@ import { Search } from "lucide-react";
 
 interface Item { to: string; label: string; icon: ReactNode; perms?: Permission[]; feature?: Feature; badge?: "approvals" | "leads" | "inbox" }
 /** The coloured rail down the left, like ClickUp's: each section opens its own list in the panel beside it. */
-const SECTIONS: { id: string; label: string; icon: ReactNode }[] = [
-  { id: "home", label: "Home", icon: <Home /> },
-  { id: "sheets", label: "Sheets", icon: <ClipboardList /> },
-  { id: "projects", label: "Projects", icon: <Briefcase /> },
-  { id: "sales", label: "Sales", icon: <PhoneCall /> },
-  { id: "billing", label: "Billing", icon: <Receipt /> },
-  { id: "people", label: "People", icon: <Users /> },
-  { id: "reports", label: "Reports", icon: <BarChart3 /> },
-  { id: "admin", label: "Admin", icon: <Settings /> },
+/**
+ * eszy's own sidebar: a dark rail of sections, each with its own colour, and a panel listing the section's pages.
+ * The colour carries through: the rail tile, the panel heading and the page you're on all use it.
+ */
+const SECTIONS: { id: string; label: string; icon: ReactNode; tone: string; blurb: string }[] = [
+  { id: "home", label: "Home", icon: <Home />, tone: "#8b5cf6", blurb: "Your day and own work" },
+  { id: "sheets", label: "Sheets", icon: <ClipboardList />, tone: "#14b8a6", blurb: "Approvals and timesheets" },
+  { id: "projects", label: "Projects", icon: <Briefcase />, tone: "#3b82f6", blurb: "Work, teams, handovers" },
+  { id: "sales", label: "Sales", icon: <PhoneCall />, tone: "#ec4899", blurb: "Leads and clients" },
+  { id: "billing", label: "Billing", icon: <Receipt />, tone: "#22c55e", blurb: "Invoices and money" },
+  { id: "people", label: "People", icon: <Users />, tone: "#f97316", blurb: "Employees and teams" },
+  { id: "reports", label: "Reports", icon: <BarChart3 />, tone: "#6366f1", blurb: "How teams are doing" },
+  { id: "masters", label: "Masters", icon: <Database />, tone: "#eab308", blurb: "Lists other pages use" },
+  { id: "admin", label: "Admin", icon: <Settings />, tone: "#94a3b8", blurb: "Roles, settings, log" },
 ];
 const NAV: { group: string; section: string; foldable?: boolean; foldedByDefault?: boolean; items: Item[] }[] = [
   { group: "", section: "home", items: [{ to: "/", label: "Dashboard", icon: <Home /> }, { to: "/inbox", label: "Inbox", icon: <Inbox />, badge: "inbox" }] },
@@ -111,10 +117,8 @@ const NAV: { group: string; section: string; foldable?: boolean; foldedByDefault
     ],
   },
   {
-    // The lists other screens pick from. Set up once, so it starts folded at the bottom.
-    group: "Masters", section: "admin",
-    foldable: true,
-    foldedByDefault: true,
+    // The lists other screens pick from, in their own section of the rail.
+    group: "Masters", section: "masters",
     items: [
       { to: "/masters/project-sources", label: "Onboarding sources", icon: <FolderOpen />, perms: ["masters.manage"] },
       { to: "/masters/project-accounts", label: "Source accounts", icon: <Briefcase />, perms: ["masters.manage"] },
@@ -190,50 +194,68 @@ export function Layout() {
   const navTo = useNavigate();
 
   const rail = (mobile = false) => (
-    <div className="flex h-full w-[68px] shrink-0 flex-col items-center bg-[linear-gradient(180deg,#7b2ff7_0%,#6d28d9_45%,#4c1d95_100%)] py-3 text-white">
-      <div className="mb-3"><Brand mini /></div>
-      <div className="scrollbar-none flex w-full flex-1 flex-col items-center gap-0.5 overflow-y-auto px-1.5">
+    <div className="flex h-full w-[72px] shrink-0 flex-col items-center border-r border-white/[.06] bg-[var(--side)] py-3 text-[var(--side-text)]">
+      <div className="mb-4"><Brand mini /></div>
+      <div className="scrollbar-none flex w-full flex-1 flex-col items-center gap-1 overflow-y-auto">
         {sections.map((x) => {
           const on = x.id === shown.id;
           const dot = x.groups.some((g) => g.items.some((i) => count(i.badge) > 0));
           return (
-            <button key={x.id} type="button" title={x.label} aria-current={x.id === here ? "page" : undefined}
+            <button key={x.id} type="button" title={x.blurb} aria-current={x.id === here ? "page" : undefined}
               onClick={() => { if (collapsed && !mobile) { navTo(x.groups[0].items[0].to); return; } setPeek(x.id === here ? null : x.id); }}
-              className={cx("group relative flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2 text-[10.5px] font-semibold transition [&>span>svg]:size-[19px]", on ? "bg-white text-[#6d28d9] shadow-[0_6px_18px_-8px_rgba(0,0,0,.5)]" : "text-white/85 hover:bg-white/15 hover:text-white")}>
-              <span className="relative">{x.icon}{dot && <span className={cx("absolute -right-1.5 -top-1 size-2.5 rounded-full ring-2", on ? "bg-[#ec4899] ring-white" : "bg-[#f472b6] ring-[#6d28d9]")} />}</span>
-              <span className="w-full truncate text-center leading-none">{x.label}</span>
+              className="group relative flex w-full flex-col items-center gap-1 px-1.5 py-1 text-[10px] font-semibold">
+              {/* The section's colour marks where you are: a bar on the edge and a lit tile. */}
+              <span className={cx("absolute left-0 top-1.5 h-8 w-[3px] rounded-r-full transition-all", on ? "opacity-100" : "opacity-0 group-hover:opacity-40")} style={{ background: x.tone }} />
+              <span className={cx("relative grid size-10 place-items-center rounded-2xl transition-all [&>svg]:size-[19px]", on ? "text-white" : "text-[var(--side-muted)] group-hover:bg-white/[.06] group-hover:text-white")}
+                style={on ? { background: `linear-gradient(145deg, ${x.tone}, ${x.tone}b3)`, boxShadow: `0 8px 22px -8px ${x.tone}, inset 0 1px 0 rgba(255,255,255,.25)` } : undefined}>
+                {x.icon}
+                {dot && <span className="absolute right-1 top-1 size-2 rounded-full bg-[#f472b6] shadow-[0_0_8px_#f472b6] ring-2 ring-[var(--side)]" />}
+              </span>
+              <span className={cx("w-full truncate text-center leading-none tracking-[.01em]", on ? "text-white" : "text-[var(--side-muted)] group-hover:text-white")}>{x.label}</span>
             </button>
           );
         })}
       </div>
-      {!mobile && <button onClick={toggle} aria-label={collapsed ? "Show the menu panel" : "Hide the menu panel"} title={collapsed ? "Show panel" : "Hide panel"} className="mb-1 mt-2 grid size-9 place-items-center rounded-lg text-white/75 hover:bg-white/15 hover:text-white">{collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}</button>}
+      {!mobile && <button onClick={toggle} aria-label={collapsed ? "Show the menu panel" : "Hide the menu panel"} title={collapsed ? "Show panel" : "Hide panel"} className="mb-1 mt-2 grid size-9 place-items-center rounded-xl text-[var(--side-muted)] hover:bg-white/[.06] hover:text-white">{collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}</button>}
       <UserMenu mini />
     </div>
   );
 
   const panel = (mobile = false) => (
-    <nav aria-label="Main" className="flex h-full min-w-0 flex-1 flex-col border-r border-[var(--line)] bg-[var(--panel)]">
-      <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-4">
-        <h2 className="truncate text-[15px] font-bold tracking-[-0.01em]">{shown.label}</h2>
+    <nav aria-label="Main" className="flex h-full min-w-0 flex-1 flex-col border-r border-[var(--line)] bg-[var(--card)]">
+      <div className="flex shrink-0 items-center gap-3 px-4 pb-3 pt-4">
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl [&>svg]:size-[18px]" style={{ background: `${shown.tone}1f`, color: shown.tone }}>{shown.icon}</span>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-[15px] font-bold leading-tight tracking-[-0.01em]">{shown.label}</h2>
+          <p className="truncate text-[11.5px] text-[var(--muted)]">{shown.blurb}</p>
+        </div>
         {mobile && <button onClick={() => setOpen(false)} aria-label="Close menu" className="grid size-8 place-items-center rounded-lg text-[var(--muted)] hover:bg-black/5"><X className="size-4" /></button>}
       </div>
-      <div className="scrollbar-thin flex-1 space-y-4 overflow-y-auto px-2.5 pb-4">
+      <div className="mx-4 mb-3 h-px" style={{ background: `linear-gradient(90deg, ${shown.tone}66, transparent)` }} />
+      <div className="scrollbar-thin flex-1 space-y-4 overflow-y-auto px-3 pb-4">
         {shown.groups.map((g) => (
           <div key={g.group || "main"}>
             {g.group && g.group !== shown.label && (g.foldable
-              ? <button type="button" onClick={() => toggleFold(g.group)} aria-expanded={!folded.has(g.group)} className="mb-1 flex w-full items-center justify-between rounded-md px-2 text-[12px] font-semibold text-[var(--muted)] hover:text-[var(--text)]">
+              ? <button type="button" onClick={() => toggleFold(g.group)} aria-expanded={!folded.has(g.group)} className="mb-1.5 flex w-full items-center justify-between px-2 text-[10.5px] font-bold uppercase tracking-[.09em] text-[var(--muted)] hover:text-[var(--text)]">
                   {g.group}<ChevronDown className={cx("size-3.5 transition-transform", folded.has(g.group) && "-rotate-90")} />
                 </button>
-              : <div className="mb-1 px-2 text-[12px] font-semibold text-[var(--muted)]">{g.group}</div>)}
-            {!(g.foldable && folded.has(g.group) && !g.items.some((i) => loc.pathname.startsWith(i.to))) && <ul className="grid gap-px">
+              : <div className="mb-1.5 px-2 text-[10.5px] font-bold uppercase tracking-[.09em] text-[var(--muted)]">{g.group}</div>)}
+            {!(g.foldable && folded.has(g.group) && !g.items.some((i) => loc.pathname.startsWith(i.to))) && <ul className="grid gap-0.5">
               {g.items.map((i) => (
                 <li key={i.to}>
                   <NavLink to={i.to} end={i.to === "/"} onClick={() => setOpen(false)}
-                    className={({ isActive: pathActive }) => cx("flex items-center gap-2.5 rounded-lg px-2 py-[7px] text-[13.5px] transition-colors [&_svg]:size-4 [&_svg]:shrink-0",
-                      itemActive(i.to, pathActive, loc) ? "bg-[var(--panel-on)] font-semibold text-[var(--text)] [&_svg]:text-[var(--brand)]" : "text-[var(--text)]/80 hover:bg-[var(--panel-hover)] [&_svg]:text-[var(--muted)]")}>
-                    {i.icon}
-                    <span className="flex-1 truncate">{i.label}</span>
-                    {count(i.badge) > 0 && <span title={i.badge === "leads" ? "Leads waiting for approval" : i.badge === "inbox" ? "Unread" : undefined} className="min-w-5 rounded-full bg-[#ec4899] px-1.5 text-center text-[11px] font-bold leading-5 text-white tabnum">{count(i.badge)}</span>}
+                    className={({ isActive: pathActive }) => cx("relative flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13.5px] transition-colors [&_svg]:size-4 [&_svg]:shrink-0",
+                      itemActive(i.to, pathActive, loc) ? "font-semibold text-[var(--text)]" : "text-[var(--text)]/75 hover:bg-[var(--panel-hover)] hover:text-[var(--text)] [&_svg]:text-[var(--muted)]")}
+                    style={({ isActive: pathActive }) => (itemActive(i.to, pathActive, loc) ? { background: `${shown.tone}17`, color: undefined } : undefined)}>
+                    {({ isActive: pathActive }) => {
+                      const on = itemActive(i.to, pathActive, loc);
+                      return <>
+                        {on && <span className="absolute -left-3 top-1.5 bottom-1.5 w-[3px] rounded-r-full" style={{ background: shown.tone }} />}
+                        <span className="contents" style={on ? { color: shown.tone } : undefined}>{i.icon}</span>
+                        <span className="flex-1 truncate">{i.label}</span>
+                        {count(i.badge) > 0 && <span title={i.badge === "leads" ? "Leads waiting for approval" : i.badge === "inbox" ? "Unread" : undefined} className="min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold leading-5 text-white tabnum" style={{ background: shown.tone }}>{count(i.badge)}</span>}
+                      </>;
+                    }}
                   </NavLink>
                 </li>
               ))}
@@ -247,13 +269,13 @@ export function Layout() {
 
   return (
     <div className="flex min-h-screen">
-      <motion.aside initial={false} animate={{ width: collapsed ? 68 : 300 }} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 38 }}
+      <motion.aside initial={false} animate={{ width: collapsed ? 72 : 304 }} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 38 }}
         className="sticky top-0 hidden h-screen shrink-0 overflow-hidden lg:flex">{rail()}{!collapsed && panel()}</motion.aside>
       <AnimatePresence>
         {open && (
           <div className="fixed inset-0 z-40 lg:hidden">
             <motion.div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setOpen(false)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
-            <motion.div className="absolute inset-y-0 left-0 flex w-[300px]" initial={{ x: -300 }} animate={{ x: 0 }} exit={{ x: -300 }} transition={{ type: "spring", stiffness: 400, damping: 40 }}>{rail(true)}{panel(true)}</motion.div>
+            <motion.div className="absolute inset-y-0 left-0 flex w-[304px]" initial={{ x: -304 }} animate={{ x: 0 }} exit={{ x: -300 }} transition={{ type: "spring", stiffness: 400, damping: 40 }}>{rail(true)}{panel(true)}</motion.div>
           </div>
         )}
       </AnimatePresence>
