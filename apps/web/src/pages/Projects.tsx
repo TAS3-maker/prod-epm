@@ -356,7 +356,6 @@ export function ProjectDetail() {
         <div className="flex flex-wrap items-center gap-2">
           {can("projects.manage", "projects.billing") && <LinkButton size="sm" variant="secondary" to={`/projects/${p.id}/edit`}><Pencil />Edit</LinkButton>}
           {billing && can("invoices.manage") && p.type === "retainer" && <Button size="sm" variant="secondary" onClick={() => run(async () => { const x = await post(`/projects/${p.id}/retainer-invoice`); toast(`Invoice ${x.number} created`); }, "Retainer invoice ready")}>Create invoice</Button>}
-          {billing && can("invoices.manage") && p.type === "hourly" && p.invoice_mode === "manual" && <Button size="sm" variant="secondary" onClick={() => run(async () => { const x = await post(`/projects/${p.id}/run-billing`); toast(x.invoices.length ? `${x.invoices.length} invoice(s) created` : "No approved hours to invoice"); }, "Checked approved hours")}>Invoice approved hours</Button>}
         </div>
       </section>
 
@@ -562,15 +561,6 @@ function TaskBoard({ project, onChange }: { project: any; onChange: () => void }
   const b = budget.data;
   return (
     <>
-      {b && b.cap === null && (
-        <section className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-[var(--brand)]/40 bg-[var(--brand-soft)]/40 p-4">
-          <div>
-            <h3 className="text-[13.5px] font-bold">No project hours set</h3>
-            <p className="text-[12.5px] text-[var(--muted)]">Tasks can be added without hours. To share hours out between tasks (e.g. 50 h as 5 tasks of 10 h), set them in Edit project.</p>
-          </div>
-          {b.canAddHours ? <LinkButton size="sm" to={`/projects/${project.id}/edit`}><Pencil />Edit project</LinkButton> : <span className="text-[12.5px] text-[var(--muted)]">Ask the project's PM to set them.</span>}
-        </section>
-      )}
       {b && b.cap !== null && (
         <section className="mb-4 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -602,17 +592,23 @@ function TaskBoard({ project, onChange }: { project: any; onChange: () => void }
         {canAdd && <Button size="sm" onClick={() => setOpen({})}><Plus />New task</Button>}
       </div>
       {view === "board" ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {COLS.map((c) => {
+        <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {COLS.map((c, ci) => {
             const list = tasks.filter((t: any) => t.status === c.id);
+            const tone = ["#64748b", "#2563eb", "#ea580c", "#16a34a"][ci] ?? "#64748b";
             return (
-              <div key={c.id} className="rounded-xl bg-black/[.03] p-3 dark:bg-white/5">
-                <div className="mb-3 flex items-center justify-between px-1"><span className="text-[13px] font-bold">{c.label}</span><span className="text-[12px] font-semibold text-[var(--muted)] tabnum">{list.length}</span></div>
-                <div className="grid gap-2">
+              <div key={c.id} className="rounded-xl bg-black/[.03] p-2.5 dark:bg-white/5">
+                <div className="mb-2.5 flex items-center justify-between px-1">
+                  <span className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11.5px] font-bold uppercase tracking-[.04em] text-white" style={{ background: tone }}>{c.label}</span>
+                  <span className="text-[12px] font-semibold text-[var(--muted)] tabnum">{list.length}</span>
+                </div>
+                {/* Long columns scroll on their own, so the page doesn't run on. */}
+                <div className="scrollbar-thin -mr-1 grid max-h-[560px] gap-2 overflow-y-auto pr-1">
                   {list.map((t: any) => (
-                    <button key={t.id} onClick={() => setOpen(t)} className="rounded-lg border border-[var(--line)] bg-[var(--card)] p-3 text-left shadow-sm hover:border-[var(--brand)]/50">
-                      <div className={cx("line-clamp-3 text-[13px] font-semibold leading-snug", t.status === "done" && "text-[var(--muted)] line-through")}>{t.title}</div><div className="mt-1.5"><Pill status={t.priority}>{t.priority}</Pill></div>
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--muted)]">
+                    <button key={t.id} onClick={() => setOpen(t)} className="rounded-lg border border-[var(--line)] bg-[var(--card)] px-3 py-2.5 text-left shadow-sm hover:border-[var(--brand)]/50">
+                      <div className={cx("line-clamp-2 text-[13px] font-semibold leading-snug", t.status === "done" && "text-[var(--muted)] line-through")}>{t.title}</div>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-[var(--muted)]">
+                        <Pill status={t.priority}>{t.priority}</Pill>
                         <span>{t.assignee_name ?? "Unassigned"}</span>
                         {t.due_date && <span className={cx("inline-flex items-center gap-1", t.status !== "done" && t.due_date < new Date().toISOString().slice(0, 10) && "font-semibold text-[#9c3a19]")}><CalendarClock className="size-3" />{fmtDate(t.due_date, { day: "numeric", month: "short" })}</span>}
                         {!t.estimated_minutes && t.logged_minutes > 0 && <span>{hrs(t.logged_minutes)} logged</span>}

@@ -7,6 +7,7 @@ import { formatMinutes, formatMoney } from "@eszy/shared";
 import { fmtAmounts, sumAmounts } from "../lib/money";
 import { del, get, openFile, post, put, qs } from "../lib/api";
 import { useSession } from "../lib/session";
+import { RichText } from "../components/RichEditor";
 import { Button, Card, Checkbox, Combobox, DataTable, ErrorNote, Field, HoursInput, Input, Modal, MoneyInput, PageHeader, Pill, Segmented, Select, Spinner, Stat, StatGrid, Table, Tabs, Textarea, fmtDate, useToast } from "../components/ui";
 
 const TABS = [
@@ -277,14 +278,18 @@ export function NewInvoice() {
   const firstRate = me!.settings.tax?.rates?.find((r) => r.rateBp > 0);
   const [taxes, setTaxes] = useState([{ name: firstRate?.name || "Tax", rate: firstRate ? String(firstRate.rateBp / 100) : "" }]);
   const [signature, setSignature] = useState<boolean>(!!inv.showSignature);
-  const discountMinor = Math.min(total, disc.kind === "percent" ? Math.round((total * Math.min(Number(disc.percent) || 0, 100)) / 100) : disc.amountMinor ?? 0);
+  // Discount and tax-change are optional: hidden until asked for.
+  const [showDisc, setShowDisc] = useState(false);
+  const [showTax, setShowTax] = useState(false);
+  const discountMinor = !showDisc ? 0 : Math.min(total, disc.kind === "percent" ? Math.round((total * Math.min(Number(disc.percent) || 0, 100)) / 100) : disc.amountMinor ?? 0);
   const taxable = total - discountMinor;
   const customTax = taxes.map((t) => ({ name: t.name.trim(), rateBp: Math.round((Number(t.rate) || 0) * 100) })).filter((t) => t.name && t.rateBp > 0);
   const taxAmount = taxMode === "custom" ? customTax.reduce((a, t) => a + Math.round((taxable * t.rateBp) / 10000), 0) : 0;
   return (
     <>
       <PageHeader title="New invoice" sub="For one-off charges. Project invoices are created on their own from the billing set-up." />
-      <Card className="max-w-3xl">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_440px]">
+      <Card className="min-w-0">
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Client"><Combobox value={clientId || null} onChange={(v) => { setClientId(v ?? ""); if (!v || (projects.data ?? []).find((p) => p.id === f.projectId)?.client_id !== v) setF({ ...f, projectId: "" }); }} options={clientOpts} placeholder="Pick a client…" searchPlaceholder="Search clients" aria-label="Client" /></Field>
           <Field label="Project" className="sm:col-span-2" hint={!clientId ? "Pick the client first" : !projectOpts.length ? "This client has no projects" : undefined}><Combobox value={f.projectId || null} onChange={(v) => setF({ ...f, projectId: v ?? "" })} options={projectOpts} disabled={!clientId} placeholder={clientId ? "Pick a project…" : "Pick a client first"} searchPlaceholder="Search projects" aria-label="Project" /></Field>
@@ -303,8 +308,14 @@ export function NewInvoice() {
           ))}
           <Button variant="outline" size="sm" className="justify-self-start" onClick={() => setLines([...lines, { description: "", minutes: null, amountMinor: null }])}><Plus className="size-4" /> Add line</Button>
         </div>
-        <div className="mt-6 grid gap-5 border-t border-[var(--line)] pt-5 sm:grid-cols-2">
-          <div>
+        {/* Optional extras: only shown when asked for. */}
+        <div className="mt-5 flex flex-wrap gap-2 border-t border-[var(--line)] pt-4">
+          <Button size="sm" variant={showDisc ? "primary" : "secondary"} onClick={() => setShowDisc((x) => !x)}>{showDisc ? <Trash2 className="size-3.5" /> : <Plus className="size-3.5" />}{showDisc ? "Remove discount" : "Add discount"}</Button>
+          <Button size="sm" variant={showTax ? "primary" : "secondary"} onClick={() => { if (showTax) setTaxMode("company"); setShowTax((x) => !x); }}>{showTax ? <Trash2 className="size-3.5" /> : <Plus className="size-3.5" />}{showTax ? "Use tax settings" : "Change tax"}</Button>
+          {!showTax && <span className="self-center text-[12.5px] text-[var(--muted)]">Tax comes from tax settings (by the client's country and state).</span>}
+        </div>
+        {(showDisc || showTax) && <div className="mt-4 grid gap-5 sm:grid-cols-2">
+          {showDisc && <div>
             <div className="mb-2 flex items-center justify-between gap-3"><span className="text-[13px] font-semibold">Discount</span>
               <Segmented<"percent" | "amount"> value={disc.kind} onChange={(k) => setDisc({ ...disc, kind: k })} options={[{ id: "percent", label: "%" }, { id: "amount", label: "Amount" }]} /></div>
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-2">
@@ -314,8 +325,8 @@ export function NewInvoice() {
               <Input placeholder="Label, e.g. Loyalty" value={disc.label} onChange={(e) => setDisc({ ...disc, label: e.target.value })} aria-label="Discount label" />
             </div>
             <p className="mt-1.5 text-[12.5px] text-[var(--muted)]">Taken off the lines before tax.</p>
-          </div>
-          <div>
+          </div>}
+          {showTax && <div>
             <Field label="Tax on this invoice">
               <Select value={taxMode} onChange={(e) => setTaxMode(e.target.value as any)}>
                 <option value="company">From tax settings (by client's country and state)</option>
@@ -335,8 +346,8 @@ export function NewInvoice() {
                 {taxes.length < 4 && <Button variant="outline" size="sm" className="justify-self-start" onClick={() => setTaxes([...taxes, { name: "", rate: "" }])}><Plus className="size-4" /> Add tax</Button>}
               </div>
             )}
-          </div>
-        </div>
+          </div>}
+        </div>}
         <div className="mt-4"><Checkbox label={inv.hasSignatureImage ? "Add the signature (from Invoice design)" : "Add a signature line"} checked={signature} onChange={setSignature} /></div>
         <Field label="Notes" hint="Printed on the invoice with its formatting: bold, lists, links." className="mt-4"><Textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
         <dl className="ml-auto mt-5 grid max-w-sm gap-1.5 rounded-xl border border-[var(--line)] p-4 text-[13px] tabnum">
@@ -357,7 +368,74 @@ export function NewInvoice() {
           } catch (e) { setErr(e); }
         }}>Create invoice</Button>
       </Card>
+      <InvoicePreview client={clientOpts.find((c) => c.value === clientId)?.label} project={all.find((p) => p.id === f.projectId)} issueDate={f.issueDate}
+        dueDays={f.dueDays !== "" ? Number(f.dueDays) : all.find((p) => p.id === f.projectId)?.due_days ?? inv.defaultDueDays} lines={lines} discountMinor={discountMinor} discountLabel={disc.label}
+        taxMode={taxMode} customTax={customTax} taxable={taxable} taxAmount={taxAmount} notes={f.notes} signature={signature} received={f.initialPaymentMinor ?? 0} />
+      </div>
     </>
+  );
+}
+
+/**
+ * What the client will get, updated as you type: the company, who it's billed to, the dates, the lines and the totals.
+ * Tax from the tax settings is worked out when the invoice is created, so it shows as "added on create".
+ */
+function InvoicePreview({ client, project, issueDate, dueDays, lines, discountMinor, discountLabel, taxMode, customTax, taxable, taxAmount, notes, signature, received }: {
+  client?: string; project?: any; issueDate: string; dueDays: number; lines: { description: string; minutes: number | null; amountMinor: number | null }[]; discountMinor: number; discountLabel: string;
+  taxMode: string; customTax: { name: string; rateBp: number }[]; taxable: number; taxAmount: number; notes: string; signature: boolean; received: number;
+}) {
+  const { me } = useSession();
+  const b = me!.settings.branding;
+  const inv = me!.settings.invoices as any; // the look (colour, logo, prefix, footer) when the session carries it
+  const cur = project?.currency ?? me!.settings.locale.currency;
+  const m = (v: number) => formatMoney(v, cur);
+  const color = inv.color || "#7c3aed";
+  const due = (() => { const d = new Date(`${issueDate}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + (Number(dueDays) || 0)); return d.toISOString().slice(0, 10); })();
+  const shown = lines.filter((l) => l.description || l.amountMinor);
+  const sum = lines.reduce((a, l) => a + (l.amountMinor ?? 0), 0);
+  return (
+    <aside className="xl:sticky xl:top-20">
+      <div className="mb-2 flex items-center justify-between px-1"><span className="text-[12px] font-bold uppercase tracking-[.07em] text-[var(--muted)]">Preview</span><span className="text-[12px] text-[var(--muted)]">Updates as you type</span></div>
+      {/* Always paper-white, like the PDF, in light and dark mode. */}
+      <div className="overflow-hidden rounded-xl bg-white text-[#1f2430] shadow-[0_20px_50px_-20px_rgba(0,0,0,.45)] ring-1 ring-black/10">
+        <div className="h-1.5" style={{ background: color }} />
+        <div className="p-6 text-[12px]">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              {b.logoUrl && inv.showLogo !== false ? <img src={b.logoUrl} alt="" className="mb-1.5 h-8 object-contain" /> : null}
+              <div className="truncate text-[14px] font-bold">{b.displayName || me!.tenant.name}</div>
+            </div>
+            <div className="text-right">
+              <div className="text-[18px] font-extrabold tracking-[.04em]" style={{ color }}>INVOICE</div>
+              <div className="text-[#6b7280]">{inv.numberPrefix ?? "INV-"}Draft</div>
+            </div>
+          </div>
+          <div className="mt-5 grid grid-cols-2 gap-4">
+            <div><div className="text-[10px] font-bold uppercase tracking-[.08em] text-[#6b7280]">Billed to</div><div className="mt-0.5 font-semibold">{client ?? <span className="text-[#9ca3af]">Pick a client</span>}</div>{project && <div className="text-[#6b7280]">{project.name}</div>}</div>
+            <div className="text-right"><div className="text-[#6b7280]">Issued <b className="text-[#1f2430]">{fmtDate(issueDate)}</b></div><div className="text-[#6b7280]">Due <b className="text-[#1f2430]">{fmtDate(due)}</b></div></div>
+          </div>
+          <table className="mt-5 w-full border-collapse">
+            <thead><tr className="text-left text-[10.5px] uppercase tracking-[.06em] text-white" style={{ background: color }}><th className="px-2 py-1.5 font-bold">Description</th><th className="px-2 py-1.5 text-right font-bold">Hours</th><th className="px-2 py-1.5 text-right font-bold">Amount</th></tr></thead>
+            <tbody>
+              {shown.length ? shown.map((l, i) => (
+                <tr key={i} className="border-b border-[#eef0f3]"><td className="px-2 py-1.5">{l.description || <span className="text-[#9ca3af]">No description</span>}</td><td className="px-2 py-1.5 text-right tabnum">{l.minutes ? formatMinutes(l.minutes) : "—"}</td><td className="px-2 py-1.5 text-right tabnum">{m(l.amountMinor ?? 0)}</td></tr>
+              )) : <tr><td colSpan={3} className="px-2 py-4 text-center text-[#9ca3af]">Add a line to see it here</td></tr>}
+            </tbody>
+          </table>
+          <dl className="ml-auto mt-3 grid w-60 gap-1 tabnum">
+            <div className="flex justify-between"><dt className="text-[#6b7280]">Subtotal</dt><dd>{m(sum)}</dd></div>
+            {discountMinor > 0 && <div className="flex justify-between"><dt className="text-[#6b7280]">Discount{discountLabel ? ` (${discountLabel})` : ""}</dt><dd>−{m(discountMinor)}</dd></div>}
+            {taxMode === "custom" && customTax.map((t) => <div key={t.name} className="flex justify-between"><dt className="text-[#6b7280]">{t.name} {t.rateBp / 100}%</dt><dd>{m(Math.round((taxable * t.rateBp) / 10000))}</dd></div>)}
+            {taxMode === "company" && <div className="flex justify-between"><dt className="text-[#6b7280]">Tax</dt><dd className="text-[#6b7280]">added on create</dd></div>}
+            <div className="mt-1 flex justify-between border-t-2 pt-1.5 text-[13.5px] font-extrabold" style={{ borderColor: color }}><dt>Total</dt><dd>{m(taxable + taxAmount)}{taxMode === "company" ? " + tax" : ""}</dd></div>
+            {received > 0 && <div className="flex justify-between text-[#15803d]"><dt>Received</dt><dd>−{m(received)}</dd></div>}
+          </dl>
+          {notes && <div className="mt-5 border-t border-[#eef0f3] pt-3"><div className="mb-1 text-[10px] font-bold uppercase tracking-[.08em] text-[#6b7280]">Notes</div><RichText className="text-[12px] [&_*]:!text-[#1f2430]" text={notes} /></div>}
+          {signature && <div className="mt-8 flex justify-end"><div className="w-40 border-t border-[#9ca3af] pt-1 text-center text-[10.5px] text-[#6b7280]">Authorised signature</div></div>}
+          {inv.footer && <p className="mt-5 border-t border-[#eef0f3] pt-2 text-center text-[10.5px] text-[#6b7280]">{inv.footer}</p>}
+        </div>
+      </div>
+    </aside>
   );
 }
 
