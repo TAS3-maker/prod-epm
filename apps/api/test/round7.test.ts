@@ -309,14 +309,14 @@ describe("round 14: handovers and task hours without billing", () => {
     await api("put", `/users/${emp.id}`, owner).send({ reportingManagerId: null });
   });
 
-  it("asks for the project's hours before tasks on a project with no billing, and lets the PM add more", async () => {
+  it("takes tasks without hours on a project with no hours set, then shares hours out once the PM sets them", async () => {
     const p = await api("post", "/projects", owner).send({ clientId: ids.client, name: "No billing", type: "hourly", billingType: "postpaid", hourlyRateMinor: 1000, memberIds: [owner.id] });
     expect(p.status, JSON.stringify(p.body)).toBe(200);
     const pid = p.body.project.id;
     const b0 = (await api("get", `/projects/${pid}/task-budget`, owner)).body;
     expect(b0.source).toBe("budget");
     expect(b0.cap).toBeNull();
-    expect((await api("post", `/projects/${pid}/tasks`, owner).send({ title: "A", estimatedMinutes: 600 })).status).toBe(409);
+    expect((await api("post", `/projects/${pid}/tasks`, owner).send({ title: "Kickoff" })).status).toBe(200);
     expect((await api("put", `/projects/${pid}/task-budget`, owner).send({ minutes: 50 * 60 })).status).toBe(200);
     for (const t of ["A", "B", "C", "D", "E"]) expect((await api("post", `/projects/${pid}/tasks`, owner).send({ title: t, estimatedMinutes: 600 })).status).toBe(200);
     const full = await api("post", `/projects/${pid}/tasks`, owner).send({ title: "F", estimatedMinutes: 300 });

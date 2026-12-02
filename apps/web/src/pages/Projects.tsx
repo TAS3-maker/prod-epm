@@ -564,8 +564,8 @@ function TaskBoard({ project, onChange }: { project: any; onChange: () => void }
       {b && b.cap === null && (
         <section className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-[var(--brand)]/40 bg-[var(--brand-soft)]/40 p-4">
           <div>
-            <h3 className="text-[13.5px] font-bold">Set this project's hours first</h3>
-            <p className="text-[12.5px] text-[var(--muted)]">Tasks are made from the project's hours: e.g. 50 h split into 5 tasks of 10 h. Set them in the project's details (the client hour cap, or "Project hours for tasks").</p>
+            <h3 className="text-[13.5px] font-bold">No project hours set</h3>
+            <p className="text-[12.5px] text-[var(--muted)]">Tasks can be added without hours. To share hours out between tasks (e.g. 50 h as 5 tasks of 10 h), set them in Edit project.</p>
           </div>
           {b.canAddHours ? <LinkButton size="sm" to={`/projects/${project.id}/edit`}><Pencil />Edit project</LinkButton> : <span className="text-[12.5px] text-[var(--muted)]">Ask the project's PM to set them.</span>}
         </section>
@@ -672,21 +672,14 @@ function TaskDrawer({ task, project, onClose, onDone }: { task: any; project: an
         <Field label="Details"><Textarea value={v.description} onChange={(e) => setF({ ...v, description: e.target.value })} className="min-h-32" placeholder="Steps, acceptance criteria, links" /></Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Assignee"><Combobox value={v.assigneeId} onChange={(x) => setF({ ...v, assigneeId: x })} options={project.members.map((m: any) => ({ value: m.id, label: m.name }))} placeholder="Unassigned" /></Field>
-          <Field label="Status"><Choose value={v.status} onChange={(x) => setF({ ...v, status: x })} options={COLS.map((c) => [c.id, c.label] as const)} /></Field>
           <Field label="Priority"><Choose value={v.priority} onChange={(x) => setF({ ...v, priority: x })} options={[["high", "High"], ["medium", "Medium"], ["low", "Low"]]} /></Field>
           <Field label="Due date"><Input type="date" value={v.dueDate} onChange={(e) => setF({ ...v, dueDate: e.target.value })} /></Field>
-          <Field label="Hours for this task" required
-            hint={budget.data?.cap != null ? `${hrs(budget.data.available)} of the project's ${hrs(budget.data.cap)} left to give out` : "Set the project's hours first; tasks share them out."}>
+          <Field label="Hours for this task" required={budget.data?.cap != null}
+            hint={budget.data?.cap != null ? `${hrs(budget.data.available)} of the project's ${hrs(budget.data.cap)} left to give out` : undefined}>
             <HoursInput value={v.estimatedMinutes} onChange={(m) => setF({ ...v, estimatedMinutes: m })} />
           </Field>
           {task?.id && <Field label="Logged so far"><div className="flex h-10 items-center text-[13.5px] font-semibold tabnum">{hrs(task.logged_minutes)}{task.estimated_minutes ? <span className="ml-1 font-normal text-[var(--muted)]">of {hrs(task.estimated_minutes)}</span> : null}</div></Field>}
         </div>
-        {budget.data && budget.data.cap === null && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f0a531]/50 bg-[#fdf3e1] px-4 py-3 text-[13px] text-[#6b4100] dark:bg-[#7d4c00]/20 dark:text-[#f5c879]">
-            <span><b>Hours balance is 0.</b> This project has no hours to share out yet.</span>
-            {budget.data.canAddHours ? <LinkButton size="sm" variant="secondary" to={`/projects/${project.id}/edit`}><Pencil />Set hours in Edit project</LinkButton> : <span className="text-[12.5px]">Ask the project's PM to set them.</span>}
-          </div>
-        )}
         {budget.data?.cap != null && (!budget.data.available || (v.estimatedMinutes ?? 0) > budget.data.available) && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f0a531]/50 bg-[#fdf3e1] px-4 py-3 text-[13px] text-[#6b4100] dark:bg-[#7d4c00]/20 dark:text-[#f5c879]">
             <span>{!budget.data.available ? <><b>Hours balance is 0.</b> All of the project's {hrs(budget.data.cap)} is given to tasks already.</> : <><b>Only {hrs(budget.data.available)} left</b> to give out; this task needs {hrs((v.estimatedMinutes ?? 0) - budget.data.available)} more.</>}</span>
@@ -702,8 +695,6 @@ function TaskDrawer({ task, project, onClose, onDone }: { task: any; project: an
           minutes={budget.data ? Math.max(60, (v.estimatedMinutes ?? 0) - (budget.data.available ?? 0)) : null}
           onDone={() => { qc.invalidateQueries({ queryKey: ["task-budget", project.id] }); onDone(); }} />
         )}
-        <Field label="Links" hint="One per line (designs, tickets, documents)"><Textarea plain value={v.links.join("\n")} onChange={(e) => setF({ ...v, links: e.target.value.split("\n").map((x) => x.trim()).filter((x) => /^https?:\/\//.test(x)) })} className="min-h-16" placeholder="https://" /></Field>
-        {v.links.length > 0 && <ul className="-mt-2 grid gap-1 text-[13px]">{v.links.map((l: string) => <li key={l}><a href={l} target="_blank" rel="noreferrer" className="font-semibold text-[var(--brand)] underline">{l}</a></li>)}</ul>}
         <ErrorNote error={act.err} />
         {task?.id && (
           <div className="border-t border-[var(--line)] pt-4">
