@@ -95,7 +95,7 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; }
 .tabnum, td { font-variant-numeric: tabular-nums; }
 :focus-visible:not(input, textarea, select) { outline: 3px solid var(--neon); outline-offset: 2px; border-radius: 6px; }
 input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; }
-input, select, textarea { font: inherit; color: inherit; }
+@layer base { input, select, textarea { font: inherit; color: inherit; } }
 ::selection { background: rgb(168 85 247 / .25); }
 
 /* The brand gradient, used sparingly: primary buttons, the active nav item, headline numbers. */

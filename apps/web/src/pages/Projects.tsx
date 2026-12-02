@@ -398,7 +398,7 @@ export function ProjectDetail() {
       {tab === "files" && <ProjectFiles project={p} onChange={refresh} />}
 
       {tab === "team" && (
-        <div className="grid gap-5">
+        <div className="grid min-w-0 gap-5 [&>*]:min-w-0">
           <ProjectPeople project={p} onChange={refresh} />
           <Card title="Everyone on the project" sub="PMs assign Team Leads; each TL assigns the employees who log hours."
             actions={canTeam && <Button size="sm" variant="secondary" onClick={() => setModal("team")}><Users />Edit in bulk</Button>}>
