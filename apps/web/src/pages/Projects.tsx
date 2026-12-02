@@ -1,11 +1,11 @@
 import { describeSchedule } from "@eszy/shared";
 import { InvoiceScheduleFields, scheduleBody, scheduleFromProject, type ScheduleValue } from "../components/InvoiceSchedule";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ProjectAbout, ProjectNotes, ProjectOnboarding } from "./ProjectExtras";
 import { STAGE_TONES, ProjectActivityFeed, ProjectBoard, ProjectCommentsPanel, ProjectDescription, ProjectFiles, ProjectPeople, RichText, StageSelect } from "./ProjectParts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CalendarDays, ChevronDown, ChevronRight, CircleDot, Clock3, Columns3, Eye, Briefcase, ListTodo, Tag, UserCog, Wallet, Rows3, Search, Building2, CalendarClock, LayoutGrid, List, Pencil, Plus, Timer, Upload, Users } from "lucide-react";
+import { ArrowLeft, Gauge, Layers3, ListFilter, Radar, Trash2, UserCheck, CalendarDays, ChevronDown, ChevronRight, CircleDot, Clock3, Columns3, Eye, Briefcase, ListTodo, Tag, UserCog, Wallet, Rows3, Search, Building2, CalendarClock, LayoutGrid, List, Pencil, Plus, Timer, Upload, Users } from "lucide-react";
 import { FIXED_OPTION_INFO, formatMinutes, formatMoney } from "@eszy/shared";
 import { del, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -57,6 +57,8 @@ export function Projects() {
   const all = q.data ?? [];
   const rows = all.filter((p) => (status === "all" || p.status === status) && (!type || (type === "internal" ? p.is_internal : type === "fixed" || type === "retainer" ? p.type === type : p.type === "hourly" && p.billing_type === type && !p.is_internal))
     && (!client || p.client_id === client) && (!pm || p.pm_user_id === pm) && (!source || p.source_id === source) && (!mine || p.is_member));
+  const term = search.trim().toLowerCase();
+  const shown = term ? rows.filter((p) => `${p.name} ${p.code ?? ""} ${p.client_name ?? ""} ${(p.tags ?? []).join(" ")} ${p.pm_name ?? ""} ${p.source_name ?? ""} ${p.account_name ?? ""}`.toLowerCase().includes(term)) : rows;
   const near = all.filter((p) => p.status === "active" && p.cap_minutes && p.logged_minutes / p.cap_minutes >= 0.8);
   const moneyOn = can("money.view");
   const cols: Column<any>[] = [
@@ -78,49 +80,117 @@ export function Projects() {
     ) },
   ];
   const n = (s: string) => all.filter((p) => s === "all" || p.status === s).length;
-  const filterBar = <>
-          <Select value={status} onChange={(e) => setParam("status", e.target.value)} className="w-32" aria-label="Status"><option value="active">Active</option><option value="awaiting_payment">Awaiting payment</option><option value="paused">Paused</option><option value="ended">Ended</option><option value="all">All</option></Select>
-          <Select value={type} onChange={(e) => setType(e.target.value)} className="w-36" aria-label="Type"><option value="">All types</option><option value="prepaid">Hourly prepaid</option><option value="postpaid">Hourly postpaid</option><option value="retainer">Retainer</option><option value="fixed">Fixed price</option><option value="internal">Internal</option></Select>
-          <div className="w-44"><Combobox value={client} onChange={setClient} options={opts(clients.data, "name", "company")} placeholder="Any client" /></div>
-          <div className="w-44"><Combobox value={pm} onChange={setPm} options={userOpts(users.data)} placeholder="Any PM" /></div>
-          <Select value={source} onChange={(e) => setSource(e.target.value)} className="w-32" aria-label="Source"><option value="">Any source</option>{sources.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
-          <Checkbox label="Only mine" checked={mine} onChange={setMine} />
-  </>;
   return (
     <>
       <PageHeader title="Projects" sub="Every project with its team, hours against the cap, and where it came from."
         actions={<>{can("import_export") && can("projects.manage") && <Button variant="secondary" onClick={() => setImporting(true)}><Upload />Import</Button>}{(can("projects.manage") || can("projects.billing")) && <LinkButton to="/projects/new" variant="primary"><Plus />New project</LinkButton>}</>} />
-      <StatGrid cols={4}>
-        <Stat label="Active" value={n("active")} onClick={() => setParam("status", "active")} active={status === "active"} />
-        <Stat label="Paused" value={n("paused")} onClick={() => setParam("status", "paused")} active={status === "paused"} />
-        <Stat label="Ended" value={n("ended")} onClick={() => setParam("status", "ended")} active={status === "ended"} />
-        <Stat label="At 80% of the cap or more" value={near.length} tone={near.length ? "amber" : undefined} sub={near.slice(0, 2).map((p) => p.name).join(", ") || "None"} />
-      </StatGrid>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      {/* One slim toolbar: view, status (with counts), then search and filters, like ClickUp. */}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         <Segmented value={view} onChange={(v) => setParam("view", v)} options={[{ id: "board", label: <span className="inline-flex items-center gap-1.5"><LayoutGrid className="size-3.5" />Board</span> }, { id: "grouped", label: <span className="inline-flex items-center gap-1.5"><Rows3 className="size-3.5" />Grouped list</span> }, { id: "list", label: <span className="inline-flex items-center gap-1.5"><List className="size-3.5" />Table</span> }]} />
-        {view === "board" && <p className="text-[13px] text-[var(--muted)]">Drag a project to another stage. PMs and Admins can move projects.</p>}
+        <div className="flex flex-wrap items-center gap-0.5 rounded-xl border border-[var(--line)] bg-[var(--card)] p-0.5" role="radiogroup" aria-label="Status">
+          {([["active", "Active"], ["awaiting_payment", "Awaiting payment"], ["paused", "Paused"], ["ended", "Ended"], ["all", "All"]] as const).filter(([k]) => k !== "awaiting_payment" || n(k)).map(([k, l]) => (
+            <button key={k} type="button" role="radio" aria-checked={status === k} onClick={() => setParam("status", k)}
+              className={cx("inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-semibold transition", status === k ? "bg-[var(--brand-soft)] text-[var(--brand)] dark:text-white" : "text-[var(--muted)] hover:text-[var(--text)]")}>
+              {l}<span className="tabnum text-[12px] font-bold opacity-80">{n(k).toLocaleString()}</span>
+            </button>
+          ))}
+        </div>
+        {near.length > 0 && <span title={near.slice(0, 5).map((p) => p.name).join(", ")} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#fdf3e1] px-2.5 text-[12.5px] font-semibold text-[#8a5300] dark:bg-[#7d4c00]/25 dark:text-[#f5c879]"><Gauge className="size-3.5" />{near.length} at 80% of the cap</span>}
+        <div className="ml-auto flex items-center gap-2">
+          <div className="relative w-56"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search projects" className="h-9 pl-9" aria-label="Search projects" /></div>
+          <ProjectFilters type={type} setType={setType} client={client} setClient={setClient} pm={pm} setPm={setPm} source={source} setSource={setSource} mine={mine} setMine={setMine}
+            clientOpts={opts(clients.data, "name", "company")} pmOpts={userOpts(users.data)} sourceOpts={(sources.data ?? []).map((x: any) => ({ value: x.id, label: x.name }))} />
+        </div>
       </div>
       {view === "grouped" ? (
-        <ProjectGroups rows={rows} loading={q.isLoading} groupBy={groupBy} setGroupBy={setGroupBy} search={search} setSearch={setSearch} filters={filterBar}
+        <ProjectGroups rows={shown} loading={q.isLoading} groupBy={groupBy} setGroupBy={setGroupBy}
           moneyOn={moneyOn} pmoney={pmoney} canEdit={can("projects.manage") || can("projects.billing")} onOpen={(p) => nav(`/projects/${p.id}`)} />
       ) : view === "board" ? (
         <>
-          <div className="mb-4 flex flex-wrap items-center gap-2">{filterBar}</div>
-          {q.isLoading ? <Spinner /> : <ProjectBoard canAdd={can("projects.manage") || can("projects.billing")} projects={rows} canMove={(p) => can("projects.manage") || p.pm_user_id === me!.user.id || (p.pms ?? []).some((x: any) => x.id === me!.user.id)} onMoved={() => qc.invalidateQueries({ queryKey: ["projects"] })} />}
+          {q.isLoading ? <Spinner /> : <ProjectBoard canAdd={can("projects.manage") || can("projects.billing")} projects={shown} canMove={(p) => can("projects.manage") || p.pm_user_id === me!.user.id || (p.pms ?? []).some((x: any) => x.id === me!.user.id)} onMoved={() => qc.invalidateQueries({ queryKey: ["projects"] })} />}
         </>
       ) : (
-        <DataTable rows={rows} columns={cols} rowKey={(p) => p.id} loading={q.isLoading} onRowClick={(p) => nav(`/projects/${p.id}`)} exportName="projects" searchPlaceholder="Search project, code, client, tag"
-          filters={<>
-          <Select value={status} onChange={(e) => setParam("status", e.target.value)} className="w-32" aria-label="Status"><option value="active">Active</option><option value="awaiting_payment">Awaiting payment</option><option value="paused">Paused</option><option value="ended">Ended</option><option value="all">All</option></Select>
-          <Select value={type} onChange={(e) => setType(e.target.value)} className="w-36" aria-label="Type"><option value="">All types</option><option value="prepaid">Hourly prepaid</option><option value="postpaid">Hourly postpaid</option><option value="retainer">Retainer</option><option value="fixed">Fixed price</option><option value="internal">Internal</option></Select>
-          <div className="w-44"><Combobox value={client} onChange={setClient} options={opts(clients.data, "name", "company")} placeholder="Any client" /></div>
-          <div className="w-44"><Combobox value={pm} onChange={setPm} options={userOpts(users.data)} placeholder="Any PM" /></div>
-          <Select value={source} onChange={(e) => setSource(e.target.value)} className="w-32" aria-label="Source"><option value="">Any source</option>{sources.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
-          <Checkbox label="Only mine" checked={mine} onChange={setMine} />
-        </>} empty="No projects match these filters." />
+        <DataTable rows={shown} columns={cols} rowKey={(p) => p.id} loading={q.isLoading} onRowClick={(p) => nav(`/projects/${p.id}`)} exportName="projects" search={false} empty="No projects match these filters." />
       )}
       <ImportModal open={importing} onClose={() => setImporting(false)} entity="projects" title="Import projects" invalidate={["projects"]} />
     </>
+  );
+}
+
+/**
+ * ClickUp-style filters: one "Filter" button with a count; the panel lists the filters in use (each with its own
+ * value and a bin) and "Add filter" opens a searchable list of the rest.
+ */
+function ProjectFilters({ type, setType, client, setClient, pm, setPm, source, setSource, mine, setMine, clientOpts, pmOpts, sourceOpts }: {
+  type: string; setType: (v: string) => void; client: string | null; setClient: (v: string | null) => void; pm: string | null; setPm: (v: string | null) => void;
+  source: string; setSource: (v: string) => void; mine: boolean; setMine: (v: boolean) => void; clientOpts: any[]; pmOpts: any[]; sourceOpts: any[];
+}) {
+  const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [q, setQ] = useState("");
+  const [extra, setExtra] = useState<string[]>([]);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node) && !(e.target as HTMLElement).closest?.("[role=listbox]")) { setOpen(false); setAdding(false); } };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+  const FIELDS = [
+    { key: "type", label: "Type", icon: <Layers3 />, on: !!type, clear: () => setType("") },
+    { key: "client", label: "Client", icon: <Building2 />, on: !!client, clear: () => setClient(null) },
+    { key: "pm", label: "Project Manager", icon: <UserCog />, on: !!pm, clear: () => setPm(null) },
+    { key: "source", label: "Source", icon: <Radar />, on: !!source, clear: () => setSource("") },
+    { key: "mine", label: "Only my projects", icon: <UserCheck />, on: mine, clear: () => setMine(false) },
+  ];
+  const used = FIELDS.filter((f) => f.on || extra.includes(f.key));
+  const count = FIELDS.filter((f) => f.on).length;
+  const control = (k: string) => {
+    if (k === "type") return <Select value={type} onChange={(e) => setType(e.target.value)} className="h-9" aria-label="Type"><option value="">Any type</option><option value="prepaid">Hourly prepaid</option><option value="postpaid">Hourly postpaid</option><option value="fixed">Fixed price</option><option value="retainer">Retainer</option><option value="internal">Internal</option></Select>;
+    if (k === "client") return <Combobox value={client} onChange={setClient} options={clientOpts} placeholder="Any client" searchPlaceholder="Search clients" />;
+    if (k === "pm") return <Combobox value={pm} onChange={setPm} options={pmOpts} placeholder="Any PM" searchPlaceholder="Search people" />;
+    if (k === "source") return <Combobox value={source || null} onChange={(v) => setSource(v ?? "")} options={sourceOpts} placeholder="Any source" searchPlaceholder="Search sources" />;
+    return <Checkbox label="Projects I'm on" checked={mine} onChange={setMine} />;
+  };
+  const left = FIELDS.filter((f) => !used.includes(f) && f.label.toLowerCase().includes(q.trim().toLowerCase()));
+  return (
+    <div ref={ref} className="relative">
+      <Button size="sm" variant={count ? "primary" : "secondary"} className="h-9" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <ListFilter />Filter{count > 0 && <span className="rounded-full bg-white/25 px-1.5 text-[11.5px] tabnum">{count}</span>}
+      </Button>
+      {open && (
+        <div className="absolute right-0 top-11 z-40 w-[min(560px,90vw)] rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4 shadow-[0_24px_60px_-20px_rgba(16,24,40,.35)]">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-[15px] font-bold">Filters</h3>
+            {count > 0 && <button type="button" onClick={() => { FIELDS.forEach((f) => f.clear()); setExtra([]); }} className="text-[13px] font-semibold text-[var(--brand)] hover:underline dark:text-white">Clear all</button>}
+          </div>
+          <div className="grid gap-2 rounded-xl bg-[var(--bg)] p-2.5">
+            {!used.length && <p className="px-1 py-1 text-[13px] text-[var(--muted)]">No filters yet. Add one to narrow the projects.</p>}
+            {used.map((f) => (
+              <div key={f.key} className="grid grid-cols-[150px_minmax(0,1fr)_32px] items-center gap-2">
+                <span className="flex items-center gap-2 text-[13px] font-medium [&>svg]:size-4 [&>svg]:text-[var(--muted)]">{f.icon}{f.label}</span>
+                <div className="min-w-0">{control(f.key)}</div>
+                <button type="button" aria-label={`Remove ${f.label} filter`} onClick={() => { f.clear(); setExtra(extra.filter((x) => x !== f.key)); }} className="grid size-8 place-items-center rounded-lg text-[var(--muted)] hover:bg-[var(--card)] hover:text-[#b4441f]"><Trash2 className="size-4" /></button>
+              </div>
+            ))}
+          </div>
+          {left.length > 0 || q ? (
+            <div className="relative mt-3">
+              <Button size="sm" variant="secondary" onClick={() => { setAdding(!adding); setQ(""); }}><Plus />Add filter</Button>
+              {adding && (
+                <div className="absolute left-0 top-10 z-10 w-64 rounded-xl border border-[var(--line)] bg-[var(--card)] p-2 shadow-lg">
+                  <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" className="mb-1 h-9" aria-label="Search filters" />
+                  {left.map((f) => (
+                    <button key={f.key} type="button" onClick={() => { setExtra([...extra, f.key]); setAdding(false); }} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13.5px] hover:bg-[var(--bg)] [&>svg]:size-4 [&>svg]:text-[var(--muted)]">{f.icon}{f.label}</button>
+                  ))}
+                  {!left.length && <p className="px-2.5 py-2 text-[13px] text-[var(--muted)]">Nothing matches.</p>}
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -129,16 +199,15 @@ const GROUP_TONES = STAGE_TONES;
  * Projects grouped like ClickUp's list view: a coloured header per stage (or PM, type, client) with a count,
  * folding open and shut, and compact rows under it. Each group shows 25 rows, then "Show more".
  */
-function ProjectGroups({ rows, loading, groupBy, setGroupBy, search, setSearch, filters, moneyOn, pmoney, canEdit, onOpen }: {
+function ProjectGroups({ rows, loading, groupBy, setGroupBy, moneyOn, pmoney, canEdit, onOpen }: {
   rows: any[]; loading: boolean; groupBy: "stage" | "pm" | "type" | "client"; setGroupBy: (g: "stage" | "pm" | "type" | "client") => void;
-  search: string; setSearch: (s: string) => void; filters: React.ReactNode; moneyOn: boolean; pmoney: (p: any, m: number | null | undefined) => string;
+  moneyOn: boolean; pmoney: (p: any, m: number | null | undefined) => string;
   canEdit: boolean; onOpen: (p: any) => void;
 }) {
   const stages = useList("project-stages");
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   const [shown, setShown] = useState<Record<string, number>>({});
-  const term = search.trim().toLowerCase();
-  const list = term ? rows.filter((p) => `${p.name} ${p.code ?? ""} ${p.client_name ?? ""} ${(p.tags ?? []).join(" ")} ${p.pm_name ?? ""}`.toLowerCase().includes(term)) : rows;
+  const list = rows;
   const activeStages = (stages.data ?? []).filter((x: any) => x.active).sort((a: any, b: any) => a.position - b.position);
   const groups: { key: string; label: string; tone: string; items: any[] }[] = (() => {
     const by = new Map<string, { key: string; label: string; tone: string; items: any[] }>();
@@ -164,11 +233,9 @@ function ProjectGroups({ rows, loading, groupBy, setGroupBy, search, setSearch, 
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative w-64"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search project, client, tag" className="pl-9" aria-label="Search projects" /></div>
         <label className="flex items-center gap-2 text-[13px] font-semibold text-[var(--muted)]">Group by
           <Select value={groupBy} onChange={(e) => setGroupBy(e.target.value as any)} className="w-32" aria-label="Group by"><option value="stage">Stage</option><option value="pm">PM</option><option value="type">Type</option><option value="client">Client</option></Select>
         </label>
-        {filters}
         <span className="ml-auto flex gap-2 text-[13px]">
           <button type="button" className="font-semibold text-[var(--brand)] hover:underline dark:text-white" onClick={() => setClosed({})}>Expand all</button>
           <button type="button" className="font-semibold text-[var(--brand)] hover:underline dark:text-white" onClick={() => setClosed(Object.fromEntries(groups.map((g) => [g.key, true])))}>Collapse all</button>

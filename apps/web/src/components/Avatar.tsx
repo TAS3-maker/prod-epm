@@ -11,7 +11,7 @@ export function Avatar({ id, name, hasPhoto, size = 32, version = 0 }: { id: str
       .then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b && live) { url = URL.createObjectURL(b); setSrc(url); } }).catch(() => {});
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
   }, [id, hasPhoto, version]);
-  const initials = name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
+  const initials = name.split(" ").map((p) => p[0]).filter(Boolean).slice(0, size < 26 ? 1 : 2).join("").toUpperCase();
   const style = { width: size, height: size, fontSize: size * 0.38 };
   return src
     ? <img src={src} alt="" style={style} className="shrink-0 rounded-full object-cover" />
