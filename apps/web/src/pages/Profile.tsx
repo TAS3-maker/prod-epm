@@ -43,14 +43,14 @@ export function Profile() {
               <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
             </div>
             <div className="min-w-0 pt-3">
-              <h1 className="truncate text-[22px] font-bold tracking-[-0.02em]">{u.name}</h1>
+              <h1 className="truncate text-[20px] font-bold tracking-[-0.02em]">{u.name}</h1>
               <p className="truncate text-[13.5px] text-[var(--muted)]">{u.email}</p>
               <div className="mt-2 flex flex-wrap gap-1.5">{roles.map((r) => <span key={r} className="rounded-md bg-[var(--brand-soft)] px-2 py-0.5 text-[12px] font-semibold text-[var(--brand)] dark:text-white">{r}</span>)}</div>
             </div>
           </div>
           <dl className="flex gap-2">
             {[["Leave left", `${leftDays} days`], ["Accessories", String(assets.data?.length ?? 0)], ["Two-step", u.totp_enabled ? "On" : "Off"]].map(([l, v]) => (
-              <div key={l} className="rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2"><dt className="text-[11.5px] text-[var(--muted)]">{l}</dt><dd className="whitespace-nowrap font-display text-[16px] font-bold">{v}</dd></div>
+              <div key={l} className="rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2"><dt className="text-[11.5px] text-[var(--muted)]">{l}</dt><dd className="whitespace-nowrap font-display text-[15px] font-bold">{v}</dd></div>
             ))}
           </dl>
         </div>
@@ -102,7 +102,7 @@ export function Profile() {
                   const left = Number(b.left_days), used = Number(b.used_days), tot = left + used;
                   return (
                     <li key={b.leave_type_id} className="rounded-2xl border border-[var(--line)] p-4">
-                      <div className="flex items-baseline justify-between gap-2"><span className="truncate font-semibold">{b.name}</span><span className="whitespace-nowrap font-display text-[20px] font-bold tabnum">{left}<span className="ml-1 text-[12.5px] font-medium text-[var(--muted)]">days left</span></span></div>
+                      <div className="flex items-baseline justify-between gap-2"><span className="truncate font-semibold">{b.name}</span><span className="whitespace-nowrap font-display text-[18px] font-bold tabnum">{left}<span className="ml-1 text-[12.5px] font-medium text-[var(--muted)]">days left</span></span></div>
                       <div className="mt-2.5"><Progress pct={tot ? (used / tot) * 100 : 0} /></div>
                       <p className="mt-1.5 text-[12.5px] text-[var(--muted)]">{used} used{Number(b.carried_days) ? ` · ${Number(b.carried_days)} carried over` : ""}</p>
                     </li>

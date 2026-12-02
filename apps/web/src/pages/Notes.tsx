@@ -43,7 +43,7 @@ export function NotesPage() {
             return (
               <article key={n.id} className={cx("mb-4 break-inside-avoid rounded-xl border p-4 shadow-[0_1px_2px_rgba(16,24,20,.04)]", COLORS[n.color] ?? COLORS.plain)}>
                 <div className="flex items-start justify-between gap-2">
-                  <button className="min-w-0 text-left" onClick={() => mine && setEdit(n)}>{n.title && <h3 className="text-[15px] font-bold">{n.title}</h3>}</button>
+                  <button className="min-w-0 text-left" onClick={() => mine && setEdit(n)}>{n.title && <h3 className="text-[14px] font-bold">{n.title}</h3>}</button>
                   <div className="flex shrink-0 items-center gap-0.5">
                     {n.visibility === "everyone" && <span title="Shared with everyone" className="text-[var(--muted)]"><Users className="size-4" /></span>}
                     {mine && <button aria-label={n.pinned ? "Unpin" : "Pin"} className="rounded p-1 text-[var(--muted)] hover:bg-black/5" onClick={() => act.run(() => put(`/notes/${n.id}`, { pinned: !n.pinned })).then(refresh)}>{n.pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}</button>}

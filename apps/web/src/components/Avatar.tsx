@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getToken } from "../lib/api";
+import { toneFor } from "../lib/colors";
 
 /** A person's photo, or their initials. Photos load with the sign-in token, so they're never public. */
 export function Avatar({ id, name, hasPhoto, size = 32, version = 0 }: { id: string; name: string; hasPhoto?: boolean; size?: number; version?: number }) {
@@ -12,10 +13,11 @@ export function Avatar({ id, name, hasPhoto, size = 32, version = 0 }: { id: str
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
   }, [id, hasPhoto, version]);
   const initials = name.split(" ").map((p) => p[0]).filter(Boolean).slice(0, size < 26 ? 1 : 2).join("").toUpperCase();
-  const style = { width: size, height: size, fontSize: size * 0.38 };
+  const style = { width: size, height: size, fontSize: size * 0.4 };
+  // Initials sit on a colour picked from the name (like ClickUp), so people are easy to tell apart.
   return src
     ? <img src={src} alt="" style={style} className="shrink-0 rounded-full object-cover" />
-    : <span aria-hidden style={style} className="grid shrink-0 place-items-center rounded-full bg-[var(--brand-soft)] font-bold text-[var(--brand)] dark:text-white">{initials}</span>;
+    : <span aria-hidden style={{ ...style, background: toneFor(name) }} className="grid shrink-0 place-items-center rounded-full font-bold text-white">{initials}</span>;
 }
 
 /** Avatar with name and a second line, for table cells. */

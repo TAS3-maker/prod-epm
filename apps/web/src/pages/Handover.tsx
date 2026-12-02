@@ -100,7 +100,7 @@ export function Handover() {
           </div>
         </div>
       )}
-      <h2 className="mb-3 mt-8 flex items-center gap-2 text-[16px] font-bold"><History className="size-4 text-[var(--muted)]" />Past handovers</h2>
+      <h2 className="mb-3 mt-8 flex items-center gap-2 text-[15px] font-bold"><History className="size-4 text-[var(--muted)]" />Past handovers</h2>
       <DataTable rows={history.data} loading={history.isLoading} rowKey={(h) => h.id} search searchPlaceholder="Search people" exportName="handovers" empty="No handovers yet."
         columns={[
           { key: "w", header: "When", cell: (h) => fmtDateTime(h.created_at), sort: (h) => h.created_at },
@@ -136,7 +136,7 @@ function Group({ icon, title, sub, items, k, picked, toggle, all, row }: {
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-5 py-3.5">
         <div className="flex items-center gap-3">
           <span className="grid size-9 place-items-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand)] dark:text-white [&_svg]:size-4">{icon}</span>
-          <div><div className="text-[14.5px] font-bold">{title} <span className="font-medium text-[var(--muted)] tabnum">{n} of {items.length}</span></div><div className="text-[12.5px] text-[var(--muted)]">{sub}</div></div>
+          <div><div className="text-[14px] font-bold">{title} <span className="font-medium text-[var(--muted)] tabnum">{n} of {items.length}</span></div><div className="text-[12.5px] text-[var(--muted)]">{sub}</div></div>
         </div>
         <button type="button" onClick={() => all(k, items.map((x) => x.id), n < items.length)} className="text-[13px] font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]">{n < items.length ? "Select all" : "Select none"}</button>
       </div>

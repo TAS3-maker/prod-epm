@@ -3,7 +3,8 @@ import { InvoiceScheduleFields, scheduleBody, scheduleFromProject, type Schedule
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ProjectAbout, ProjectNotes, ProjectOnboarding } from "./ProjectExtras";
-import { STAGE_TONES, ProjectActivityFeed, ProjectBoard, ProjectCommentsPanel, ProjectDescription, ProjectFiles, ProjectPeople, RichText, StageSelect } from "./ProjectParts";
+import { Chip, PillSelect, STAGE_TONES, ProjectActivityFeed, ProjectBoard, ProjectCommentsPanel, ProjectDescription, ProjectFiles, ProjectPeople, RichText, StageSelect } from "./ProjectParts";
+import { STATUS_TONES, toneFor } from "../lib/colors";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Gauge, Layers3, ListFilter, Radar, Trash2, UserCheck, CalendarDays, ChevronDown, ChevronRight, CircleDot, Clock3, Columns3, Eye, Briefcase, ListTodo, Tag, UserCog, Wallet, Rows3, Search, Building2, CalendarClock, LayoutGrid, List, Pencil, Plus, Timer, Upload, Users } from "lucide-react";
 import { FIXED_OPTION_INFO, formatMinutes, formatMoney } from "@eszy/shared";
@@ -161,7 +162,7 @@ function ProjectFilters({ type, setType, client, setClient, pm, setPm, source, s
       {open && (
         <div className="absolute right-0 top-11 z-40 w-[min(560px,90vw)] rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4 shadow-[0_24px_60px_-20px_rgba(16,24,40,.35)]">
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-[15px] font-bold">Filters</h3>
+            <h3 className="text-[14px] font-bold">Filters</h3>
             {count > 0 && <button type="button" onClick={() => { FIELDS.forEach((f) => f.clear()); setExtra([]); }} className="text-[13px] font-semibold text-[var(--brand)] hover:underline dark:text-white">Clear all</button>}
           </div>
           <div className="grid gap-2 rounded-xl bg-[var(--bg)] p-2.5">
@@ -338,18 +339,16 @@ export function ProjectDetail() {
       {/* Project header: one compact row. Status, stage, people, hours and details live in the sidebar beside the work. */}
       <section className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3.5">
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-gradient font-display text-[16px] font-bold text-white">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl font-display text-[14px] font-bold text-white" style={{ background: toneFor(p.client_name ?? p.name) }}>
             {(p.code || p.name).replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase()}
           </span>
           <div className="min-w-0">
-            <h1 className="truncate text-[22px] font-bold leading-tight tracking-[-0.02em]" title={p.name}>{p.name}</h1>
+            <h1 className="truncate text-[18px] font-bold leading-tight tracking-[-0.02em]" title={p.name}>{p.name}</h1>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-[var(--muted)]">
               <Link to={`/clients/${p.client_id}`} className="inline-flex items-center gap-1.5 font-semibold text-[var(--text)] hover:underline"><Building2 className="size-3.5 text-[var(--muted)]" />{p.client_name}</Link>
               <span>·</span><span>{p.is_internal ? "Internal project" : typeLabel(p)}</span>
               {p.code && <span className="rounded-md bg-[var(--bg)] px-1.5 py-0.5 font-mono text-[12px] ring-1 ring-[var(--line)]">{p.code}</span>}
-              <Pill status={p.status} />
-              {p.stage && <span className="rounded-full bg-[var(--brand-soft)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--brand)] dark:text-white">{p.stage.name}</span>}
-              {(p.tags ?? []).map((t: string) => <span key={t} className="rounded-full bg-[var(--bg)] px-2.5 py-0.5 text-[12px] font-medium ring-1 ring-[var(--line)]">#{t}</span>)}
+              <span className="rounded-full px-2 py-0.5 text-[11.5px] font-bold uppercase tracking-[.03em] text-white" style={{ background: STATUS_TONES[p.status] ?? "#64748b" }}>{p.status.replace(/_/g, " ")}</span>
             </div>
           </div>
         </div>
@@ -565,7 +564,7 @@ function TaskBoard({ project, onChange }: { project: any; onChange: () => void }
       {b && b.cap === null && (
         <section className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-[var(--brand)]/40 bg-[var(--brand-soft)]/40 p-4">
           <div>
-            <h3 className="text-[14.5px] font-bold">Set this project's hours first</h3>
+            <h3 className="text-[14px] font-bold">Set this project's hours first</h3>
             <p className="text-[12.5px] text-[var(--muted)]">Tasks are made from the project's hours: e.g. 50 h split into 5 tasks of 10 h. Set them in the project's details (the client hour cap, or "Project hours for tasks").</p>
           </div>
           {b.canAddHours ? <LinkButton size="sm" to={`/projects/${project.id}/edit`}><Pencil />Edit project</LinkButton> : <span className="text-[12.5px] text-[var(--muted)]">Ask the project's PM to set them.</span>}
@@ -575,7 +574,7 @@ function TaskBoard({ project, onChange }: { project: any; onChange: () => void }
         <section className="mb-4 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-[14.5px] font-bold">Hours split into tasks</h3>
+              <h3 className="text-[14px] font-bold">Hours split into tasks</h3>
               <p className="text-[12.5px] text-[var(--muted)]">Each task gets part of the project's {hrs(b.cap)}. People can only log a task's hours up to what it was given.</p>
             </div>
 
@@ -813,7 +812,7 @@ function BillingSettingsModal({ open, onClose, project: p, currency, onDone }: {
         {p.type === "hourly" && (
           <div className="rounded-2xl border border-[var(--line)] p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div><h3 className="text-[14.5px] font-bold">Invoicing</h3><p className="text-[12.5px] text-[var(--muted)]">{p.billing_type === "prepaid" ? "Prepaid hours are invoiced at the start of each period." : "Approved hours are invoiced after each period."}</p></div>
+              <div><h3 className="text-[14px] font-bold">Invoicing</h3><p className="text-[12.5px] text-[var(--muted)]">{p.billing_type === "prepaid" ? "Prepaid hours are invoiced at the start of each period." : "Approved hours are invoiced after each period."}</p></div>
               <div className="w-48"><Choose aria-label="Invoicing" value={v.invoicing} onChange={(x) => setF({ ...v, invoicing: x })} options={[["one_time", "One-time"], ["recurring", "Recurring"]]} /></div>
             </div>
             {recurring ? <InvoiceScheduleFields value={schedule} onChange={setSch} capPeriod={v.billingPeriod} prepaid={p.billing_type === "prepaid"} />
@@ -874,10 +873,13 @@ function ProjectProperties({ p, money, moneyOn, amPm, canTeam, canStatus, pms, t
   const [fields, setFields] = useState(false);
   const r = p.remaining;
   const emps = p.members.filter((m: any) => m.role !== "pm" && m.role !== "tl" && m.id !== p.pm_user_id);
-  const Prop = ({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) => (
-    <div className="grid min-w-0 grid-cols-[132px_minmax(0,1fr)] items-center gap-3 py-1.5">
-      <span className="flex items-center gap-2 text-[13.5px] text-[var(--muted)] [&>svg]:size-4 [&>svg]:shrink-0">{icon}{label}</span>
-      <div className="min-w-0 text-[13.5px]">{children}</div>
+  // Each property has its own colour, so the eye finds Stage, People or Hours quickly.
+  const Prop = ({ icon, label, color, children }: { icon: React.ReactNode; label: string; color?: string; children: React.ReactNode }) => (
+    <div className="grid min-w-0 grid-cols-[140px_minmax(0,1fr)] items-center gap-2 py-[5px]">
+      <span className="flex items-center gap-2 whitespace-nowrap text-[13px] text-[var(--muted)]">
+        {icon && <span className="grid size-6 shrink-0 place-items-center rounded-md [&>svg]:size-3.5" style={{ background: `${color}1a`, color }}>{icon}</span>}{label}
+      </span>
+      <div className="min-w-0 text-[13px]">{children}</div>
     </div>
   );
   const People = ({ list, empty }: { list: any[]; empty: string }) => (
@@ -905,27 +907,27 @@ function ProjectProperties({ p, money, moneyOn, amPm, canTeam, canStatus, pms, t
   return (
     <section className="mb-5">
       <div className="grid gap-x-10 border-b border-[var(--line)] pb-4 lg:grid-cols-2">
-        <Prop icon={<CircleDot />} label="Status">{canStatus ? (
-          <div className="w-44"><Choose aria-label="Project status" value={p.status} onChange={onStatus}
-            options={[...(p.status === "awaiting_payment" ? [["awaiting_payment", "Awaiting payment"] as const] : []), ["active", "Active"], ["paused", "Paused"], ["ended", "Ended"]]} /></div>
-        ) : <Pill status={p.status} />}</Prop>
-        <Prop icon={<Columns3 />} label="Stage">{amPm ? <StageSelect project={p} onChange={refresh} /> : <span className="font-medium">{p.stage?.name ?? "—"}</span>}</Prop>
-        <Prop icon={<UserCog />} label="Project Manager"><People list={pms} empty="a PM" /></Prop>
-        <Prop icon={<Users />} label="Team Leads"><People list={tls} empty="a TL" /></Prop>
-        <Prop icon={<Users />} label="Employees"><People list={emps} empty="people" /></Prop>
-        <Prop icon={<CalendarDays />} label="Dates"><span className="font-medium">{fmtDate(p.start_date)}</span><span className="mx-1.5 text-[var(--muted)]">→</span><span className={cx("font-medium", !p.delivery_date && "text-[var(--muted)]")}>{p.delivery_date ? fmtDate(p.delivery_date) : "Due"}</span></Prop>
-        <Prop icon={<Clock3 />} label="Hours">
+        <Prop icon={<CircleDot />} color="#16a34a" label="Status">
+          <PillSelect label="Project status" value={p.status} tone={STATUS_TONES[p.status] ?? "#64748b"} disabled={!canStatus} onChange={onStatus}
+            options={[...(p.status === "awaiting_payment" ? [["awaiting_payment", "Awaiting payment"] as [string, string]] : []), ["active", "Active"], ["paused", "Paused"], ["ended", "Ended"]]} />
+        </Prop>
+        <Prop icon={<Columns3 />} color="#7c3aed" label="Stage"><StageSelect project={p} onChange={refresh} disabled={!amPm} /></Prop>
+        <Prop icon={<UserCog />} color="#2563eb" label="Project Manager"><People list={pms} empty="a PM" /></Prop>
+        <Prop icon={<Users />} color="#0891b2" label="Team Leads"><People list={tls} empty="a TL" /></Prop>
+        <Prop icon={<Users />} color="#db2777" label="Employees"><People list={emps} empty="people" /></Prop>
+        <Prop icon={<CalendarDays />} color="#ea580c" label="Dates"><span className="font-medium">{fmtDate(p.start_date)}</span><span className="mx-1.5 text-[var(--muted)]">→</span><span className={cx("font-medium", !p.delivery_date && "text-[var(--muted)]")}>{p.delivery_date ? fmtDate(p.delivery_date) : "Due"}</span></Prop>
+        <Prop icon={<Clock3 />} color="#0d9488" label="Hours">
           <span className="flex items-center gap-2"><b className="tabnum">{hrs(r.projectUsed)}</b>
             {capPct !== null ? <><span className="w-24"><Progress pct={capPct} tone={r.projectUsed >= r.projectCap ? "late" : r.projectUsed >= r.projectCap * 0.8 ? "amber" : "brand"} /></span><span className="text-[12.5px] text-[var(--muted)]">of {hrs(r.projectCap)}</span></> : <span className="text-[12.5px] text-[var(--muted)]">logged, no cap</span>}
           </span>
           {r.periodCap !== null && <span className="text-[12px] text-[var(--muted)]">This {p.billing_period ?? "period"}: {hrs(Math.max(0, r.periodLeft ?? 0))} left of {hrs(r.periodCap)}</span>}
         </Prop>
-        <Prop icon={<ListTodo />} label="Open tasks"><button type="button" onClick={() => onTab("tasks")} className="font-medium hover:underline">{openTasks}</button></Prop>
-        {moneyOn && <Prop icon={<Wallet />} label={p.type === "retainer" ? "Fee" : p.type === "fixed" ? "Price" : "Rate"}>
+        <Prop icon={<ListTodo />} color="#4f46e5" label="Open tasks"><button type="button" onClick={() => onTab("tasks")} className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-[#4f46e5]/10 px-2 font-bold text-[#4f46e5] hover:bg-[#4f46e5]/20 dark:text-[#a5b4fc]">{openTasks}</button></Prop>
+        {moneyOn && <Prop icon={<Wallet />} color="#16a34a" label={p.type === "retainer" ? "Fee" : p.type === "fixed" ? "Price" : "Rate"}>
           <span className="font-medium">{p.type === "retainer" ? `${money(p.price_minor)} / ${p.invoice_frequency ?? "period"}` : p.type === "fixed" ? money(p.price_minor) : `${money(p.hourly_rate_minor)}/h`}</span>
           <span className="ml-2 text-[12.5px] text-[var(--muted)]">avg {p.rate?.rate_minor != null ? `${money(p.rate.rate_minor)}/h` : "—"}</span>
         </Prop>}
-        <Prop icon={<Tag />} label="Tags"><span className="flex flex-wrap gap-1">{chips.map((t) => <span key={t} className="max-w-[160px] truncate rounded-full bg-[var(--brand-soft)] px-2 py-0.5 text-[12px] font-medium text-[var(--brand)] dark:text-white" title={t}>{t}</span>)}</span></Prop>
+        <Prop icon={<Tag />} color="#db2777" label="Tags"><span className="flex flex-wrap gap-1">{chips.map((t) => <Chip key={t} text={t} big />)}</span></Prop>
       </div>
       <button type="button" onClick={() => setFields(!fields)} className="mt-3 flex items-center gap-1.5 text-[14px] font-bold" aria-expanded={fields}>
         {fields ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}Fields<span className="font-normal text-[var(--muted)]">{fieldRows.length}</span>
@@ -939,7 +941,7 @@ function HeroStat({ label, value, sub, tone }: { label: string; value: string; s
   return (
     <div className="min-w-0">
       <span className="block truncate text-[12.5px] font-medium text-[var(--muted)]">{label}</span>
-      <div className={cx("mt-1 whitespace-nowrap text-[18px] font-semibold tracking-[-0.02em] tabnum", tone === "late" && "text-[#b4441f] dark:text-[#f3a98c]")}>{value}</div>
+      <div className={cx("mt-1 whitespace-nowrap text-[17px] font-semibold tracking-[-0.02em] tabnum", tone === "late" && "text-[#b4441f] dark:text-[#f3a98c]")}>{value}</div>
       {sub && <div className="mt-0.5 truncate text-[12px] text-[var(--muted)]">{sub}</div>}
     </div>
   );

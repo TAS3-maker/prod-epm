@@ -40,7 +40,7 @@ function Widget({ icon, title, sub, to, cta, children }: { icon: ReactNode; titl
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand)] dark:text-white [&>svg]:size-[18px]">{icon}</span>
-          <div className="min-w-0"><h3 className="truncate text-[15px] font-bold">{title}</h3>{sub && <p className="truncate text-[12.5px] text-[var(--muted)]">{sub}</p>}</div>
+          <div className="min-w-0"><h3 className="truncate text-[14px] font-bold">{title}</h3>{sub && <p className="truncate text-[12.5px] text-[var(--muted)]">{sub}</p>}</div>
         </div>
         <Link to={to} className="inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold text-[var(--brand)] hover:underline dark:text-white">{cta}<ArrowRight className="size-3.5" /></Link>
       </div>
@@ -54,7 +54,7 @@ function Figures({ items, wide = false }: { items: [string, ReactNode, string?][
       {items.map(([l, v, tone]) => (
         <div key={l} className="min-w-0 rounded-xl border border-[var(--line)] px-3 py-2.5">
           <dt className="truncate text-[12px] text-[var(--muted)]">{l}</dt>
-          <dd className={cx("mt-0.5 truncate font-display text-[19px] font-bold tabnum", tone)}>{v}</dd>
+          <dd className={cx("mt-0.5 truncate font-display text-[17.5px] font-bold tabnum", tone)}>{v}</dd>
         </div>
       ))}
     </dl>

@@ -35,7 +35,7 @@ export function MastersPage() {
     <>
       <PageHeader title="Masters and onboarding" sub="The lists people pick from across eszy: on sheets, clients, projects and the project board." />
       <SideNavLayout groups={["Projects", "Sales", "Billing"].map((g) => ({ label: g, items: MASTERS.filter((x) => x.group === g) }))} value={id} onChange={(x) => nav(`/masters/${x}`)}>
-        <h2 className="mb-1 text-[18px] font-bold">{m.label}</h2>
+        <h2 className="mb-1 text-[17px] font-bold">{m.label}</h2>
         <MasterTable key={id} id={id} />
       </SideNavLayout>
     </>
@@ -119,7 +119,7 @@ function ByRole({ editable }: { editable: boolean }) {
             <div className="flex min-w-0 items-center gap-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand)] dark:text-white"><KeyRound className="size-5" /></span>
               <div className="min-w-0">
-                <Input value={draft.name} disabled={!editable} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className="h-9 w-64 max-w-full text-[16px] font-bold" aria-label="Role name" />
+                <Input value={draft.name} disabled={!editable} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className="h-9 w-64 max-w-full text-[15px] font-bold" aria-label="Role name" />
                 <p className="mt-1 text-[12.5px] text-[var(--muted)]">{isAdmin ? "Admin always has every permission. You can rename it." : `${draft.permissions.length} of ${total} permissions · ${role.user_count} ${role.user_count === 1 ? "person" : "people"}`}</p>
               </div>
             </div>

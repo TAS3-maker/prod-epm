@@ -160,7 +160,7 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
                 </span>
                 {showPerson && <span className="whitespace-nowrap text-[13.5px] font-semibold">{fmtDate(x.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>}
                 <span className="inline-flex items-center gap-2 whitespace-nowrap text-[13px] text-[var(--muted)]"><span className={cx("size-2 rounded-full", STATUS_DOT[x.status ?? "draft"] ?? STATUS_DOT.draft)} />{dayStatus(x)}</span>
-                <span className="whitespace-nowrap text-[16px] font-bold tabnum">{hrs(x.minutes)}</span>
+                <span className="whitespace-nowrap text-[15px] font-bold tabnum">{hrs(x.minutes)}</span>
                 {(canAct || extra) && (
                   <span className="inline-flex gap-1" onClick={(e) => e.stopPropagation()}>
                     {extra?.(x)}
@@ -193,7 +193,7 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
                           </div>
                           <div className="flex items-start justify-between gap-3 sm:flex-col sm:items-end">
                             <span className="inline-flex items-center gap-3">
-                              <b className="text-[15px] tabnum">{hrs(r.minutes)}</b>
+                              <b className="text-[14px] tabnum">{hrs(r.minutes)}</b>
                               {canAct && <EntryReviewButtons e={r} busy={er.busy} onReview={er.review} />}
                             </span>
                             {r.invoice_state !== undefined && <Pill status={ist}>{ilabel}</Pill>}

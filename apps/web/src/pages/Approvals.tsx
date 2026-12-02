@@ -176,12 +176,12 @@ function SheetCard({ s, showName, open, late, onToggle, selected, onSelect, onAp
         <input type="checkbox" className="size-4 shrink-0 accent-[var(--brand)]" checked={selected} onChange={(e) => onSelect(e.target.checked)} aria-label={`Select ${s.user_name}'s sheet for ${s.date}`} />
         <span className={cx("grid w-[52px] shrink-0 place-items-center rounded-xl py-1.5 leading-none", late ? "bg-[#fdf0d9] text-[#7d4c00] dark:bg-[#7d4c00]/25 dark:text-[#f5c879]" : "bg-[var(--brand-soft)] text-[var(--brand)] dark:text-white")}>
           <span className="text-[10.5px] font-semibold uppercase tracking-wide opacity-80">{d.toLocaleDateString(undefined, { weekday: "short" })}</span>
-          <span className="mt-0.5 font-display text-[20px] font-bold">{d.getDate()}</span>
+          <span className="mt-0.5 font-display text-[18px] font-bold">{d.getDate()}</span>
           <span className="text-[10.5px] font-semibold opacity-80">{d.toLocaleDateString(undefined, { month: "short" })}</span>
         </span>
         <button onClick={onToggle} className="min-w-[12rem] flex-1 text-left" aria-expanded={open}>
           <span className="flex flex-wrap items-center gap-2">
-            <span className="text-[15.5px] font-bold">{showName ? s.user_name : fmtDate(s.date, { weekday: "long", day: "numeric", month: "long" })}</span>
+            <span className="text-[14.5px] font-bold">{showName ? s.user_name : fmtDate(s.date, { weekday: "long", day: "numeric", month: "long" })}</span>
             {s.wfh && <Pill status="wfh">WFH {s.wfh === "full" ? "full day" : s.wfh === "half" ? "half day" : "hours"}</Pill>}
             {late && <Pill status="amber">From an earlier week</Pill>}
           </span>
@@ -195,7 +195,7 @@ function SheetCard({ s, showName, open, late, onToggle, selected, onSelect, onAp
         </button>
         <div className="ml-auto flex items-center gap-3">
           <div className="text-right">
-            <div className="whitespace-nowrap font-display text-[20px] font-bold leading-none tabnum">{formatMinutes(s.minutes)}</div>
+            <div className="whitespace-nowrap font-display text-[18px] font-bold leading-none tabnum">{formatMinutes(s.minutes)}</div>
             <div className="mt-1 text-[11.5px] text-[var(--muted)]">logged</div>
           </div>
           <span className="h-9 w-px bg-[var(--line)]" />

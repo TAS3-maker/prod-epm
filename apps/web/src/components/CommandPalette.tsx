@@ -58,7 +58,7 @@ export function CommandPalette({ open, onClose, pages }: { open: boolean; onClos
               else if (e.key === "ArrowUp") { e.preventDefault(); setAt((i) => Math.max(0, i - 1)); }
               else if (e.key === "Enter") { e.preventDefault(); go(hits[at]); }
             }}
-            className="min-w-0 flex-1 bg-transparent text-[17px] outline-none placeholder:text-[var(--muted)]" />
+            className="min-w-0 flex-1 bg-transparent text-[15.5px] outline-none placeholder:text-[var(--muted)]" />
           <kbd className="rounded-md border border-[var(--line)] px-1.5 py-0.5 text-[11px] text-[var(--muted)]">Esc</kbd>
         </div>
         <div className="flex gap-1 border-b border-[var(--line)] px-3 py-2">

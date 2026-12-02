@@ -4,12 +4,13 @@ import { Fragment, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AtSign, CheckCircle2, ChevronsLeft, Tag, CircleDot, ExternalLink, FileText, FileUp, Link2, ListTodo, MessageSquare, MoveRight, Paperclip, Pencil, Plus, Send, Trash2, Undo2, Users, X,
+  AtSign, CheckCircle2, ChevronDown, ChevronsLeft, Tag, CircleDot, ExternalLink, FileText, FileUp, Link2, ListTodo, MessageSquare, MoveRight, Paperclip, Pencil, Plus, Send, Trash2, Undo2, Users, X,
 } from "lucide-react";
 import { api, del, download, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
 import { useAction, useList, useTeams, useUsers, userOpts } from "../lib/hooks";
 import { Avatar } from "../components/Avatar";
+import { toneFor } from "../lib/colors";
 import { ANY_RANGE, Button, Card, Combobox, DateRange, Empty, ErrorNote, Field, Input, Modal, MultiSelect, Pill, Segmented, Select, Spinner, Textarea, cx, fmtDate, hrs, useConfirm, useToast, RichText, type Range } from "../components/ui";
 
 // ------------------------------------------------------------------------------------------------ people cards
@@ -54,7 +55,7 @@ export function ProjectPeople({ project: p, onChange }: { project: any; onChange
           <section key={r} className="rounded-2xl border border-[var(--line)] bg-[var(--card)]">
             <header className="flex items-center justify-between border-b border-[var(--line)] px-5 py-3.5">
               <div>
-                <h3 className="text-[15px] font-bold">{ROLE[r].title}</h3>
+                <h3 className="text-[14px] font-bold">{ROLE[r].title}</h3>
                 <p className="text-[12.5px] text-[var(--muted)]">{lists[r].length ? `${lists[r].length} ${lists[r].length === 1 ? "person" : "people"}` : ROLE[r].empty}</p>
               </div>
               {canEdit[r] && (
@@ -442,7 +443,7 @@ export function ProjectCommentsPanel({ project: p }: { project: any }) {
   return (
     <aside className="flex min-h-[420px] flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)] xl:sticky xl:top-20 xl:h-[calc(100vh-8.5rem)]">
       <header className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
-        <h2 className="text-[15px] font-bold">Activity <span className="ml-1 text-[12.5px] font-normal text-[var(--muted)]">Created {new Date(p.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span></h2>
+        <h2 className="text-[14px] font-bold">Activity <span className="ml-1 text-[12.5px] font-normal text-[var(--muted)]">Created {new Date(p.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span></h2>
         <span className="text-[12px] text-[var(--muted)] tabnum">{items.length}</span>
       </header>
       <div className="border-b border-[var(--line)] px-3 py-2">
@@ -456,7 +457,7 @@ export function ProjectCommentsPanel({ project: p }: { project: any }) {
           <Textarea plain rows={2} placeholder={`Write a comment. Mention someone with @${p.members[0]?.name ?? "Name"}`} value={comment} onChange={(e) => setComment(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }} className="min-h-14 resize-none border-0 bg-transparent p-1 shadow-none focus:ring-0" />
           <div className="mt-1 flex items-center justify-between gap-2">
-            <Select className="h-8 w-44 text-[12.5px]" value={about} onChange={(e) => setAbout(e.target.value)} aria-label="About"><option value="">About the project</option>{p.tasks.map((t: any) => <option key={t.id} value={t.id}>Task: {t.title}</option>)}</Select>
+            <Select className="h-8 w-48 min-w-0 text-[12.5px]" value={about} onChange={(e) => setAbout(e.target.value)} aria-label="About"><option value="">About the project</option>{p.tasks.map((t: any) => <option key={t.id} value={t.id}>Task: {t.title}</option>)}</Select>
             <Button size="sm" busy={!!act.busy} disabled={!comment.trim()} onClick={send}><Send />Comment</Button>
           </div>
         </div>
@@ -471,12 +472,12 @@ export function StageSelect({ project: p, onChange, disabled }: { project: any; 
   const stages = useList("project-stages");
   const act = useAction();
   const list = (stages.data ?? []).filter((s) => s.active || s.id === p.stage_id);
+  // Same colour as the stage's column on the board.
+  const i = (stages.data ?? []).filter((s) => s.active).findIndex((s) => s.id === p.stage_id);
   return (
-    <Select value={p.stage_id ?? ""} disabled={disabled || !list.length} className="h-9 w-44 text-[13.5px] font-normal text-[var(--text)]" aria-label="Stage"
-      onChange={async (e) => { if (e.target.value && await act.run(() => put(`/projects/${p.id}/stage`, { stageId: e.target.value }), "Stage changed")) onChange(); }}>
-      {!p.stage_id && <option value="">No stage</option>}
-      {list.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-    </Select>
+    <PillSelect label="Stage" value={p.stage_id ?? ""} tone={i >= 0 ? STAGE_TONES[i % STAGE_TONES.length] : "#64748b"} disabled={disabled || !list.length}
+      options={[...(!p.stage_id ? [["", "No stage"] as [string, string]] : []), ...list.map((s) => [s.id, s.name] as [string, string])]}
+      onChange={async (v) => { if (v && await act.run(() => put(`/projects/${p.id}/stage`, { stageId: v }), "Stage changed")) onChange(); }} />
   );
 }
 
@@ -486,10 +487,23 @@ const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, "");
 /** Column colours in stage order, like ClickUp's status colours. */
 export const STAGE_TONES = ["#0f9d8a", "#ea580c", "#7c3aed", "#0d9488", "#dc2626", "#2563eb", "#ca8a04", "#db2777", "#16a34a", "#64748b"];
 /** A small coloured tag; the colour comes from the text, so the same tag always looks the same. */
-function Chip({ text, tone }: { text: string; tone?: string }) {
-  const palette = ["#2563eb", "#0891b2", "#7c3aed", "#db2777", "#ea580c", "#16a34a", "#0d9488", "#9333ea", "#c2410c", "#4f46e5"];
-  const c = tone ?? palette[[...text].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % palette.length];
-  return <span className="max-w-[110px] shrink-0 truncate rounded-full px-1.5 py-px text-[11px] font-medium leading-[16px] text-white" style={{ background: c }} title={text}>{text}</span>;
+export function Chip({ text, tone, big }: { text: string; tone?: string; big?: boolean }) {
+  const c = tone ?? toneFor(text);
+  return <span className={cx("shrink-0 truncate rounded-full font-medium text-white", big ? "max-w-[180px] px-2.5 py-0.5 text-[12px] leading-[18px]" : "max-w-[110px] px-1.5 py-px text-[11px] leading-[16px]")} style={{ background: c }} title={text}>{text}</span>;
+}
+
+/** A pill-shaped dropdown filled with the choice's colour, like ClickUp's status button. */
+export function PillSelect({ value, tone, options, onChange, label, disabled }: { value: string; tone: string; options: [string, string][]; onChange: (v: string) => void; label: string; disabled?: boolean }) {
+  return (
+    <span className="relative inline-flex max-w-full items-center">
+      <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}
+        className="h-7 max-w-full cursor-pointer appearance-none truncate rounded-md pl-6 pr-7 text-[12px] font-bold uppercase tracking-[.03em] text-white outline-none transition hover:brightness-110 focus-visible:ring-2 focus-visible:ring-offset-1 disabled:cursor-default" style={{ background: tone }}>
+        {options.map(([v, l]) => <option key={v} value={v} className="bg-[var(--card)] normal-case text-[var(--text)]">{l}</option>)}
+      </select>
+      <span className="pointer-events-none absolute left-2 size-2.5 rounded-full border-2 border-white/90" />
+      <ChevronDown className="pointer-events-none absolute right-1.5 size-3.5 text-white" />
+    </span>
+  );
 }
 
 export function ProjectBoard({ projects, canMove, onMoved, canAdd = false }: { projects: any[]; canMove: (p: any) => boolean; onMoved: () => void; canAdd?: boolean }) {

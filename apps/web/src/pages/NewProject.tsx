@@ -41,13 +41,13 @@ function Switch({ on, onChange, showState }: { on: boolean; onChange: (v: boolea
   );
 }
 function SwitchLine({ title, text, on, onChange, showState }: { title: string; text: string; on: boolean; onChange: (v: boolean) => void; showState?: boolean }) {
-  return <div className="flex items-start justify-between gap-5"><div><b className="text-[14.5px]">{title}</b><p className="mt-1 text-[13px] leading-relaxed text-[var(--muted)]">{text}</p></div><Switch on={on} onChange={onChange} showState={showState} /></div>;
+  return <div className="flex items-start justify-between gap-5"><div><b className="text-[14px]">{title}</b><p className="mt-1 text-[13px] leading-relaxed text-[var(--muted)]">{text}</p></div><Switch on={on} onChange={onChange} showState={showState} /></div>;
 }
 function Choice({ on, onPick, title, text, radio }: { on: boolean; onPick: () => void; title: string; text: string; radio?: boolean }) {
   return (
     <button type="button" onClick={onPick} aria-pressed={on} className={cx("flex gap-3 rounded-xl border p-4 text-left transition", on ? "border-[var(--brand)] bg-[var(--brand-soft)]/50 ring-2 ring-[var(--brand)]/15" : "border-[var(--line)] hover:border-[var(--brand-2)]/50")}>
       {radio && <span className={cx("mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border-2", on ? "border-[var(--brand)]" : "border-[var(--muted)]/50")}>{on && <span className="size-2 rounded-full bg-[var(--brand)]" />}</span>}
-      <span><b className={cx("block text-[14.5px]", on && !radio && "text-[var(--brand)] dark:text-white")}>{title}</b><span className="mt-1 block text-[13px] text-[var(--muted)]">{text}</span></span>
+      <span><b className={cx("block text-[14px]", on && !radio && "text-[var(--brand)] dark:text-white")}>{title}</b><span className="mt-1 block text-[13px] text-[var(--muted)]">{text}</span></span>
     </button>
   );
 }
@@ -57,7 +57,7 @@ function Remark({ tone, children }: { tone: "green" | "blue" | "warn"; children:
 function Section({ n, title, sub, children }: { n: string; title: string; sub: string; children: ReactNode }) {
   return (
     <section className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-6 shadow-[0_1px_2px_rgba(16,24,40,.05)]">
-      <h3 className="text-[18px] font-semibold">{n} · {title}</h3><p className="mb-5 mt-1 text-[13.5px] text-[var(--muted)]">{sub}</p>{children}
+      <h3 className="text-[17px] font-semibold">{n} · {title}</h3><p className="mb-5 mt-1 text-[13.5px] text-[var(--muted)]">{sub}</p>{children}
     </section>
   );
 }
@@ -266,7 +266,7 @@ export function NewProject() {
         {dueSel}
       </div>
       {mkt}
-      <div className="mt-5" data-invalid={E.milestones ? "true" : undefined}><b className="text-[14.5px]">Fixed-price milestones / tasks</b>{E.milestones && <span className="ml-2 text-[12.5px] font-semibold text-[#b4441f]">{E.milestones}</span>}<p className="text-[13px] text-[var(--muted)]">Each milestone has its own approved hours and client price.</p></div>
+      <div className="mt-5" data-invalid={E.milestones ? "true" : undefined}><b className="text-[14px]">Fixed-price milestones / tasks</b>{E.milestones && <span className="ml-2 text-[12.5px] font-semibold text-[#b4441f]">{E.milestones}</span>}<p className="text-[13px] text-[var(--muted)]">Each milestone has its own approved hours and client price.</p></div>
       <table className="mt-3 w-full text-[14px]">
         <thead><tr className="border-b border-[var(--line)] text-left text-[12.5px] text-[var(--muted)]"><th className="py-2 font-medium">Task / milestone</th><th className="py-2 text-right font-medium">Hours</th><th className="py-2 text-right font-medium">Price</th><th className="py-2 text-right font-medium">Used</th><th className="py-2 pl-4 font-medium">Invoice</th><th /></tr></thead>
         <tbody>
@@ -385,7 +385,7 @@ export function NewProject() {
     : <Remark tone="green">{isC ? "No payment needed before work starts. The project is active right away." : "Internal work is never billed. The project is active right away."}</Remark>;
   const summary = (
     <section className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-6 shadow-[0_1px_2px_rgba(16,24,40,.05)] xl:sticky xl:top-4">
-      <h3 className="mb-4 text-[18px] font-semibold">Summary</h3>
+      <h3 className="mb-4 text-[17px] font-semibold">Summary</h3>
       <dl className="grid grid-cols-[130px_1fr] gap-x-4 gap-y-2.5 text-[14px]">{rows.map(([k, v]) => <Fragment key={k}><dt className="text-[var(--muted)]">{k}</dt><dd>{v}</dd></Fragment>)}</dl>
       <div className="mt-5">{firstPay}</div>
     </section>
@@ -395,7 +395,7 @@ export function NewProject() {
   return (
     <>
       <button onClick={() => nav(editId ? `/projects/${editId}` : "/projects")} className="mb-4 inline-flex items-center gap-1.5 text-[14px] font-semibold text-[var(--muted)] hover:text-[var(--text)]"><ArrowLeft className="size-4" />{editId ? "Back to the project" : "Back to projects"}</button>
-      <h1 className="mb-1 text-[24px] font-bold tracking-[-0.02em]">{editId ? `Edit project${editing.data ? ` · ${editing.data.name}` : ""}` : "New project"}</h1>
+      <h1 className="mb-1 text-[21px] font-bold tracking-[-0.02em]">{editId ? `Edit project${editing.data ? ` · ${editing.data.name}` : ""}` : "New project"}</h1>
       <p className="mb-6 text-[14px] text-[var(--muted)]">{editId ? (hasInvoices ? "This project has invoices, so its pricing and currency stay as they are. Everything else can change." : "Change the work, how the client pays, and how much the team can log.") : prefill.data ? `Onboarding the won lead “${prefill.data.title}”. Name, source and notes are filled in from it.` : "Set up the work, how the client pays, and how much the team can log."}</p>
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <div className="grid gap-5">{project}{isC ? billing : hours}</div>

@@ -49,7 +49,7 @@ export function Dashboard() {
           </div>
           {e.me && (
             <div className="flex items-center gap-5 rounded-2xl border border-white/10 bg-white/[.04] p-4 backdrop-blur">
-              <Ring value={e.me.logged} max={e.me.expected || 1} size={104} stroke={10}><div className="text-center"><div className="font-display text-[20px] font-bold">{monthPct ?? 0}%</div><div className="text-[10.5px] text-white/50">of the month</div></div></Ring>
+              <Ring value={e.me.logged} max={e.me.expected || 1} size={104} stroke={10}><div className="text-center"><div className="font-display text-[18px] font-bold">{monthPct ?? 0}%</div><div className="text-[10.5px] text-white/50">of the month</div></div></Ring>
               <dl className="grid gap-1.5 text-[13px]">
                 <div className="flex justify-between gap-6"><dt className="text-white/55">Logged</dt><dd className="font-semibold tabnum">{hrs2(e.me.logged)}</dd></div>
                 <div className="flex justify-between gap-6"><dt className="text-white/55">Expected</dt><dd className="font-semibold tabnum">{hrs2(e.me.expected)}</dd></div>
@@ -67,7 +67,7 @@ export function Dashboard() {
       </section>
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[16px] font-bold">Overview <span className="font-medium text-[var(--muted)]">{period}</span></h2>
+        <h2 className="text-[15px] font-bold">Overview <span className="font-medium text-[var(--muted)]">{period}</span></h2>
         <DateRange value={range} onChange={setRange} presets={["today", "week", "last_week", "month", "last_month", "quarter", "year"]} />
       </div>
       {d.money && (
@@ -87,7 +87,7 @@ export function Dashboard() {
             <Card title={range.preset === "month" ? "My month so far" : `My hours ${period}`} sub="Expected hours follow your working days, leave, WFH and holidays.">
               <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
                 {[["Approved billable", hrs2(e.me.billable), "text-brand-gradient"], ["Waiting for approval", hrs2(e.me.pending), ""], ["Working days", String(e.me.working_days), ""], ["Unfilled days", String(e.me.unfilled_days.length), e.me.unfilled_days.length ? "text-[#b4441f]" : "text-[#1c7a4f]"]].map(([l, v, c]) => (
-                  <div key={l} className="min-w-0"><div className="truncate text-[12.5px] text-[var(--muted)]">{l}</div><div className={cx("mt-0.5 whitespace-nowrap font-display text-[20px] font-bold tabnum", c)}>{v}</div></div>
+                  <div key={l} className="min-w-0"><div className="truncate text-[12.5px] text-[var(--muted)]">{l}</div><div className={cx("mt-0.5 whitespace-nowrap font-display text-[18px] font-bold tabnum", c)}>{v}</div></div>
                 ))}
               </div>
               <div className="mt-5"><SplitBar format={hrs2} parts={[...CATS.map((c) => ({ key: c.key, label: c.label, value: e.me[c.key], color: c.color })), { key: "p", label: "Waiting", value: e.me.pending, color: "var(--series-4)" }]} /></div>
@@ -157,7 +157,7 @@ export function Dashboard() {
               <ul className="grid gap-3 text-[13.5px]">
                 {e.upcoming.slice(0, 6).map((u: any, i: number) => (
                   <li key={i} className="flex items-center gap-3">
-                    <span className="grid w-11 shrink-0 place-items-center rounded-xl bg-[var(--brand-soft)] py-1 text-center leading-tight text-[var(--brand)] dark:text-white"><span className="text-[10.5px] font-semibold">{new Date(`${u.date}T00:00:00`).toLocaleDateString(undefined, { month: "short" })}</span><span className="font-display text-[16px] font-bold">{new Date(`${u.date}T00:00:00`).getDate()}</span></span>
+                    <span className="grid w-11 shrink-0 place-items-center rounded-xl bg-[var(--brand-soft)] py-1 text-center leading-tight text-[var(--brand)] dark:text-white"><span className="text-[10.5px] font-semibold">{new Date(`${u.date}T00:00:00`).toLocaleDateString(undefined, { month: "short" })}</span><span className="font-display text-[15px] font-bold">{new Date(`${u.date}T00:00:00`).getDate()}</span></span>
                     <span className="min-w-0"><span className="block truncate font-semibold">{u.kind === "birthday" ? `${u.title}'s birthday` : u.title}</span><span className="text-[12px] capitalize text-[var(--muted)]">{u.kind}</span></span>
                   </li>
                 ))}
@@ -167,7 +167,7 @@ export function Dashboard() {
           {d.myLeads && (d.myLeads.to_call > 0 || d.myLeads.brought > 0 || can("leads.create")) && (
             <Card title="Leads" actions={<CardLink to="/leads">Open leads</CardLink>}>
               <dl className="grid grid-cols-3 gap-3 text-center">
-                {[["To call", d.myLeads.to_call], ["Follow-ups", d.myLeads.follow_ups_due], d.myLeads.to_approve ? ["To approve", d.myLeads.to_approve] : ["Brought", d.myLeads.brought]].map(([l, v]) => <div key={l} className="rounded-xl bg-[var(--bg)] py-2.5"><dd className="font-display text-[20px] font-bold tabnum">{v}</dd><dt className="text-[12px] text-[var(--muted)]">{l}</dt></div>)}
+                {[["To call", d.myLeads.to_call], ["Follow-ups", d.myLeads.follow_ups_due], d.myLeads.to_approve ? ["To approve", d.myLeads.to_approve] : ["Brought", d.myLeads.brought]].map(([l, v]) => <div key={l} className="rounded-xl bg-[var(--bg)] py-2.5"><dd className="font-display text-[18px] font-bold tabnum">{v}</dd><dt className="text-[12px] text-[var(--muted)]">{l}</dt></div>)}
               </dl>
               {perf.data?.sales && <p className="mt-3 text-[12.5px] text-[var(--muted)]">This month: {perf.data.sales.leads_converted} of {perf.data.sales.leads_brought} of your leads converted; {perf.data.sales.calls_converted} conversions from {perf.data.sales.calls_made} calls.</p>}
             </Card>

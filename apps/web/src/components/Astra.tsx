@@ -112,7 +112,7 @@ export function AstraPanel({ open, onClose, info }: { open: boolean; onClose: ()
             <header className="relative flex items-center gap-3 border-b border-white/10 px-5 py-4">
               <span className="relative grid size-10 place-items-center rounded-2xl bg-brand-gradient shadow-[0_0_24px_-2px_rgb(178_92_255/.9)]"><AssistantIcon icon={info.icon} className="size-5 text-white" /></span>
               <div className="min-w-0 flex-1">
-                <h2 className="font-display text-[17px] font-bold text-white">{info.name}</h2>
+                <h2 className="font-display text-[15.5px] font-bold text-white">{info.name}</h2>
                 <p className="truncate text-[12px] text-[#a49fba]">{info.ready ? "Answers from your company's data, with your access" : "Not set up yet"}</p>
               </div>
               <button onClick={() => setShowHistory((s) => !s)} aria-label="Past chats" title="Past chats" className={cx("grid size-9 place-items-center rounded-lg hover:bg-white/10", showHistory && "bg-white/10")}><History className="size-4" /></button>
@@ -141,13 +141,13 @@ export function AstraPanel({ open, onClose, info }: { open: boolean; onClose: ()
               <div ref={list} className="relative flex-1 space-y-4 overflow-y-auto px-5 py-5">
                 {!info.ready ? (
                   <div className="mt-10 text-center">
-                    <p className="text-[15px] font-semibold text-white">{info.name} needs an AI key</p>
+                    <p className="text-[14px] font-semibold text-white">{info.name} needs an AI key</p>
                     <p className="mx-auto mt-1 max-w-xs text-[13.5px] text-[#a49fba]">{can("settings.manage") ? "Add a Claude, OpenAI or Gemini key and it's ready for everyone." : "Ask your admin to add an AI key under Settings → Assistant."}</p>
                     {can("settings.manage") && <Link to="/settings/assistant" onClick={onClose} className="mt-4 inline-flex h-10 items-center rounded-xl bg-brand-gradient px-4 text-[14px] font-semibold text-white neon-ring">Set up {info.name}</Link>}
                   </div>
                 ) : !msgs.length ? (
                   <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="pt-6">
-                    <p className="font-display text-[24px] font-bold leading-tight text-white">Hi {first}, <span className="text-brand-gradient animate-gradient">what do you need?</span></p>
+                    <p className="font-display text-[21px] font-bold leading-tight text-white">Hi {first}, <span className="text-brand-gradient animate-gradient">what do you need?</span></p>
                     <p className="mt-2 text-[13.5px] text-[#a49fba]">{info.greeting || "I can look up your hours, projects, tasks, leave and team, and prepare changes like logging time or requesting leave. You confirm before anything changes."}</p>
                     <div className="mt-6 grid gap-2">
                       {suggestions.slice(0, 6).map((s2, i) => (

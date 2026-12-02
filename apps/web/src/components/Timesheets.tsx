@@ -116,7 +116,7 @@ export function HourCards({ s, extra }: { s: any; extra?: ReactNode }) {
         {minor.map(([label, v, tip]) => (
           <div key={label} className="bg-[var(--card)] px-3.5 py-2.5" title={tip}>
             <div className="text-[12px] font-medium text-[var(--muted)]">{label}</div>
-            <div className={cx("mt-0.5 text-[15px] font-bold tabnum", v > 0 && label === "Refunded" && "text-[#b4441f] dark:text-[#f3a98c]", v > 0 && label === "Invoice cancelled" && "text-[#8a5300] dark:text-[#f0a531]")}>{hrs(v)}</div>
+            <div className={cx("mt-0.5 text-[14px] font-bold tabnum", v > 0 && label === "Refunded" && "text-[#b4441f] dark:text-[#f3a98c]", v > 0 && label === "Invoice cancelled" && "text-[#8a5300] dark:text-[#f0a531]")}>{hrs(v)}</div>
           </div>
         ))}
       </div>
