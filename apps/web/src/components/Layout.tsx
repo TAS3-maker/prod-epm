@@ -420,15 +420,25 @@ function Notifications() {
   const q = useQuery({ queryKey: ["notifications"], queryFn: () => get<any[]>("/notifications"), refetchInterval: 60_000 });
   const unread = q.data?.filter((n) => !n.read_at).length ?? me?.unreadNotifications ?? 0;
   const markAll = async () => { await post("/notifications/read"); qc.invalidateQueries({ queryKey: ["notifications"] }); };
+  // Close on a click anywhere outside, or Esc. (A full-screen backdrop can't do it here: the blurred header traps
+  // "fixed" elements inside itself, so the backdrop only covered the header.)
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", down);
+    document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); };
+  }, [open]);
   return (
-    <div className="relative">
+    <div className="relative" ref={box}>
       <button onClick={() => setOpen((o) => !o)} aria-label={`Notifications, ${unread} unread`} className="relative grid size-9 place-items-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10">
         <Bell className="size-[18px]" />
         {unread > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full bg-[#b4441f] px-1 text-center text-[10.5px] font-bold leading-[18px] text-white tabnum">{unread > 99 ? "99+" : unread}</span>}
       </button>
       {open && (
         <>
-          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
           <div className="absolute right-0 top-11 z-40 w-[min(400px,92vw)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--card)] shadow-2xl">
             <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3"><strong className="text-[13.5px]">Notifications</strong>{unread > 0 && <button className="text-[13px] font-semibold text-[var(--brand)] dark:text-[var(--accent)]" onClick={markAll}>Mark all as read</button>}</div>
             <ul className="max-h-[65vh] overflow-y-auto">
