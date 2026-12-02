@@ -4,7 +4,7 @@ import { Fragment, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  CheckCircle2, CircleDot, ExternalLink, FileText, FileUp, Link2, ListTodo, MessageSquare, MoveRight, Paperclip, Pencil, Plus, Send, Trash2, Undo2, Users, X,
+  AtSign, CheckCircle2, ChevronsLeft, Tag, CircleDot, ExternalLink, FileText, FileUp, Link2, ListTodo, MessageSquare, MoveRight, Paperclip, Pencil, Plus, Send, Trash2, Undo2, Users, X,
 } from "lucide-react";
 import { api, del, download, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -442,7 +442,16 @@ export function StageSelect({ project: p, onChange, disabled }: { project: any; 
 const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** Projects as a board, one column per stage. Drag a card to another column or position; the change is saved straight away. */
-export function ProjectBoard({ projects, canMove, onMoved }: { projects: any[]; canMove: (p: any) => boolean; onMoved: () => void }) {
+/** Column colours in stage order, like ClickUp's status colours. */
+export const STAGE_TONES = ["#0f9d8a", "#ea580c", "#7c3aed", "#0d9488", "#dc2626", "#2563eb", "#ca8a04", "#db2777", "#16a34a", "#64748b"];
+/** A small coloured tag; the colour comes from the text, so the same tag always looks the same. */
+function Chip({ text, tone }: { text: string; tone?: string }) {
+  const palette = ["#2563eb", "#0891b2", "#7c3aed", "#db2777", "#ea580c", "#16a34a", "#0d9488", "#9333ea", "#c2410c", "#4f46e5"];
+  const c = tone ?? palette[[...text].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % palette.length];
+  return <span className="max-w-[140px] truncate rounded-full px-2 py-px text-[11.5px] font-medium text-white" style={{ background: c }} title={text}>{text}</span>;
+}
+
+export function ProjectBoard({ projects, canMove, onMoved, canAdd = false }: { projects: any[]; canMove: (p: any) => boolean; onMoved: () => void; canAdd?: boolean }) {
   const stages = useList("project-stages");
   const nav = useNavigate();
   const toast = useToast();
@@ -451,6 +460,7 @@ export function ProjectBoard({ projects, canMove, onMoved }: { projects: any[]; 
   const [local, setLocal] = useState<Record<string, { stage: string; pos: number }>>({});
   // Big companies have thousands of projects in a stage: draw 40 per column and add more on request.
   const [shown, setShown] = useState<Record<string, number>>({});
+  const [folded, setFolded] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem("eszy.board.folded") ?? "{}"); } catch { return {}; } });
   const cols = (stages.data ?? []).filter((s) => s.active);
   if (stages.isLoading) return <Spinner page />;
   if (!cols.length) return <Empty title="No stages yet">Add stages under Settings → Masters and onboarding → Project stages.</Empty>;
@@ -466,60 +476,87 @@ export function ProjectBoard({ projects, canMove, onMoved }: { projects: any[]; 
     try { await put(`/projects/${p.id}/stage`, { stageId: sid, position: index }); onMoved(); }
     catch (e: any) { toast(e?.message ?? "Couldn't move it", "err"); setLocal((m) => { const n = { ...m }; delete n[p.id]; return n; }); }
   };
+  const toggle = (sid: string) => setFolded((f) => { const n = { ...f, [sid]: !f[sid] }; try { localStorage.setItem("eszy.board.folded", JSON.stringify(n)); } catch { /* storage off */ } return n; });
   return (
     <div className="-mx-1 overflow-x-auto pb-3">
-      <div className="flex min-w-max gap-4 px-1">
-        {cols.map((c) => {
+      <div className="flex min-w-max items-start gap-3 px-1">
+        {cols.map((c, ci) => {
           const all = inCol(c.id);
           const limit = shown[c.id] ?? 40;
           const list = all.slice(0, limit);
+          const tone = STAGE_TONES[ci % STAGE_TONES.length];
+          if (folded[c.id]) {
+            // Folded column: a thin strip with the stage name running down it, like ClickUp.
+            return (
+              <button key={c.id} type="button" onClick={() => toggle(c.id)} title={`Show ${c.name}`}
+                onDragOver={(e) => { if (dragId) e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); drop(c.id, all.length); }}
+                className="flex w-10 shrink-0 flex-col items-center gap-2 rounded-xl py-2 hover:bg-black/[.04] dark:hover:bg-white/5">
+                <span className="rounded-md px-1 py-2 text-[11.5px] font-bold uppercase tracking-[.04em] text-white [writing-mode:vertical-rl]" style={{ background: tone }}>{c.name}</span>
+                <span className="text-[12px] font-bold tabnum [writing-mode:vertical-rl]" style={{ color: tone }}>{all.length.toLocaleString()}</span>
+              </button>
+            );
+          }
           return (
-            <section key={c.id} className={cx("flex w-[300px] shrink-0 flex-col rounded-2xl bg-black/[.035] dark:bg-white/5", over?.stage === c.id && "ring-2 ring-[var(--brand)]/40")}
+            <section key={c.id} className={cx("flex w-[264px] shrink-0 flex-col rounded-xl", over?.stage === c.id && "bg-[var(--brand)]/[.06] ring-2 ring-[var(--brand)]/30")}
               onDragOver={(e) => { if (!dragId) return; e.preventDefault(); if (!list.length || over?.stage !== c.id) setOver({ stage: c.id, index: list.length }); }}
               onDrop={(e) => { e.preventDefault(); drop(c.id, over?.stage === c.id ? over!.index : list.length); }}>
-              <header className="flex items-center justify-between px-4 pb-2 pt-3.5">
-                <h3 className="text-[14.5px] font-bold">{c.name}</h3>
-                <span className="rounded-full bg-[var(--card)] px-2 py-0.5 text-[12px] font-bold tabnum text-[var(--muted)] ring-1 ring-[var(--line)]">{all.length.toLocaleString()}</span>
+              <header className="group flex items-center gap-2 px-1.5 pb-2.5 pt-1">
+                <span className="inline-flex max-w-[190px] items-center gap-1.5 rounded-md px-2 py-1 text-[12px] font-bold uppercase tracking-[.03em] text-white" style={{ background: tone }}>
+                  <span className="size-2.5 shrink-0 rounded-full border-2 border-white/90" /><span className="truncate">{c.name}</span>
+                </span>
+                <span className="text-[13px] font-bold tabnum" style={{ color: tone }}>{all.length.toLocaleString()}</span>
+                <button type="button" onClick={() => toggle(c.id)} aria-label={`Fold ${c.name}`} title="Fold column"
+                  className="ml-auto grid size-7 place-items-center rounded-md text-[var(--muted)] opacity-0 transition hover:bg-black/5 group-hover:opacity-100 dark:hover:bg-white/10"><ChevronsLeft className="size-4" /></button>
               </header>
-              <div className="grid max-h-[calc(100vh-280px)] grid-cols-[minmax(0,1fr)] content-start gap-2 overflow-y-auto px-2.5 pb-3">
+              <div className="grid max-h-[calc(100vh-300px)] grid-cols-[minmax(0,1fr)] content-start gap-2 overflow-y-auto px-0.5 pb-2">
                 {list.map((p, i) => {
                   const movable = canMove(p);
+                  const people = [...(p.pms ?? []), ...(p.tls ?? [])];
+                  const chips = [p.account_name, p.source_name].filter(Boolean) as string[];
                   return (
                     <Fragment key={p.id}>
-                      {over?.stage === c.id && over?.index === i && dragId && dragId !== p.id && <div className="h-1 rounded bg-[var(--brand)]/50" />}
+                      {over?.stage === c.id && over?.index === i && dragId && dragId !== p.id && <div className="h-1 rounded" style={{ background: tone }} />}
                       <article draggable={movable} onDragStart={(e) => { setDragId(p.id); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => { setDragId(null); setOver(null); }}
                         onDragOver={(e) => { if (!dragId) return; e.preventDefault(); e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setOver({ stage: c.id, index: e.clientY < r.top + r.height / 2 ? i : i + 1 }); }}
                         onClick={() => nav(`/projects/${p.id}`)}
-                        className={cx("min-w-0 cursor-pointer rounded-xl border border-[var(--line)] bg-[var(--card)] px-3 py-2.5 shadow-sm transition hover:border-[var(--brand)]/50", movable && "active:cursor-grabbing", dragId === p.id && "opacity-40")}>
-                        <div className="flex items-start justify-between gap-2">
-                          <h4 className="line-clamp-2 min-w-0 text-[13.5px] font-semibold leading-snug">{p.name}</h4>
-                          {p.status !== "active" && <Pill status={p.status} />}
-                        </div>
+                        className={cx("min-w-0 cursor-pointer rounded-lg border border-[var(--line)] bg-[var(--card)] px-3 py-2.5 shadow-[0_1px_2px_rgba(16,24,40,.06)] transition hover:shadow-[0_4px_12px_-4px_rgba(16,24,40,.18)]", movable && "active:cursor-grabbing", dragId === p.id && "opacity-40")}>
+                        <h4 className="line-clamp-2 text-[13.5px] font-medium leading-snug">{p.name}</h4>
                         {/* Imported projects are often named after the client: only show the client when it adds something. */}
                         {(p.client_name && !norm(p.name).includes(norm(p.client_name))) || p.code ? (
                           <p className="mt-0.5 truncate text-[12px] text-[var(--muted)]">{[p.client_name && !norm(p.name).includes(norm(p.client_name)) ? p.client_name : "", p.code].filter(Boolean).join(" · ")}</p>
                         ) : null}
-                        <div className="mt-2 flex min-w-0 items-center gap-2 text-[12px] text-[var(--muted)]">
-                          {[...(p.pms ?? []), ...(p.tls ?? [])].length > 0 && (
-                            <div className="flex shrink-0 -space-x-1.5">
-                              {[...(p.pms ?? []), ...(p.tls ?? [])].slice(0, 3).map((u: any) => <span key={u.id} title={u.name} className="rounded-full ring-2 ring-[var(--card)]"><Avatar id={u.id} name={u.name} size={22} /></span>)}
-                            </div>
-                          )}
-                          <span className="truncate">{p.is_internal ? "Internal" : p.type === "fixed" ? "Fixed" : p.type === "retainer" ? "Retainer" : "Hourly"}{p.open_tasks > 0 ? ` · ${p.open_tasks} open task${p.open_tasks === 1 ? "" : "s"}` : ""}</span>
+                        <div className="mt-2 flex items-center gap-1.5 text-[12px] text-[var(--muted)]">
+                          <AtSign className="size-3.5 shrink-0" />
+                          {people.length ? (
+                            <span className="flex -space-x-1.5">
+                              {people.slice(0, 3).map((u: any) => <span key={u.id} title={u.name} className="rounded-full ring-2 ring-[var(--card)]"><Avatar id={u.id} name={u.name} size={22} /></span>)}
+                              {people.length > 3 && <span className="grid size-[22px] place-items-center rounded-full bg-[var(--bg)] text-[10px] font-bold ring-2 ring-[var(--card)]">+{people.length - 3}</span>}
+                            </span>
+                          ) : <span>No PM yet</span>}
                           <span className="ml-auto shrink-0 font-semibold tabnum text-[var(--text)]">{hrs(p.logged_minutes)}</span>
+                        </div>
+                        <div className="mt-1.5 flex min-w-0 items-center gap-1.5">
+                          <Tag className="size-3.5 shrink-0 text-[var(--muted)]" />
+                          <span className="flex min-w-0 flex-wrap gap-1">
+                            <Chip text={p.is_internal ? "internal" : p.type === "fixed" ? "fixed" : p.type === "retainer" ? "retainer" : "hourly"} />
+                            {chips.slice(0, 2).map((t) => <Chip key={t} text={t} />)}
+                            {p.open_tasks > 0 && <Chip text={`${p.open_tasks} task${p.open_tasks === 1 ? "" : "s"}`} tone="#64748b" />}
+                            {p.status !== "active" && <Chip text={p.status.replace(/_/g, " ")} tone="#b45309" />}
+                          </span>
                         </div>
                       </article>
                     </Fragment>
                   );
                 })}
-                {over?.stage === c.id && over?.index === list.length && dragId && <div className="h-1 rounded bg-[var(--brand)]/50" />}
+                {over?.stage === c.id && over?.index === list.length && dragId && <div className="h-1 rounded" style={{ background: tone }} />}
                 {all.length > limit && (
                   <button type="button" onClick={() => setShown((m) => ({ ...m, [c.id]: limit + 40 }))}
-                    className="rounded-xl border border-dashed border-[var(--line)] py-2 text-[12.5px] font-semibold text-[var(--muted)] hover:border-[var(--brand)]/50 hover:text-[var(--text)]">
+                    className="rounded-lg py-2 text-[12.5px] font-semibold text-[var(--muted)] hover:bg-black/[.04] hover:text-[var(--text)] dark:hover:bg-white/5">
                     Show 40 more · {(all.length - limit).toLocaleString()} left
                   </button>
                 )}
-                {!list.length && <p className="rounded-xl border border-dashed border-[var(--line)] px-3 py-6 text-center text-[12.5px] text-[var(--muted)]">Drop a project here</p>}
+                {!list.length && <p className="rounded-lg border border-dashed border-[var(--line)] px-3 py-5 text-center text-[12.5px] text-[var(--muted)]">Drop a project here</p>}
+                {canAdd && <Link to="/projects/new" className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] text-[var(--muted)] hover:bg-black/[.04] hover:text-[var(--text)] dark:hover:bg-white/5"><Plus className="size-4" />Add project</Link>}
               </div>
             </section>
           );
