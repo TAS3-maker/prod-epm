@@ -22,7 +22,7 @@ export function RoleReport({ userId, from, to }: { userId: string; from: string;
   return (
     <div className="mb-6 grid gap-5">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-display text-[17px] font-bold">Report for their role</h2>
+        <h2 className="font-display text-[16px] font-bold">Report for their role</h2>
         {d.user.roles.map((r: string) => <span key={r} className="rounded-full bg-[var(--brand-soft)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--brand)] dark:text-white">{r}</span>)}
       </div>
       {d.sections.map((s: any, i: number) => {
@@ -172,7 +172,7 @@ function SalesSection({ s, money }: { s: any; money: (n: number) => string }) {
   return (
     <div className="grid gap-6">
       <div>
-        <h3 className="mb-3 text-[13.5px] font-bold">Projects they brought in</h3>
+        <h3 className="mb-3 text-[13px] font-bold">Projects they brought in</h3>
         <div className="mb-4 grid gap-3 sm:grid-cols-3">
           <Stat label="Projects sold" value={t.projects_sold} sub={`${t.new_projects} new in these dates`} tone={t.new_projects ? "paid" : undefined} />
           <Stat label="Sales calls taken" value={t.projects_called} />
@@ -197,8 +197,8 @@ function SalesSection({ s, money }: { s: any; money: (n: number) => string }) {
       </div>
       <div className="grid gap-5 border-t border-[var(--line)] pt-5 lg:grid-cols-[1.3fr_1fr]">
         <div>
-          <h3 className="mb-3 text-[13.5px] font-bold">Leads</h3>
-          {!hasLeads ? <p className="text-[13.5px] text-[var(--muted)]">No leads in eszy for them yet. Leads, calls and follow-ups show here once they're added under Leads.</p> : (
+          <h3 className="mb-3 text-[13px] font-bold">Leads</h3>
+          {!hasLeads ? <p className="text-[13px] text-[var(--muted)]">No leads in eszy for them yet. Leads, calls and follow-ups show here once they're added under Leads.</p> : (
             <>
               <div className="mb-4 grid gap-3 sm:grid-cols-3">
                 <Stat label="Leads brought" value={t.brought} />
@@ -216,7 +216,7 @@ function SalesSection({ s, money }: { s: any; money: (n: number) => string }) {
         </div>
         {hasLeads ? (
           <div>
-            <h3 className="mb-2 text-[13.5px] font-bold">Recent leads</h3>
+            <h3 className="mb-2 text-[13px] font-bold">Recent leads</h3>
             <ul className="divide-y divide-[var(--line)]">
               {s.recent.map((l: any) => (
                 <li key={l.id} className="flex items-center justify-between gap-2 py-2">
@@ -224,7 +224,7 @@ function SalesSection({ s, money }: { s: any; money: (n: number) => string }) {
                   <Pill status={l.status} />
                 </li>
               ))}
-              {!s.recent.length && <li className="py-3 text-[13.5px] text-[var(--muted)]">No leads yet.</li>}
+              {!s.recent.length && <li className="py-3 text-[13px] text-[var(--muted)]">No leads yet.</li>}
             </ul>
           </div>
         ) : null}

@@ -54,7 +54,7 @@ export function BorderBeam({ duration = 7, from = "var(--brand-2)", to = "var(--
 export function ShimmerButton({ children, className, busy, ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement> & { busy?: boolean }) {
   return (
     <button {...rest} disabled={rest.disabled || busy}
-      className={cx("group relative inline-flex h-11 items-center justify-center gap-2 overflow-hidden rounded-xl px-5 text-[14px] font-semibold text-white bg-brand-gradient neon-ring transition active:scale-[.98] disabled:opacity-60 [&_svg]:size-4", className)}>
+      className={cx("group relative inline-flex h-11 items-center justify-center gap-2 overflow-hidden rounded-xl px-5 text-[13.5px] font-semibold text-white bg-brand-gradient neon-ring transition active:scale-[.98] disabled:opacity-60 [&_svg]:size-4", className)}>
       <span aria-hidden className="absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/35 to-transparent animate-shimmer" />
       <span className="relative inline-flex items-center gap-2">{busy ? "Please wait…" : children}</span>
     </button>

@@ -162,7 +162,7 @@ function ProjectFilters({ type, setType, client, setClient, pm, setPm, source, s
       {open && (
         <div className="absolute right-0 top-11 z-40 w-[min(560px,90vw)] rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4 shadow-[0_24px_60px_-20px_rgba(16,24,40,.35)]">
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-[14px] font-bold">Filters</h3>
+            <h3 className="text-[13.5px] font-bold">Filters</h3>
             {count > 0 && <button type="button" onClick={() => { FIELDS.forEach((f) => f.clear()); setExtra([]); }} className="text-[13px] font-semibold text-[var(--brand)] hover:underline dark:text-white">Clear all</button>}
           </div>
           <div className="grid gap-2 rounded-xl bg-[var(--bg)] p-2.5">
@@ -182,7 +182,7 @@ function ProjectFilters({ type, setType, client, setClient, pm, setPm, source, s
                 <div className="absolute left-0 top-10 z-10 w-64 rounded-xl border border-[var(--line)] bg-[var(--card)] p-2 shadow-lg">
                   <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" className="mb-1 h-9" aria-label="Search filters" />
                   {left.map((f) => (
-                    <button key={f.key} type="button" onClick={() => { setExtra([...extra, f.key]); setAdding(false); }} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13.5px] hover:bg-[var(--bg)] [&>svg]:size-4 [&>svg]:text-[var(--muted)]">{f.icon}{f.label}</button>
+                    <button key={f.key} type="button" onClick={() => { setExtra([...extra, f.key]); setAdding(false); }} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] hover:bg-[var(--bg)] [&>svg]:size-4 [&>svg]:text-[var(--muted)]">{f.icon}{f.label}</button>
                   ))}
                   {!left.length && <p className="px-2.5 py-2 text-[13px] text-[var(--muted)]">Nothing matches.</p>}
                 </div>
@@ -263,7 +263,7 @@ function ProjectGroups({ rows, loading, groupBy, setGroupBy, moneyOn, pmoney, ca
                     </div>
                     {g.items.slice(0, limit).map((p) => (
                       <div key={p.id} role="link" tabIndex={0} onClick={() => onOpen(p)} onKeyDown={(e) => { if (e.key === "Enter") onOpen(p); }}
-                        className={cx(grid, "cursor-pointer border-t border-[var(--line)] px-4 py-2.5 text-[13.5px] hover:bg-[var(--bg)] focus:bg-[var(--bg)] focus:outline-none")} style={{ borderLeft: `3px solid ${g.tone}` }}>
+                        className={cx(grid, "cursor-pointer border-t border-[var(--line)] px-4 py-2.5 text-[13px] hover:bg-[var(--bg)] focus:bg-[var(--bg)] focus:outline-none")} style={{ borderLeft: `3px solid ${g.tone}` }}>
                         <span className="flex min-w-0 items-center gap-2.5 pl-1">
                           <span className="size-2 shrink-0 rounded-full" style={{ background: g.tone }} />
                           <span className="min-w-0"><span className="block truncate font-semibold" title={p.name}>{p.name}</span><span className="block truncate text-[12px] text-[var(--muted)]">{[p.code, p.client_name].filter(Boolean).join(" · ")}</span></span>
@@ -339,11 +339,11 @@ export function ProjectDetail() {
       {/* Project header: one compact row. Status, stage, people, hours and details live in the sidebar beside the work. */}
       <section className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3.5">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl font-display text-[14px] font-bold text-white" style={{ background: toneFor(p.client_name ?? p.name) }}>
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl font-display text-[13.5px] font-bold text-white" style={{ background: toneFor(p.client_name ?? p.name) }}>
             {(p.code || p.name).replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase()}
           </span>
           <div className="min-w-0">
-            <h1 className="truncate text-[18px] font-bold leading-tight tracking-[-0.02em]" title={p.name}>{p.name}</h1>
+            <h1 className="truncate text-[16px] font-bold leading-tight tracking-[-0.02em]" title={p.name}>{p.name}</h1>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-[var(--muted)]">
               <Link to={`/clients/${p.client_id}`} className="inline-flex items-center gap-1.5 font-semibold text-[var(--text)] hover:underline"><Building2 className="size-3.5 text-[var(--muted)]" />{p.client_name}</Link>
               <span>·</span><span>{p.is_internal ? "Internal project" : typeLabel(p)}</span>
@@ -418,7 +418,7 @@ export function ProjectDetail() {
 
       {tab === "billing" && (
         <Card title="Billing lines" actions={billing ? <Button size="sm" variant="secondary" onClick={() => setModal("line")}><Plus />Add billing line</Button> : undefined}>
-          <p className="mb-3 text-[13.5px] text-[var(--muted)]">Each line is what the client agreed: these hours{moneyOn ? ", for this amount" : ""}, by this date. Approved hours fill the lines in order. Lines at 0 are non-billable.</p>
+          <p className="mb-3 text-[13px] text-[var(--muted)]">Each line is what the client agreed: these hours{moneyOn ? ", for this amount" : ""}, by this date. Approved hours fill the lines in order. Lines at 0 are non-billable.</p>
           <Table head={["Line", "Hours", "Used", ...(moneyOn ? ["Amount", "Invoice"] : []), "Date", "Kind", ""]} empty="No billing lines yet.">
             {p.billingLines.map((l: any) => (
               <tr key={l.id}>
@@ -494,11 +494,11 @@ export function TeamDrawer({ open, onClose, project: p, onDone, canSetTl }: { op
       <div className="grid gap-5">
         <Field label="Project Managers" info="Plan the work and assign Team Leads. The first one is the main PM." hint={!canSetPm ? "Admin, Billing Manager or Sales assign Project Managers." : undefined}>
           {canSetPm ? <MultiSelect value={v.pmIds} onChange={(x) => setF({ ...v, pmIds: x, tlIds: v.tlIds.filter((t: string) => !x.includes(t)), memberIds: v.memberIds.filter((t: string) => !x.includes(t)) })} options={people} placeholder="Add a Project Manager" />
-            : <div className="text-[14px]">{v.pmIds.map(name).join(", ") || "None"}</div>}
+            : <div className="text-[13.5px]">{v.pmIds.map(name).join(", ") || "None"}</div>}
         </Field>
         <Field label="Team Leads" info="Assign members and approve their sheets for this project." hint={!canSetTl ? "Admin, Billing Manager or Sales assign Team Leads." : undefined}>
           {canSetTl ? <MultiSelect value={v.tlIds} onChange={(x) => setF({ ...v, tlIds: x, memberIds: v.memberIds.filter((t: string) => !x.includes(t)) })} options={people.filter((o) => !v.pmIds.includes(o.value))} placeholder="Add a Team Lead" />
-            : <div className="text-[14px]">{v.tlIds.map(name).join(", ") || "None"}</div>}
+            : <div className="text-[13.5px]">{v.tlIds.map(name).join(", ") || "None"}</div>}
         </Field>
         <Field label="Employees" hint="They can log hours on this project."><MultiSelect value={v.memberIds} onChange={(x) => setF({ ...v, memberIds: x })} options={people.filter((o) => !v.tlIds.includes(o.value) && !v.pmIds.includes(o.value))} placeholder="Search and add people" /></Field>
         <ErrorNote error={act.err} />
@@ -536,7 +536,7 @@ function ProjectEditDrawer({ open, onClose, project: p, onDone }: { open: boolea
         <Field label="Tags" hint="Press Enter to add a tag.">
           <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[var(--line)] p-1.5">
             {v.tags.map((t: string) => <span key={t} className="inline-flex items-center gap-1 rounded-md bg-black/5 px-2 py-0.5 text-[13px] dark:bg-white/10">#{t}<button aria-label={`Remove ${t}`} onClick={() => setF({ ...v, tags: v.tags.filter((x: string) => x !== t) })}>×</button></span>)}
-            <input value={tag} onChange={(e) => setTag(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && tag.trim()) { e.preventDefault(); setF({ ...v, tags: [...new Set([...v.tags, tag.trim().toLowerCase()])] }); setTag(""); } }} className="min-w-24 flex-1 bg-transparent px-1 text-[14px] outline-none" placeholder="e.g. shopify" />
+            <input value={tag} onChange={(e) => setTag(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && tag.trim()) { e.preventDefault(); setF({ ...v, tags: [...new Set([...v.tags, tag.trim().toLowerCase()])] }); setTag(""); } }} className="min-w-24 flex-1 bg-transparent px-1 text-[13.5px] outline-none" placeholder="e.g. shopify" />
           </div>
         </Field>
         <Checkbox label="Internal project" hint="Company work (training, hiring, meetings). Its hours count as in-house, never billable." checked={v.isInternal} onChange={(x) => setF({ ...v, isInternal: x })} />
@@ -564,7 +564,7 @@ function TaskBoard({ project, onChange }: { project: any; onChange: () => void }
       {b && b.cap === null && (
         <section className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-[var(--brand)]/40 bg-[var(--brand-soft)]/40 p-4">
           <div>
-            <h3 className="text-[14px] font-bold">Set this project's hours first</h3>
+            <h3 className="text-[13.5px] font-bold">Set this project's hours first</h3>
             <p className="text-[12.5px] text-[var(--muted)]">Tasks are made from the project's hours: e.g. 50 h split into 5 tasks of 10 h. Set them in the project's details (the client hour cap, or "Project hours for tasks").</p>
           </div>
           {b.canAddHours ? <LinkButton size="sm" to={`/projects/${project.id}/edit`}><Pencil />Edit project</LinkButton> : <span className="text-[12.5px] text-[var(--muted)]">Ask the project's PM to set them.</span>}
@@ -574,7 +574,7 @@ function TaskBoard({ project, onChange }: { project: any; onChange: () => void }
         <section className="mb-4 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-[14px] font-bold">Hours split into tasks</h3>
+              <h3 className="text-[13.5px] font-bold">Hours split into tasks</h3>
               <p className="text-[12.5px] text-[var(--muted)]">Each task gets part of the project's {hrs(b.cap)}. People can only log a task's hours up to what it was given.</p>
             </div>
 
@@ -610,7 +610,7 @@ function TaskBoard({ project, onChange }: { project: any; onChange: () => void }
                 <div className="grid gap-2">
                   {list.map((t: any) => (
                     <button key={t.id} onClick={() => setOpen(t)} className="rounded-lg border border-[var(--line)] bg-[var(--card)] p-3 text-left shadow-sm hover:border-[var(--brand)]/50">
-                      <div className={cx("line-clamp-3 text-[13.5px] font-semibold leading-snug", t.status === "done" && "text-[var(--muted)] line-through")}>{t.title}</div><div className="mt-1.5"><Pill status={t.priority}>{t.priority}</Pill></div>
+                      <div className={cx("line-clamp-3 text-[13px] font-semibold leading-snug", t.status === "done" && "text-[var(--muted)] line-through")}>{t.title}</div><div className="mt-1.5"><Pill status={t.priority}>{t.priority}</Pill></div>
                       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--muted)]">
                         <span>{t.assignee_name ?? "Unassigned"}</span>
                         {t.due_date && <span className={cx("inline-flex items-center gap-1", t.status !== "done" && t.due_date < new Date().toISOString().slice(0, 10) && "font-semibold text-[#9c3a19]")}><CalendarClock className="size-3" />{fmtDate(t.due_date, { day: "numeric", month: "short" })}</span>}
@@ -679,16 +679,16 @@ function TaskDrawer({ task, project, onClose, onDone }: { task: any; project: an
             hint={budget.data?.cap != null ? `${hrs(budget.data.available)} of the project's ${hrs(budget.data.cap)} left to give out` : "Set the project's hours first; tasks share them out."}>
             <HoursInput value={v.estimatedMinutes} onChange={(m) => setF({ ...v, estimatedMinutes: m })} />
           </Field>
-          {task?.id && <Field label="Logged so far"><div className="flex h-10 items-center text-[14px] font-semibold tabnum">{hrs(task.logged_minutes)}{task.estimated_minutes ? <span className="ml-1 font-normal text-[var(--muted)]">of {hrs(task.estimated_minutes)}</span> : null}</div></Field>}
+          {task?.id && <Field label="Logged so far"><div className="flex h-10 items-center text-[13.5px] font-semibold tabnum">{hrs(task.logged_minutes)}{task.estimated_minutes ? <span className="ml-1 font-normal text-[var(--muted)]">of {hrs(task.estimated_minutes)}</span> : null}</div></Field>}
         </div>
         {budget.data && budget.data.cap === null && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f0a531]/50 bg-[#fdf3e1] px-4 py-3 text-[13.5px] text-[#6b4100] dark:bg-[#7d4c00]/20 dark:text-[#f5c879]">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f0a531]/50 bg-[#fdf3e1] px-4 py-3 text-[13px] text-[#6b4100] dark:bg-[#7d4c00]/20 dark:text-[#f5c879]">
             <span><b>Hours balance is 0.</b> This project has no hours to share out yet.</span>
             {budget.data.canAddHours ? <LinkButton size="sm" variant="secondary" to={`/projects/${project.id}/edit`}><Pencil />Set hours in Edit project</LinkButton> : <span className="text-[12.5px]">Ask the project's PM to set them.</span>}
           </div>
         )}
         {budget.data?.cap != null && (!budget.data.available || (v.estimatedMinutes ?? 0) > budget.data.available) && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f0a531]/50 bg-[#fdf3e1] px-4 py-3 text-[13.5px] text-[#6b4100] dark:bg-[#7d4c00]/20 dark:text-[#f5c879]">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f0a531]/50 bg-[#fdf3e1] px-4 py-3 text-[13px] text-[#6b4100] dark:bg-[#7d4c00]/20 dark:text-[#f5c879]">
             <span>{!budget.data.available ? <><b>Hours balance is 0.</b> All of the project's {hrs(budget.data.cap)} is given to tasks already.</> : <><b>Only {hrs(budget.data.available)} left</b> to give out; this task needs {hrs((v.estimatedMinutes ?? 0) - budget.data.available)} more.</>}</span>
             {budget.data.canAddHours ? <LinkButton size="sm" variant="secondary" to={`/projects/${project.id}/edit`}><Pencil />Add hours in Edit project</LinkButton> : <span className="text-[12.5px]">{budget.data.source === "budget" ? "Ask the project's PM to add hours." : "Ask the Billing Manager to add extra hours."}</span>}
           </div>
@@ -707,7 +707,7 @@ function TaskDrawer({ task, project, onClose, onDone }: { task: any; project: an
         <ErrorNote error={act.err} />
         {task?.id && (
           <div className="border-t border-[var(--line)] pt-4">
-            <h3 className="text-[14px] font-bold">Task activity</h3>
+            <h3 className="text-[13.5px] font-bold">Task activity</h3>
             <p className="mb-3 text-[13px] text-[var(--muted)]">What people wrote on their sheets for this task, who approved them, changes and comments.</p>
             <ProjectActivityFeed project={project} taskId={task.id} />
           </div>
@@ -812,7 +812,7 @@ function BillingSettingsModal({ open, onClose, project: p, currency, onDone }: {
         {p.type === "hourly" && (
           <div className="rounded-2xl border border-[var(--line)] p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div><h3 className="text-[14px] font-bold">Invoicing</h3><p className="text-[12.5px] text-[var(--muted)]">{p.billing_type === "prepaid" ? "Prepaid hours are invoiced at the start of each period." : "Approved hours are invoiced after each period."}</p></div>
+              <div><h3 className="text-[13.5px] font-bold">Invoicing</h3><p className="text-[12.5px] text-[var(--muted)]">{p.billing_type === "prepaid" ? "Prepaid hours are invoiced at the start of each period." : "Approved hours are invoiced after each period."}</p></div>
               <div className="w-48"><Choose aria-label="Invoicing" value={v.invoicing} onChange={(x) => setF({ ...v, invoicing: x })} options={[["one_time", "One-time"], ["recurring", "Recurring"]]} /></div>
             </div>
             {recurring ? <InvoiceScheduleFields value={schedule} onChange={setSch} capPeriod={v.billingPeriod} prepaid={p.billing_type === "prepaid"} />
@@ -929,7 +929,7 @@ function ProjectProperties({ p, money, moneyOn, amPm, canTeam, canStatus, pms, t
         </Prop>}
         <Prop icon={<Tag />} color="#db2777" label="Tags"><span className="flex flex-wrap gap-1">{chips.map((t) => <Chip key={t} text={t} big />)}</span></Prop>
       </div>
-      <button type="button" onClick={() => setFields(!fields)} className="mt-3 flex items-center gap-1.5 text-[14px] font-bold" aria-expanded={fields}>
+      <button type="button" onClick={() => setFields(!fields)} className="mt-3 flex items-center gap-1.5 text-[13.5px] font-bold" aria-expanded={fields}>
         {fields ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}Fields<span className="font-normal text-[var(--muted)]">{fieldRows.length}</span>
       </button>
       {fields && <div className="mt-1 grid gap-x-10 pl-5 lg:grid-cols-2">{fieldRows.map(([k, v]) => <Prop key={k} icon={null} label={k}><span className="font-medium">{v}</span></Prop>)}</div>}
@@ -941,7 +941,7 @@ function HeroStat({ label, value, sub, tone }: { label: string; value: string; s
   return (
     <div className="min-w-0">
       <span className="block truncate text-[12.5px] font-medium text-[var(--muted)]">{label}</span>
-      <div className={cx("mt-1 whitespace-nowrap text-[17px] font-semibold tracking-[-0.02em] tabnum", tone === "late" && "text-[#b4441f] dark:text-[#f3a98c]")}>{value}</div>
+      <div className={cx("mt-1 whitespace-nowrap text-[16px] font-semibold tracking-[-0.02em] tabnum", tone === "late" && "text-[#b4441f] dark:text-[#f3a98c]")}>{value}</div>
       {sub && <div className="mt-0.5 truncate text-[12px] text-[var(--muted)]">{sub}</div>}
     </div>
   );

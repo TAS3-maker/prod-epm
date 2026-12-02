@@ -99,7 +99,7 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
     a.click();
   };
 
-  if (!days.length) return <Card><p className="py-8 text-center text-[14px] text-[var(--muted)]">{empty}</p></Card>;
+  if (!days.length) return <Card><p className="py-8 text-center text-[13.5px] text-[var(--muted)]">{empty}</p></Card>;
   return (
     <div className={cx("transition-opacity", loading && "opacity-60")}>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[13px] text-[var(--muted)]">
@@ -144,12 +144,12 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
                     <span className="flex w-[220px] min-w-0 shrink-0 items-center gap-2.5">
                       <Avatar id={x.user_id} name={x.user_name ?? ""} size={30} />
                       <span className="min-w-0">
-                        <Link to={`/people/${x.user_id}?tab=timesheet`} onClick={(e) => e.stopPropagation()} className="inline-block max-w-full truncate align-top text-[14px] font-semibold hover:text-[var(--brand)] hover:underline">{x.user_name}</Link>
+                        <Link to={`/people/${x.user_id}?tab=timesheet`} onClick={(e) => e.stopPropagation()} className="inline-block max-w-full truncate align-top text-[13.5px] font-semibold hover:text-[var(--brand)] hover:underline">{x.user_name}</Link>
                         {x.team_name && <span className="block truncate text-[12.5px] text-[var(--muted)]">{x.team_name}</span>}
                       </span>
                     </span>
                   )
-                  : <span className="w-[150px] shrink-0 text-[13.5px] font-semibold">{fmtDate(x.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>}
+                  : <span className="w-[150px] shrink-0 text-[13px] font-semibold">{fmtDate(x.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>}
                 <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-[12.5px] text-[var(--muted)]">
                   <span>{count} {count === 1 ? "entry" : "entries"}</span>
                   {canAct && x.entries.some((e) => e.review) && (
@@ -158,9 +158,9 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
                   {[...byKind].map(([k, m]) => <span key={k} className={cx("rounded-md px-1.5 py-0.5 font-semibold", KIND_CHIP[k] ?? KIND_CHIP.billable)}>{kindLabel(k)} {hrs(m)}</span>)}
                   {x.wfh && <Pill status="wfh">WFH</Pill>}
                 </span>
-                {showPerson && <span className="whitespace-nowrap text-[13.5px] font-semibold">{fmtDate(x.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>}
+                {showPerson && <span className="whitespace-nowrap text-[13px] font-semibold">{fmtDate(x.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>}
                 <span className="inline-flex items-center gap-2 whitespace-nowrap text-[13px] text-[var(--muted)]"><span className={cx("size-2 rounded-full", STATUS_DOT[x.status ?? "draft"] ?? STATUS_DOT.draft)} />{dayStatus(x)}</span>
-                <span className="whitespace-nowrap text-[15px] font-bold tabnum">{hrs(x.minutes)}</span>
+                <span className="whitespace-nowrap text-[14px] font-bold tabnum">{hrs(x.minutes)}</span>
                 {(canAct || extra) && (
                   <span className="inline-flex gap-1" onClick={(e) => e.stopPropagation()}>
                     {extra?.(x)}
@@ -179,21 +179,21 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
                       return (
                         <li key={r.id} className="grid gap-x-5 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_auto]">
                           <div className="min-w-0">
-                            <Link to={`/projects/${r.project_id}`} className="block truncate text-[14px] font-semibold hover:underline">{r.project_name}</Link>
+                            <Link to={`/projects/${r.project_id}`} className="block truncate text-[13.5px] font-semibold hover:underline">{r.project_name}</Link>
                             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12.5px]">
                               <span className={cx("rounded-md px-1.5 py-0.5 font-semibold", KIND_CHIP[r.category ?? "billable"] ?? KIND_CHIP.billable)}>{kindLabel(r.category)}</span>
                               {r.activity && norm(r.activity) !== norm(kindLabel(r.category)) && <span className="text-[var(--muted)]">{r.activity}</span>}
                               {r.offline && <Pill status="amber">{r.offline_reason ? `Offline: ${r.offline_reason}` : "Offline"}</Pill>}
                             </div>
                           </div>
-                          <div className="min-w-0 text-[13.5px]">
+                          <div className="min-w-0 text-[13px]">
                             {r.description?.trim() ? <ClampText text={r.description} /> : <p className="italic text-[var(--muted)]">No notes</p>}
                             {r.task && <p className="mt-0.5 truncate text-[12.5px] text-[var(--muted)]">Task: {r.task}</p>}
                             {x.status !== "approved" && <div className="mt-1"><ReviewBadge e={r} /></div>}
                           </div>
                           <div className="flex items-start justify-between gap-3 sm:flex-col sm:items-end">
                             <span className="inline-flex items-center gap-3">
-                              <b className="text-[14px] tabnum">{hrs(r.minutes)}</b>
+                              <b className="text-[13.5px] tabnum">{hrs(r.minutes)}</b>
                               {canAct && <EntryReviewButtons e={r} busy={er.busy} onReview={er.review} />}
                             </span>
                             {r.invoice_state !== undefined && <Pill status={ist}>{ilabel}</Pill>}

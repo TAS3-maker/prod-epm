@@ -34,7 +34,7 @@ export function DeactivateButton({ user, size = "sm", iconOnly, onDone }: { user
         footer={<><Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
           <Button variant="danger" busy={!!act.busy} onClick={async () => { if (await act.run(() => post(`/users/${user.id}/deactivate`, f), `${user.name} is deactivated`)) { setOpen(false); refresh(); onDone?.(); } }}><UserX />Deactivate</Button></>}>
         <div className="grid gap-4">
-          <p className="rounded-xl bg-[var(--bg)] p-3 text-[13.5px] text-[var(--muted)]">They're signed out everywhere straight away and can't sign in. They stop showing in pickers, approvals and your seat count. Their sheets, hours, invoices and history stay, and you can reactivate them later.</p>
+          <p className="rounded-xl bg-[var(--bg)] p-3 text-[13px] text-[var(--muted)]">They're signed out everywhere straight away and can't sign in. They stop showing in pickers, approvals and your seat count. Their sheets, hours, invoices and history stay, and you can reactivate them later.</p>
           <Field label="Last working day"><Input type="date" value={f.lastWorkingDay} onChange={(e) => setF({ ...f, lastWorkingDay: e.target.value })} /></Field>
           <Field label="Reason" hint="Kept in their change history. Optional."><Textarea value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="e.g. Resigned, contract ended" /></Field>
           <Checkbox label="Also take them off every project team" checked={f.removeFromProjects} onChange={(v) => setF({ ...f, removeFromProjects: v })} hint="Their past hours on those projects stay." />

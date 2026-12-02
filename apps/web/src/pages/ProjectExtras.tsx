@@ -41,7 +41,7 @@ export function ProjectActivity({ project, notesOnly = false }: { project: any; 
                   {(n.created_by === me!.user.id || can("projects.manage")) && <button aria-label="Delete note" onClick={async () => { await del(`/notes/${n.id}`); refresh(); }}><Trash2 className="size-3.5" /></button>}
                 </span>
               </div>
-              {n.body && <RichText className="mt-1 text-[14px]" text={n.body} />}
+              {n.body && <RichText className="mt-1 text-[13.5px]" text={n.body} />}
               <div className="mt-1 text-[12px] text-[var(--muted)]">{n.author} · {new Date(n.updated_at).toLocaleDateString()}</div>
             </li>
           ))}
@@ -68,7 +68,7 @@ export function ProjectAbout({ project: p, onChange }: { project: any; onChange:
             <Field label="Source"><SourcePicker disabled={!edit} value={v.sourceId} onChange={(x) => setF({ ...v, sourceId: x, accountId: null })} /></Field>
             <Field label="Account" hint="e.g. the Upwork profile the contract is on"><AccountPicker disabled={!edit} value={v.accountId} sourceId={v.sourceId} onChange={(x) => setF({ ...v, accountId: x })} /></Field>
           </div>
-          <Field label="Communication channels">{edit ? <ChannelPicker value={v.communicationTypeIds} onChange={(x) => setF({ ...v, communicationTypeIds: x })} /> : <div className="text-[14px]">{p.communication_types?.join(", ") || "—"}</div>}</Field>
+          <Field label="Communication channels">{edit ? <ChannelPicker value={v.communicationTypeIds} onChange={(x) => setF({ ...v, communicationTypeIds: x })} /> : <div className="text-[13.5px]">{p.communication_types?.join(", ") || "—"}</div>}</Field>
           <Checkbox label="Allow offline hours" hint="Hours worked but not tracked in the client's tracker, with a reason" checked={v.allowOfflineHours} onChange={(x) => edit && setF({ ...v, allowOfflineHours: x })} />
           <ErrorNote error={err} />
           {edit && <div><Button disabled={!f} onClick={async () => { setErr(null); try { await put(`/projects/${p.id}`, v); setF(null); toast("Saved"); onChange(); } catch (e) { setErr(e); } }}>Save</Button></div>}
@@ -85,7 +85,7 @@ export function ProjectAbout({ project: p, onChange }: { project: any; onChange:
             <Button disabled={!tr.label} onClick={async () => { await post(`/projects/${p.id}/trackers`, tr); setTr({ label: "", externalId: "" }); onChange(); }}>Add</Button></div>}
         </Card>
         <Card title="Tracked and offline hours">
-          <div className="grid grid-cols-2 gap-3 text-[14px]">
+          <div className="grid grid-cols-2 gap-3 text-[13.5px]">
             <div><div className="text-[var(--muted)]">Tracked outside eszy</div><div className="text-xl font-bold tabnum">{formatMinutes(p.hoursSplit.tracked)}</div></div>
             <div><div className="text-[var(--muted)]">Offline</div><div className="text-xl font-bold tabnum">{formatMinutes(p.hoursSplit.offline)}</div></div>
           </div>
@@ -123,7 +123,7 @@ export function ProjectOnboarding({ project: p, canEdit, onChange }: { project: 
       </div>
       <ul className="mt-4 grid gap-1 sm:grid-cols-2">
         {ob.items.map((i) => (
-          <li key={i.key} className="text-[14px]">
+          <li key={i.key} className="text-[13.5px]">
             {i.auto || !canEdit ? (
               <span className="flex items-start gap-2.5 py-1.5">
                 <span className={cx("mt-0.5 grid size-5 shrink-0 place-items-center rounded-md text-[11px] font-bold", i.done ? "bg-[#e2f3ea] text-[#17623f] dark:bg-[#17623f]/30 dark:text-[#8fd8b2]" : "ring-1 ring-[var(--line)]")}>{i.done ? "✓" : ""}</span>

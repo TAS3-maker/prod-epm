@@ -170,7 +170,7 @@ function Companies() {
       <Input placeholder="Search name or address" value={search} onChange={(e) => setSearch(e.target.value)} className="mb-4 max-w-sm" />
       <Table head={["Company", "Address", "Plan", "Seats", "Renews", "Status"]} empty="No companies yet.">
         {(q.data ?? []).map((t) => (
-          <tr key={t.id}><td><NavLink to={`/companies/${t.id}`} className="font-semibold hover:underline">{t.name}</NavLink></td><td className="text-[14px]">{t.slug}</td><td>{t.plan_name}</td><td className="tabnum">{t.seats}</td>
+          <tr key={t.id}><td><NavLink to={`/companies/${t.id}`} className="font-semibold hover:underline">{t.name}</NavLink></td><td className="text-[13.5px]">{t.slug}</td><td>{t.plan_name}</td><td className="tabnum">{t.seats}</td>
             <td className="whitespace-nowrap">{t.status === "trial" ? `Trial to ${new Date(t.trial_ends_at).toLocaleDateString()}` : t.current_period_end ? new Date(t.current_period_end).toLocaleDateString() : "—"}</td><td><Pill status={t.status} /></td></tr>
         ))}
       </Table>
@@ -276,7 +276,7 @@ function Plans() {
       <PageHeader title="Plans" sub="Plans are built from features. A price of 0 shows Contact sales instead of online payment." actions={<Button onClick={() => setEdit({ code: "", name: "", description: "", sort: 10, priceMonthMinor: 0, priceYearMinor: 0, currency: "USD", maxUsers: null, maxProjects: null, rateLimitPerMinute: 600, public: true, active: true, features: [] })}>New plan</Button>} />
       <Table head={["Plan", "Features", "Per user / month", "Per user / year", "Companies", ""]}>
         {(q.data ?? []).map((p) => (
-          <tr key={p.id}><td className="font-semibold">{p.name} {!p.active && <Pill status="ended">Hidden</Pill>}</td><td className="text-[14px]">{p.features.map((f: string) => (FEATURES as any)[f]).join(", ")}</td>
+          <tr key={p.id}><td className="font-semibold">{p.name} {!p.active && <Pill status="ended">Hidden</Pill>}</td><td className="text-[13.5px]">{p.features.map((f: string) => (FEATURES as any)[f]).join(", ")}</td>
             <td className="tabnum">{p.price_month_minor ? `${(p.price_month_minor / 100).toFixed(2)} ${p.currency}` : "Contact sales"}</td><td className="tabnum">{p.price_year_minor ? `${(p.price_year_minor / 100).toFixed(2)} ${p.currency}` : "—"}</td><td className="tabnum">{p.tenant_count}</td>
             <td className="text-right"><Button size="sm" variant="ghost" onClick={() => setEdit({ id: p.id, code: p.code, name: p.name, description: p.description, sort: p.sort, priceMonthMinor: p.price_month_minor, priceYearMinor: p.price_year_minor, currency: p.currency, maxUsers: p.max_users, maxProjects: p.max_projects, rateLimitPerMinute: p.rate_limit_per_minute, public: p.public, active: p.active, features: p.features })}>Edit</Button></td></tr>
         ))}

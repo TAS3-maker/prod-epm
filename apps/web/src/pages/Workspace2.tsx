@@ -56,7 +56,7 @@ function Standups() {
       </Card>
       <div>
         <div className="mb-3 flex items-center justify-between gap-2">
-          {can("standup.view_all") ? <Segmented<"team" | "all"> value={scope} onChange={setScope} options={[{ id: "team", label: "My team" }, { id: "all", label: "Everyone" }]} /> : <span className="text-[14px] font-semibold">My team</span>}
+          {can("standup.view_all") ? <Segmented<"team" | "all"> value={scope} onChange={setScope} options={[{ id: "team", label: "My team" }, { id: "all", label: "Everyone" }]} /> : <span className="text-[13.5px] font-semibold">My team</span>}
           <span className="text-[13px] text-[var(--muted)]">{others.filter((p: any) => p.id).length} of {others.length} written · {others.filter((p: any) => p.blockers).length} blocked</span>
         </div>
         {q.isLoading ? <Spinner /> : !others.length ? <Empty title="No one else in your team yet" /> : (
@@ -67,7 +67,7 @@ function Standups() {
                   <div><b>{p.name}</b><div className="text-[12.5px] text-[var(--muted)]">{p.team ?? "No team"}{p.updated_at && ` · ${fmtDateTime(p.updated_at)}`}</div></div>
                   <span className="ml-auto">{!p.id ? <Pill status="none">Not written</Pill> : p.blockers ? <Pill status="high">Blocked</Pill> : null}</span></div>
                 {p.id && (
-                  <dl className="grid gap-3 text-[14px] sm:grid-cols-3">
+                  <dl className="grid gap-3 text-[13.5px] sm:grid-cols-3">
                     <div><dt className="text-[12.5px] font-semibold text-[var(--muted)]">Yesterday</dt><dd className="mt-0.5">{p.yesterday ? <RichText text={p.yesterday} /> : "—"}</dd></div>
                     <div><dt className="text-[12.5px] font-semibold text-[var(--muted)]">Today</dt><dd className="mt-0.5">{p.today ? <RichText text={p.today} /> : "—"}</dd></div>
                     <div><dt className="text-[12.5px] font-semibold text-[var(--muted)]">Blockers</dt><dd className={cx("mt-0.5", p.blockers && "font-semibold text-[#9c3a19]")}>{p.blockers ? <RichText text={p.blockers} /> : "None"}</dd></div>
@@ -131,11 +131,11 @@ function MorningReport() {
                   {CATS.map((c) => p[c.key].length > 0 && (
                     <div key={c.key} className={cx("rounded-lg border-l-4 bg-[var(--bg)] p-3")} style={{ borderLeftColor: c.color }}>
                       <div className="mb-1 text-[12.5px] font-bold">{c.key === "no_work" ? "Others / no work / R&D" : c.label}</div>
-                      <ul className="grid gap-1 text-[13.5px]">{p[c.key].map((r: any, i: number) => <li key={i} className="flex justify-between gap-3"><span><b>{r.project_name}</b>{r.activity && <span className="text-[var(--muted)]">, {r.activity}</span>}{r.notes && <span className="block text-[12.5px] text-[var(--muted)]">{plainText(r.notes)}</span>}</span><span className="shrink-0 tabnum">{formatMinutes(r.minutes)}</span></li>)}</ul>
+                      <ul className="grid gap-1 text-[13px]">{p[c.key].map((r: any, i: number) => <li key={i} className="flex justify-between gap-3"><span><b>{r.project_name}</b>{r.activity && <span className="text-[var(--muted)]">, {r.activity}</span>}{r.notes && <span className="block text-[12.5px] text-[var(--muted)]">{plainText(r.notes)}</span>}</span><span className="shrink-0 tabnum">{formatMinutes(r.minutes)}</span></li>)}</ul>
                     </div>
                   ))}
-                  {plan(p.user_id)?.today && <p className="text-[13.5px]"><b>Today:</b> {plan(p.user_id).today}</p>}
-                  {plan(p.user_id)?.blockers && <p className="text-[13.5px] font-semibold text-[#9c3a19]">Blocked: {plan(p.user_id).blockers}</p>}
+                  {plan(p.user_id)?.today && <p className="text-[13px]"><b>Today:</b> {plan(p.user_id).today}</p>}
+                  {plan(p.user_id)?.blockers && <p className="text-[13px] font-semibold text-[#9c3a19]">Blocked: {plan(p.user_id).blockers}</p>}
                 </div>
               </Card>
             ))}
@@ -257,8 +257,8 @@ function Inventory() {
               ["Vendor", history.vendor], ["Bought", fmtDate(history.purchased_on)], ["Warranty until", fmtDate(history.warranty_ends_on)], ["With", history.assigned_name ?? "In stock"],
             ]} />
             <div>
-              <h3 className="mb-3 text-[14px] font-bold">Who had it</h3>
-              {hist.isLoading ? <Spinner /> : !(hist.data ?? []).length ? <p className="text-[14px] text-[var(--muted)]">Never assigned.</p> : (
+              <h3 className="mb-3 text-[13.5px] font-bold">Who had it</h3>
+              {hist.isLoading ? <Spinner /> : !(hist.data ?? []).length ? <p className="text-[13.5px] text-[var(--muted)]">Never assigned.</p> : (
                 <ol className="relative ml-3 border-l-2 border-[var(--line)]">
                   {(hist.data ?? []).map((h: any, i: number) => {
                     const days = Math.max(1, Math.round((new Date(h.returned_on ?? new Date()).getTime() - new Date(h.assigned_on).getTime()) / 86400000));
@@ -268,7 +268,7 @@ function Inventory() {
                         <div className="flex items-center justify-between gap-2"><b>{h.user_name}</b>{!h.returned_on && <Pill status="active">Has it now</Pill>}</div>
                         <p className="text-[13px] text-[var(--muted)]">{fmtDate(h.assigned_on)} – {h.returned_on ? fmtDate(h.returned_on) : "today"} · {days} day{days === 1 ? "" : "s"}</p>
                         {h.returned_on && h.condition_on_return && <p className="mt-1 text-[13px]">Returned in <b>{h.condition_on_return}</b> condition</p>}
-                        {h.notes && <RichText className="mt-1 rounded-lg bg-[var(--bg)] px-3 py-2 text-[13.5px]" text={h.notes} />}
+                        {h.notes && <RichText className="mt-1 rounded-lg bg-[var(--bg)] px-3 py-2 text-[13px]" text={h.notes} />}
                       </motion.li>
                     );
                   })}
@@ -296,7 +296,7 @@ function Mine() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {mine.map((a) => (
             <Card key={a.id} title={a.name} sub={[a.brand, a.category].filter(Boolean).join(" · ")} actions={<Pill status={a.condition} />}>
-              <dl className="grid grid-cols-2 gap-3 text-[13.5px]">
+              <dl className="grid grid-cols-2 gap-3 text-[13px]">
                 <div><dt className="text-[12px] text-[var(--muted)]">Serial</dt><dd className="font-medium">{a.serial_number || "—"}</dd></div>
                 <div><dt className="text-[12px] text-[var(--muted)]">With you since</dt><dd className="font-medium">{fmtDate(a.assigned_on)}</dd></div>
                 <div><dt className="text-[12px] text-[var(--muted)]">Warranty</dt><dd className="font-medium">{a.warranty_ends_on ? `Until ${fmtDate(a.warranty_ends_on)}` : "—"}</dd></div>

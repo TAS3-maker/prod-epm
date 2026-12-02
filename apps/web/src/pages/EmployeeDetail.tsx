@@ -61,7 +61,7 @@ export function EmployeeDetail() {
           {can("users.manage") && <DeactivateButton user={u} />}
           {can("users.manage") && <Button size="sm" onClick={() => setEdit(true)}><Pencil />Edit</Button>}
         </>} />
-      {u.status === "disabled" && <div className="mb-5 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-4 py-3 text-[13.5px] text-[var(--muted)]"><b className="text-[var(--text)]">Deactivated</b>{u.last_working_day ? ` · last working day ${fmtDate(u.last_working_day)}` : ""}{u.deactivated_reason ? ` · ${u.deactivated_reason}` : ""}. They can't sign in. Their history is kept.</div>}
+      {u.status === "disabled" && <div className="mb-5 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-4 py-3 text-[13px] text-[var(--muted)]"><b className="text-[var(--text)]">Deactivated</b>{u.last_working_day ? ` · last working day ${fmtDate(u.last_working_day)}` : ""}{u.deactivated_reason ? ` · ${u.deactivated_reason}` : ""}. They can't sign in. Their history is kept.</div>}
       <AccessEditor userId={u.id} open={access} onClose={() => setAccess(false)} />
 
       <Tabs value={tab} onChange={(t) => setParams({ tab: t })} tabs={[
@@ -79,7 +79,7 @@ export function EmployeeDetail() {
           {fills && d.rate && <RateStrip rate={d.rate} />}
           <RoleReport userId={u.id} from={range.from} to={range.to} />
           {d.stats ? <HourCards s={d.stats} /> : (
-            <p className="mb-6 rounded-xl border border-dashed border-[var(--line)] px-4 py-3 text-[13.5px] text-[var(--muted)]">
+            <p className="mb-6 rounded-xl border border-dashed border-[var(--line)] px-4 py-3 text-[13px] text-[var(--muted)]">
               {u.name.split(" ")[0]} doesn't fill a daily timesheet, so there are no expected hours or unfilled days for them. Their report above follows their role.
               {can("roles.manage") && " If they do log hours, switch on “Fills a daily timesheet” under Permissions."}
             </p>
@@ -110,7 +110,7 @@ export function EmployeeDetail() {
               <div className="mt-4 grid gap-2 sm:grid-cols-3">
                 {d.balances.map((b: any) => {
                   const left = Number(b.credited_days) + Number(b.carried_days) - Number(b.used_days);
-                  return <div key={b.name} className="rounded-lg border border-[var(--line)] p-3"><div className="text-[12.5px] text-[var(--muted)]">{b.name}</div><div className="mt-0.5 text-[17px] font-bold tabnum">{left} <span className="text-[13px] font-medium text-[var(--muted)]">of {Number(b.credited_days) + Number(b.carried_days)} days left</span></div></div>;
+                  return <div key={b.name} className="rounded-lg border border-[var(--line)] p-3"><div className="text-[12.5px] text-[var(--muted)]">{b.name}</div><div className="mt-0.5 text-[16px] font-bold tabnum">{left} <span className="text-[13px] font-medium text-[var(--muted)]">of {Number(b.credited_days) + Number(b.carried_days)} days left</span></div></div>;
                 })}
               </div>
             </Card>
@@ -253,12 +253,12 @@ export function EntriesTable({ rows, name, showPerson }: { rows: any[]; name: st
 function RateStrip({ rate }: { rate: any }) {
   const { money } = useSession();
   const cell = (label: string, value: string, sub?: string) => (
-    <div className="min-w-0 px-5 py-4"><div className="text-[12.5px] font-medium text-[var(--muted)]">{label}</div><div className="mt-1 whitespace-nowrap text-[17.5px] font-semibold tabnum">{value}</div>{sub && <div className="mt-0.5 truncate text-[12px] text-[var(--muted)]">{sub}</div>}</div>
+    <div className="min-w-0 px-5 py-4"><div className="text-[12.5px] font-medium text-[var(--muted)]">{label}</div><div className="mt-1 whitespace-nowrap text-[16px] font-semibold tabnum">{value}</div>{sub && <div className="mt-0.5 truncate text-[12px] text-[var(--muted)]">{sub}</div>}</div>
   );
   const p = rate.period, a = rate.all;
   return (
     <section className="mb-6 grid overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)] sm:grid-cols-2 lg:grid-cols-5 [&>div:not(:last-child)]:border-b sm:[&>div:not(:last-child)]:border-r [&>div]:border-[var(--line)] lg:[&>div]:border-b-0">
-      <div className="flex items-center gap-3 bg-[var(--brand-soft)]/50 px-5 py-4"><span className="grid size-10 place-items-center rounded-xl bg-brand-gradient text-white"><Wallet className="size-5" /></span><div><div className="text-[13.5px] font-bold">Average rate</div><div className="text-[12px] text-[var(--muted)]">Their hours × each project's rate</div></div></div>
+      <div className="flex items-center gap-3 bg-[var(--brand-soft)]/50 px-5 py-4"><span className="grid size-10 place-items-center rounded-xl bg-brand-gradient text-white"><Wallet className="size-5" /></span><div><div className="text-[13px] font-bold">Average rate</div><div className="text-[12px] text-[var(--muted)]">Their hours × each project's rate</div></div></div>
       {cell("In these dates", p?.rate_minor != null ? `${money(p.rate_minor)}/h` : "—", p?.minutes ? `over ${hrs(p.minutes)} approved` : "No approved hours")}
       {cell("All time", a?.rate_minor != null ? `${money(a.rate_minor)}/h` : "—", a?.minutes ? `over ${hrs(a.minutes)} approved` : undefined)}
       {cell("Earned in these dates", p ? money(p.revenue_minor) : "—", p && p.cost_minor ? `cost ${money(p.cost_minor)}` : undefined)}

@@ -215,7 +215,7 @@ export function LeaveReporting() {
           <div className="mb-6 grid gap-5 lg:grid-cols-[1.4fr_1fr]">
             <Card title="Leave days per month" sub="Approved leave, by the month it starts">
               {d.byMonth.length ? <BarChart title="" stacked data={d.byMonth} x={(m) => new Date(`${m.month}-01T00:00:00`).toLocaleDateString(undefined, { month: "short", year: "2-digit" })} series={series} format={(v) => `${Math.round(v * 10) / 10}`} height={200} />
-                : <p className="py-10 text-center text-[14px] text-[var(--muted)]">No approved leave in these dates.</p>}
+                : <p className="py-10 text-center text-[13.5px] text-[var(--muted)]">No approved leave in these dates.</p>}
             </Card>
             <Card title="Most leave" sub="Approved days in these dates">
               <RankList format={(v) => days(v)} rows={[...d.people].filter((p: any) => p.days > 0).sort((a: any, b: any) => b.days - a.days).slice(0, 8).map((p: any) => ({ key: p.id, label: <Link to={`/people/${p.id}?tab=leave`} className="hover:underline">{p.name}</Link>, value: p.days, sub: p.team_name ?? undefined }))} empty="Nobody has taken leave in these dates." />
@@ -242,7 +242,7 @@ export function LeaveReporting() {
                 { key: "k", header: "Kind", cell: (r: any) => <>{KIND_LABEL[r.kind]}{r.kind === "half" && r.part !== "full" && <div className="text-[12px] text-[var(--muted)]">{r.part === "first_half" ? "First half" : r.part === "second_half" ? "Second half" : ""}</div>}{r.kind === "short" && <div className="text-[12px] text-[var(--muted)]">{hrs(r.short_minutes)}</div>}</>, sort: (r: any) => r.kind, text: (r: any) => KIND_LABEL[r.kind] },
                 { key: "d", header: "Dates", cell: (r: any) => <span className="whitespace-nowrap">{fmtDate(r.start_date)}{r.end_date !== r.start_date && <> – {fmtDate(r.end_date)}</>}</span>, sort: (r: any) => r.start_date, text: (r: any) => r.start_date },
                 { key: "days", header: "Days", cell: (r: any) => <span className="tabnum">{Number(r.days)}</span>, sort: (r: any) => Number(r.days), align: "right", text: (r: any) => String(r.days) },
-                { key: "r", header: "Reason", cell: (r: any) => <span className="line-clamp-2 max-w-[34ch] text-[13.5px]">{r.reason || "—"}</span>, text: (r: any) => r.reason },
+                { key: "r", header: "Reason", cell: (r: any) => <span className="line-clamp-2 max-w-[34ch] text-[13px]">{r.reason || "—"}</span>, text: (r: any) => r.reason },
                 { key: "s", header: "Status", cell: (r: any) => <><Pill status={r.status} />{r.decided_by_name && <div className="mt-0.5 text-[12px] text-[var(--muted)]">by {r.decided_by_name}</div>}</>, sort: (r: any) => r.status, text: (r: any) => r.status },
                 { key: "a", header: "Applied", cell: (r: any) => fmtDate(r.created_at), sort: (r: any) => r.created_at, text: () => "" },
               ]} />

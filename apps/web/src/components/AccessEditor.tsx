@@ -39,7 +39,7 @@ export function AccessEditor({ userId, open, onClose }: { userId: string; open: 
       </>}>
       {q.isLoading || !d ? <Spinner /> : (
         <div className="grid gap-6">
-          <div className="flex items-start gap-2 rounded-xl bg-[var(--bg)] p-3 text-[13.5px] text-[var(--muted)]">
+          <div className="flex items-start gap-2 rounded-xl bg-[var(--bg)] p-3 text-[13px] text-[var(--muted)]">
             <Info className="mt-0.5 size-4 shrink-0" />
             <p>{d.isOwner ? "This is the company owner, who always has full access." : <>Starts from their role{d.roles.length > 1 ? "s" : ""} (<b className="text-[var(--text)]">{d.roles.join(", ") || "none"}</b>). Changes here apply to this person only; a dot marks a module that differs from the role. They take effect the next time this person loads a page.</>}</p>
           </div>
@@ -47,7 +47,7 @@ export function AccessEditor({ userId, open, onClose }: { userId: string; open: 
             const mods = d.modules.filter((m: any) => m.group === g);
             return (
               <section key={g}>
-                <h3 className="mb-2 flex items-center justify-between border-b border-[var(--line)] pb-1.5 text-[14px] font-bold">{g}<span className="text-[12px] font-semibold text-[var(--muted)]">{mods.length}</span></h3>
+                <h3 className="mb-2 flex items-center justify-between border-b border-[var(--line)] pb-1.5 text-[13.5px] font-bold">{g}<span className="text-[12px] font-semibold text-[var(--muted)]">{mods.length}</span></h3>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {mods.map((m: any) => {
                     const cur = current(m);
@@ -55,7 +55,7 @@ export function AccessEditor({ userId, open, onClose }: { userId: string; open: 
                     return (
                       <div key={m.key} className={cx("rounded-xl border p-3.5", differs ? "border-[var(--brand)]/50 bg-[var(--brand-soft)]/40" : "border-[var(--line)] bg-[var(--card)]")}>
                         <div className="mb-1 flex items-start justify-between gap-2">
-                          <span className="flex items-center gap-1.5 text-[14px] font-semibold">{m.label}{differs && <span title="Different from the role" className="size-1.5 rounded-full bg-[var(--brand)]" />}</span>
+                          <span className="flex items-center gap-1.5 text-[13.5px] font-semibold">{m.label}{differs && <span title="Different from the role" className="size-1.5 rounded-full bg-[var(--brand)]" />}</span>
                           {differs && <button className="text-[12px] font-semibold text-[var(--muted)] hover:text-[var(--text)]" onClick={() => setLevel(m, m.fromRole)}>Reset</button>}
                         </div>
                         <p className="mb-3 text-[12.5px] leading-snug text-[var(--muted)]">{m.info}</p>

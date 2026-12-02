@@ -44,13 +44,13 @@ function Shell({ title, children }: { title: string; children: ReactNode }) {
               <motion.div initial={reduce ? false : { opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5, duration: 0.6 }}
                 className="absolute left-0 top-0 w-64 animate-float rounded-2xl border border-white/10 bg-white/[.06] p-4 backdrop-blur-xl">
                 <p className="text-[12px] text-white/55">Approved billable this month</p>
-                <p className="mt-1 font-display text-[24px] font-bold"><NumberTicker value={174.5} format={(n) => `${n.toFixed(1)} h`} /></p>
+                <p className="mt-1 font-display text-[21px] font-bold"><NumberTicker value={174.5} format={(n) => `${n.toFixed(1)} h`} /></p>
                 <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"><motion.div className="h-full rounded-full bg-brand-gradient" initial={{ width: 0 }} animate={{ width: "78%" }} transition={{ delay: 0.8, duration: 1.2, ease: [0.16, 1, 0.3, 1] }} /></div>
               </motion.div>
               <motion.div initial={reduce ? false : { opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.75, duration: 0.6 }}
                 className="absolute right-0 top-16 flex animate-float items-center gap-4 rounded-2xl border border-white/10 bg-white/[.06] p-4 backdrop-blur-xl [animation-delay:-3s]">
-                <Ring value={82} max={100} size={76} stroke={8}><span className="font-display text-[15.5px] font-bold">82%</span></Ring>
-                <div><p className="text-[12px] text-white/55">Team utilization</p><p className="text-[14px] font-semibold">Web team</p><p className="text-[12px] text-[#7ee2b0]">+6% vs last month</p></div>
+                <Ring value={82} max={100} size={76} stroke={8}><span className="font-display text-[14.5px] font-bold">82%</span></Ring>
+                <div><p className="text-[12px] text-white/55">Team utilization</p><p className="text-[13.5px] font-semibold">Web team</p><p className="text-[12px] text-[#7ee2b0]">+6% vs last month</p></div>
               </motion.div>
             </div>
           </div>

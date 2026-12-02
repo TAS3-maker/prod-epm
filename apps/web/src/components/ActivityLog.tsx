@@ -175,7 +175,7 @@ export function ActivityLog({ entity, id, compact }: { entity?: "client" | "user
                       <button onClick={() => setOpen((x) => { const n = new Set(x); n.has(a.id) ? n.delete(a.id) : n.add(a.id); return n; })} aria-expanded={isOpen}
                         className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-[var(--card)] hover:shadow-[0_1px_2px_rgba(12,8,24,.05)]">
                         {a.user_id ? <Avatar id={a.user_id} name={a.user_name ?? "?"} size={28} /> : <span className="grid size-7 shrink-0 place-items-center rounded-full bg-black/5 text-[11px] font-bold dark:bg-white/10">eszy</span>}
-                        <span className="min-w-0 flex-1 text-[13.5px] leading-snug">
+                        <span className="min-w-0 flex-1 text-[13px] leading-snug">
                           <b>{a.user_name ?? "eszy"}</b> {phrase(a)}{" "}
                           {showEntity && (link ? <Link to={link} onClick={(e) => e.stopPropagation()} className="font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]">{a.entity_name}</Link> : <b>{a.entity_name}</b>)}
                           {a.project_name && a.entity !== "project" && <span className="text-[var(--muted)]"> on {a.project_name}</span>}

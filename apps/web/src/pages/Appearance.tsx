@@ -32,7 +32,7 @@ export function Appearance({ s, up, save, busy, err }: { s: any; up: (sec: strin
         <Card title="Start from a look" sub="Pick one, then change any colour below.">
           <div className="grid gap-2 sm:grid-cols-2">
             {PRESETS.map((p) => (
-              <button key={p.name} onClick={() => set(p.colors)} className={cx("flex items-center gap-3 rounded-xl border p-3 text-left text-[13.5px] font-semibold transition", preset === p.name ? "border-[var(--brand)] bg-[var(--brand-soft)] neon-ring" : "border-[var(--line)] hover:border-[var(--brand-2)]/50")}>
+              <button key={p.name} onClick={() => set(p.colors)} className={cx("flex items-center gap-3 rounded-xl border p-3 text-left text-[13px] font-semibold transition", preset === p.name ? "border-[var(--brand)] bg-[var(--brand-soft)] neon-ring" : "border-[var(--line)] hover:border-[var(--brand-2)]/50")}>
                 <span className="flex shrink-0 -space-x-1.5">
                   {[p.colors.button ?? "#6d28d9", p.colors.tableHeader ?? "#f6f5fa", p.colors.sidebar ?? "#09080d"].map((c, i) => <i key={i} className="block size-5 rounded-full ring-2 ring-[var(--card)]" style={{ background: c }} />)}
                 </span>
@@ -48,7 +48,7 @@ export function Appearance({ s, up, save, busy, err }: { s: any; up: (sec: strin
                 <Field key={k} label={label}>
                   <div className="flex h-10 items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--card)] pl-1.5 pr-1">
                     <input type="color" aria-label={label} value={colors[k] || def} onChange={(e) => set({ ...colors, [k]: e.target.value })} className="size-7 shrink-0 cursor-pointer rounded-lg border-0 bg-transparent p-0" />
-                    <input value={colors[k] ?? ""} placeholder={`Default ${def}`} onChange={(e) => set({ ...colors, [k]: e.target.value.trim() })} className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-[var(--muted)]" />
+                    <input value={colors[k] ?? ""} placeholder={`Default ${def}`} onChange={(e) => set({ ...colors, [k]: e.target.value.trim() })} className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[var(--muted)]" />
                     {colors[k] && <button aria-label={`Reset ${label}`} onClick={() => set({ ...colors, [k]: "" })} className="grid size-7 place-items-center rounded-lg text-[var(--muted)] hover:bg-[var(--bg)]"><RotateCcw className="size-3.5" /></button>}
                   </div>
                 </Field>

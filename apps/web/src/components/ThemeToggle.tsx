@@ -55,7 +55,7 @@ export function ThemeChoices({ compact }: { compact?: boolean }) {
         <button key={v} role="radio" aria-checked={choice === v} onClick={() => set(v)}
           className={cx("relative overflow-hidden rounded-2xl border p-3 text-left transition", choice === v ? "border-[var(--brand)] neon-ring" : "border-[var(--line)] hover:border-[var(--brand-2)]/50")}>
           <ThemePreview kind={v} />
-          <span className="mt-3 flex items-center justify-between gap-2 text-[13.5px] font-semibold"><span className="flex items-center gap-2"><I className="size-4" />{l}</span>{choice === v && <Check className="size-4 text-[var(--brand)]" />}</span>
+          <span className="mt-3 flex items-center justify-between gap-2 text-[13px] font-semibold"><span className="flex items-center gap-2"><I className="size-4" />{l}</span>{choice === v && <Check className="size-4 text-[var(--brand)]" />}</span>
         </button>
       ))}
     </div>

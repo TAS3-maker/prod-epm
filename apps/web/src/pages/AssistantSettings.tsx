@@ -62,7 +62,7 @@ export function AssistantSettings() {
               try { const r = await post<any>("/assistant/test", { provider: v.provider, model: v.model || undefined }); setTest({ ok: true, text: `Working. ${r.model} replied “${r.reply}”.` }); }
               catch (e: any) { setTest({ ok: false, text: e?.message ?? "The test failed" }); }
             }}>Test the connection</Button>
-            {test && <span className={cx("text-[13.5px] font-semibold", test.ok ? "text-[#1c7a4f]" : "text-[#b4441f]")}>{test.text}</span>}
+            {test && <span className={cx("text-[13px] font-semibold", test.ok ? "text-[#1c7a4f]" : "text-[#b4441f]")}>{test.text}</span>}
           </div>
         </Card>
         <ErrorNote error={act.err} />
@@ -75,7 +75,7 @@ export function AssistantSettings() {
             <li key={k.provider} className={cx("relative overflow-hidden rounded-xl border p-3.5", k.provider === v.provider ? "border-[var(--brand-2)]/50" : "border-[var(--line)]")}>
               {k.provider === v.provider && k.hasKey && <BorderBeam size={60} duration={8} radius={12} />}
               <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2 text-[14px] font-semibold"><KeyRound className="size-4 text-[var(--muted)]" />{k.label}</span>
+                <span className="flex items-center gap-2 text-[13.5px] font-semibold"><KeyRound className="size-4 text-[var(--muted)]" />{k.label}</span>
                 {k.hasKey ? <Pill status="paid">•••• {k.last4}</Pill> : k.platformKey ? <Pill status="info">Platform key</Pill> : <Pill status="draft">No key</Pill>}
               </div>
               {k.hasKey && <p className="mt-1 text-[12px] text-[var(--muted)]">Added {fmtDateTime(k.updatedAt)}{k.updatedBy ? ` by ${k.updatedBy}` : ""}</p>}

@@ -112,7 +112,7 @@ export function AstraPanel({ open, onClose, info }: { open: boolean; onClose: ()
             <header className="relative flex items-center gap-3 border-b border-white/10 px-5 py-4">
               <span className="relative grid size-10 place-items-center rounded-2xl bg-brand-gradient shadow-[0_0_24px_-2px_rgb(178_92_255/.9)]"><AssistantIcon icon={info.icon} className="size-5 text-white" /></span>
               <div className="min-w-0 flex-1">
-                <h2 className="font-display text-[15.5px] font-bold text-white">{info.name}</h2>
+                <h2 className="font-display text-[14.5px] font-bold text-white">{info.name}</h2>
                 <p className="truncate text-[12px] text-[#a49fba]">{info.ready ? "Answers from your company's data, with your access" : "Not set up yet"}</p>
               </div>
               <button onClick={() => setShowHistory((s) => !s)} aria-label="Past chats" title="Past chats" className={cx("grid size-9 place-items-center rounded-lg hover:bg-white/10", showHistory && "bg-white/10")}><History className="size-4" /></button>
@@ -128,7 +128,7 @@ export function AstraPanel({ open, onClose, info }: { open: boolean; onClose: ()
                     {history.data.map((c) => (
                       <li key={c.id} className="group flex items-center gap-1 rounded-xl hover:bg-white/5">
                         <button onClick={() => openConv(c.id)} className="min-w-0 flex-1 px-3 py-2.5 text-left">
-                          <span className="block truncate text-[14px] font-medium text-white">{c.title ?? "Chat"}</span>
+                          <span className="block truncate text-[13.5px] font-medium text-white">{c.title ?? "Chat"}</span>
                           <span className="text-[12px] text-[#8a859e]">{new Date(c.last_at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>
                         </button>
                         <button aria-label="Delete chat" onClick={async () => { await del(`/assistant/conversations/${c.id}`); history.refetch(); if (conv === c.id) fresh(); }} className="mr-2 hidden size-8 place-items-center rounded-lg text-[#8a859e] hover:text-white group-hover:grid"><Trash2 className="size-4" /></button>
@@ -141,24 +141,24 @@ export function AstraPanel({ open, onClose, info }: { open: boolean; onClose: ()
               <div ref={list} className="relative flex-1 space-y-4 overflow-y-auto px-5 py-5">
                 {!info.ready ? (
                   <div className="mt-10 text-center">
-                    <p className="text-[14px] font-semibold text-white">{info.name} needs an AI key</p>
-                    <p className="mx-auto mt-1 max-w-xs text-[13.5px] text-[#a49fba]">{can("settings.manage") ? "Add a Claude, OpenAI or Gemini key and it's ready for everyone." : "Ask your admin to add an AI key under Settings → Assistant."}</p>
-                    {can("settings.manage") && <Link to="/settings/assistant" onClick={onClose} className="mt-4 inline-flex h-10 items-center rounded-xl bg-brand-gradient px-4 text-[14px] font-semibold text-white neon-ring">Set up {info.name}</Link>}
+                    <p className="text-[13.5px] font-semibold text-white">{info.name} needs an AI key</p>
+                    <p className="mx-auto mt-1 max-w-xs text-[13px] text-[#a49fba]">{can("settings.manage") ? "Add a Claude, OpenAI or Gemini key and it's ready for everyone." : "Ask your admin to add an AI key under Settings → Assistant."}</p>
+                    {can("settings.manage") && <Link to="/settings/assistant" onClick={onClose} className="mt-4 inline-flex h-10 items-center rounded-xl bg-brand-gradient px-4 text-[13.5px] font-semibold text-white neon-ring">Set up {info.name}</Link>}
                   </div>
                 ) : !msgs.length ? (
                   <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="pt-6">
-                    <p className="font-display text-[21px] font-bold leading-tight text-white">Hi {first}, <span className="text-brand-gradient animate-gradient">what do you need?</span></p>
-                    <p className="mt-2 text-[13.5px] text-[#a49fba]">{info.greeting || "I can look up your hours, projects, tasks, leave and team, and prepare changes like logging time or requesting leave. You confirm before anything changes."}</p>
+                    <p className="font-display text-[19px] font-bold leading-tight text-white">Hi {first}, <span className="text-brand-gradient animate-gradient">what do you need?</span></p>
+                    <p className="mt-2 text-[13px] text-[#a49fba]">{info.greeting || "I can look up your hours, projects, tasks, leave and team, and prepare changes like logging time or requesting leave. You confirm before anything changes."}</p>
                     <div className="mt-6 grid gap-2">
                       {suggestions.slice(0, 6).map((s2, i) => (
                         <motion.button key={s2} onClick={() => send(s2)} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.05 * i }}
-                          className="rounded-xl border border-white/10 bg-white/[.03] px-3.5 py-2.5 text-left text-[13.5px] text-[#ddd8ec] transition hover:border-[#b25cff]/60 hover:bg-[#b25cff]/10">{s2}</motion.button>
+                          className="rounded-xl border border-white/10 bg-white/[.03] px-3.5 py-2.5 text-left text-[13px] text-[#ddd8ec] transition hover:border-[#b25cff]/60 hover:bg-[#b25cff]/10">{s2}</motion.button>
                       ))}
                     </div>
                   </motion.div>
                 ) : msgs.map((m) => (
                   <motion.div key={m.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={cx("flex", m.role === "user" ? "justify-end" : "justify-start")}>
-                    <div className={cx("max-w-[88%] text-[14px]", m.role === "user" ? "rounded-2xl rounded-br-md bg-brand-gradient px-3.5 py-2.5 text-white shadow-[0_6px_20px_-8px_rgb(168_85_247/.8)]" : "w-full")}>
+                    <div className={cx("max-w-[88%] text-[13.5px]", m.role === "user" ? "rounded-2xl rounded-br-md bg-brand-gradient px-3.5 py-2.5 text-white shadow-[0_6px_20px_-8px_rgb(168_85_247/.8)]" : "w-full")}>
                       {m.role === "user" ? <p className="whitespace-pre-wrap">{m.content}</p> : (
                         <div className="flex gap-2.5">
                           <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-white/5 ring-1 ring-white/10"><AssistantIcon icon={info.icon} className="size-3.5 text-[#d6a8ff]" /></span>
@@ -187,7 +187,7 @@ export function AstraPanel({ open, onClose, info }: { open: boolean; onClose: ()
                   <BorderBeam size={60} duration={9} radius={16} />
                   <textarea ref={input} rows={1} value={text} onChange={(e) => setText(e.target.value)} placeholder={`Ask ${info.name} anything about your work`}
                     onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(text); } }}
-                    className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-[14px] text-white outline-none focus-visible:outline-none placeholder:text-[#7d7893]" />
+                    className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-[13.5px] text-white outline-none focus-visible:outline-none placeholder:text-[#7d7893]" />
                   <button type="submit" disabled={!text.trim() || busy} aria-label="Send" className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-gradient text-white transition disabled:opacity-40"><ArrowUp className="size-4" /></button>
                 </div>
                 <p className="mt-2 text-center text-[11.5px] text-[#7d7893]">{info.name} sees only what you can see. It asks before changing anything.</p>
@@ -205,7 +205,7 @@ function ActionCard({ a, onDecide }: { a: Action; onDecide: (d: "confirm" | "dec
     <div className="relative overflow-hidden rounded-xl border border-[#b25cff]/40 bg-[#b25cff]/[.07] p-3">
       {a.status === "pending" && <BorderBeam size={50} duration={5} radius={12} />}
       <p className="text-[11.5px] font-semibold uppercase tracking-[.08em] text-[#cfa5ff]">{a.status === "pending" ? "Confirm this change" : a.status === "done" ? "Done" : a.status === "declined" ? "Cancelled" : "Didn't go through"}</p>
-      <p className="mt-1 text-[14px] text-white">{a.summary}</p>
+      <p className="mt-1 text-[13.5px] text-white">{a.summary}</p>
       {a.message && a.status !== "pending" && <p className={cx("mt-1.5 text-[13px]", a.status === "failed" ? "text-[#ffb4a0]" : "text-[#a49fba]")}>{a.message}</p>}
       {a.status === "pending" && (
         <div className="mt-3 flex gap-2">

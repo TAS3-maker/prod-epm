@@ -1,4 +1,4 @@
-import { RichEditor, htmlToMd } from "../components/RichEditor";
+import { RichEditor, htmlToMd, plainText } from "../components/RichEditor";
 import { phrase } from "../components/ActivityLog";
 import { Fragment, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -11,6 +11,7 @@ import { useSession } from "../lib/session";
 import { useAction, useList, useTeams, useUsers, userOpts } from "../lib/hooks";
 import { Avatar } from "../components/Avatar";
 import { toneFor } from "../lib/colors";
+import { MentionBox, Reactions, useMentionable } from "../components/Comments";
 import { ANY_RANGE, Button, Card, Combobox, DateRange, Empty, ErrorNote, Field, Input, Modal, MultiSelect, Pill, Segmented, Select, Spinner, Textarea, cx, fmtDate, hrs, useConfirm, useToast, RichText, type Range } from "../components/ui";
 
 // ------------------------------------------------------------------------------------------------ people cards
@@ -55,7 +56,7 @@ export function ProjectPeople({ project: p, onChange }: { project: any; onChange
           <section key={r} className="rounded-2xl border border-[var(--line)] bg-[var(--card)]">
             <header className="flex items-center justify-between border-b border-[var(--line)] px-5 py-3.5">
               <div>
-                <h3 className="text-[14px] font-bold">{ROLE[r].title}</h3>
+                <h3 className="text-[13.5px] font-bold">{ROLE[r].title}</h3>
                 <p className="text-[12.5px] text-[var(--muted)]">{lists[r].length ? `${lists[r].length} ${lists[r].length === 1 ? "person" : "people"}` : ROLE[r].empty}</p>
               </div>
               {canEdit[r] && (
@@ -66,7 +67,7 @@ export function ProjectPeople({ project: p, onChange }: { project: any; onChange
             <div className="flex min-h-[88px] flex-wrap content-start gap-2.5 p-4">
               {lists[r].map((m: any) => (
                 <span key={m.id} className="group relative">
-                  <Link to={`/people/${m.id}`} title={`${m.name}${m.id === p.pm_user_id && r === "pm" ? " (main PM)" : ""}`} className="flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--bg)] py-1 pl-1 pr-3 text-[13.5px] font-semibold hover:border-[var(--brand)]/50">
+                  <Link to={`/people/${m.id}`} title={`${m.name}${m.id === p.pm_user_id && r === "pm" ? " (main PM)" : ""}`} className="flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--bg)] py-1 pl-1 pr-3 text-[13px] font-semibold hover:border-[var(--brand)]/50">
                     <Avatar id={m.id} name={m.name} hasPhoto={m.has_photo} size={30} />
                     <span className="max-w-36 truncate">{m.name}</span>
                     {m.id === p.pm_user_id && r === "pm" && pms.length > 1 && <span className="rounded bg-[var(--brand-soft)] px-1 text-[10.5px] font-bold text-[var(--brand)]">Main</span>}
@@ -84,7 +85,7 @@ export function ProjectPeople({ project: p, onChange }: { project: any; onChange
                   )}
                 </span>
               ))}
-              {!lists[r].length && canEdit[r] && <button onClick={() => setAdding(r)} className="text-[13.5px] font-semibold text-[var(--brand)] hover:underline">{ROLE[r].add}</button>}
+              {!lists[r].length && canEdit[r] && <button onClick={() => setAdding(r)} className="text-[13px] font-semibold text-[var(--brand)] hover:underline">{ROLE[r].add}</button>}
             </div>
           </section>
         ))}
@@ -120,7 +121,7 @@ function AddPeopleModal({ role, project, taken, onClose, onSave, busy, teamOnly 
   return (
     <Modal open onClose={close} title={ROLE[role].add}
       footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button busy={busy} disabled={!picked.length} onClick={() => { onSave(picked); setPicked([]); }}>{picked.length > 1 ? `Add ${picked.length} people` : "Add"}</Button></>}>
-      <p className="mb-4 text-[14px] text-[var(--muted)]">{project.name}. {ROLE[role].info}</p>
+      <p className="mb-4 text-[13.5px] text-[var(--muted)]">{project.name}. {ROLE[role].info}</p>
       {teamOnly && <p className="mb-3 rounded-xl bg-[var(--brand-soft)] px-3 py-2 text-[13px] text-[var(--brand)] dark:text-white">Showing people from your team only. Ask the PM to add someone from another team.</p>}
       <Field label="People" hint="Search by name, employee code or team. Someone who already has another role here moves to this one.">
         <MultiSelect value={picked} onChange={setPicked} options={options} placeholder="Search people" />
@@ -204,7 +205,7 @@ export function ProjectFiles({ project: p, onChange }: { project: any; onChange?
         <div className="grid gap-3 lg:grid-cols-[minmax(220px,300px)_1fr]">
           <button type="button" onClick={() => input.current?.click()} disabled={busy}
             onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); if (e.dataTransfer.files.length) upload(e.dataTransfer.files); }}
-            className={cx("flex min-h-24 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-4 text-center text-[14px] font-semibold transition", drag ? "border-[var(--brand)] bg-[var(--brand-soft)]" : "border-[var(--line)] hover:border-[var(--brand)]/60")}>
+            className={cx("flex min-h-24 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-4 text-center text-[13.5px] font-semibold transition", drag ? "border-[var(--brand)] bg-[var(--brand-soft)]" : "border-[var(--line)] hover:border-[var(--brand)]/60")}>
             <FileUp className="size-5 text-[var(--brand)]" />{busy ? "Uploading…" : "Upload files"}
             <span className="text-[12px] font-normal text-[var(--muted)]">or drop them here</span>
           </button>
@@ -224,13 +225,13 @@ export function ProjectFiles({ project: p, onChange }: { project: any; onChange?
       ) : (
         <div className="grid gap-5 lg:grid-cols-2">
           <Card title={`Files (${files.length})`}>
-            {!files.length ? <p className="text-[14px] text-[var(--muted)]">No files yet.</p> : (
+            {!files.length ? <p className="text-[13.5px] text-[var(--muted)]">No files yet.</p> : (
               <ul className="divide-y divide-[var(--line)]">
                 {files.map((f) => (
                   <li key={f.id} className="flex items-center gap-3 py-2.5">
                     <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand)]"><FileText className="size-4" /></span>
                     <span className="min-w-0 flex-1">
-                      <button onClick={() => download(`/project-files/${f.id}/download`, f.name)} className="block max-w-full truncate text-left text-[14px] font-semibold hover:underline">{f.name}</button>
+                      <button onClick={() => download(`/project-files/${f.id}/download`, f.name)} className="block max-w-full truncate text-left text-[13.5px] font-semibold hover:underline">{f.name}</button>
                       <span className="text-[12px] text-[var(--muted)]">{size(f.size_bytes)} · {f.created_by_name ?? "Someone"} · {fmtDate(f.created_at)}</span>
                     </span>
                     {canRemove(f) && <Button size="sm" variant="ghost" aria-label={`Remove ${f.name}`} onClick={() => remove(f)}><Trash2 className="size-4" /></Button>}
@@ -240,13 +241,13 @@ export function ProjectFiles({ project: p, onChange }: { project: any; onChange?
             )}
           </Card>
           <Card title={`Links (${links.length})`}>
-            {!links.length ? <p className="text-[14px] text-[var(--muted)]">No links yet.</p> : (
+            {!links.length ? <p className="text-[13.5px] text-[var(--muted)]">No links yet.</p> : (
               <ul className="divide-y divide-[var(--line)]">
                 {links.map((f) => (
                   <li key={f.id} className="flex items-center gap-3 py-2.5">
                     <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-black/5 text-[var(--text)] dark:bg-white/10"><Link2 className="size-4" /></span>
                     <span className="min-w-0 flex-1">
-                      <a href={f.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[14px] font-semibold hover:underline"><span className="truncate">{f.name}</span><ExternalLink className="size-3 shrink-0" /></a>
+                      <a href={f.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[13.5px] font-semibold hover:underline"><span className="truncate">{f.name}</span><ExternalLink className="size-3 shrink-0" /></a>
                       <span className="block truncate text-[12px] text-[var(--muted)]">{f.url}</span>
                     </span>
                     {canRemove(f) && <Button size="sm" variant="ghost" aria-label={`Remove ${f.name}`} onClick={() => remove(f)}><Trash2 className="size-4" /></Button>}
@@ -281,11 +282,46 @@ const dayKey = (at: string) => new Date(at).toLocaleDateString(undefined, { week
 const time = (at: string) => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
 /** Sheets submitted on the project with what people wrote, who approved or sent them back, task and team changes, and comments. */
-export function ActivityFeed({ items: all, compact, onDelete, taskView }: { items: any[]; compact?: boolean; onDelete?: (a: any) => void; taskView?: boolean }) {
+export function ActivityFeed({ items: everything, compact, onDelete, taskView, projectId, onReply, onChanged }: {
+  items: any[]; compact?: boolean; onDelete?: (a: any) => void; taskView?: boolean; projectId?: string; onReply?: (a: any) => void; onChanged?: () => void;
+}) {
   const { me, can } = useSession();
   const [shown, setShown] = useState(30);
+  const people = useMentionable(projectId);
+  const names = useMemo(() => (people.data ?? []).map((x) => x.name), [people.data]);
+  // Replies sit under the comment they answer, oldest first, like a thread.
+  const { all, replies } = useMemo(() => {
+    const ids = new Set(everything.filter((a) => a.kind === "comment").map((a) => a.id));
+    const replies = new Map<string, any[]>();
+    for (const a of everything) if (a.kind === "comment" && a.parent_id && ids.has(a.parent_id)) replies.set(a.parent_id, [...(replies.get(a.parent_id) ?? []), a]);
+    for (const l of replies.values()) l.sort((x, y) => String(x.at).localeCompare(String(y.at)));
+    return { all: everything.filter((a) => !(a.kind === "comment" && a.parent_id && ids.has(a.parent_id))), replies };
+  }, [everything]);
   const items = compact ? all : all.slice(0, shown);
-  if (!all.length) return <p className="py-6 text-center text-[14px] text-[var(--muted)]">Nothing here for these filters. Sheets, comments and changes show up here.</p>;
+  const canDel = (a: any) => onDelete && (a.created_by === me!.user.id || can("projects.manage"));
+  const extras = (a: any) => a.kind === "comment" && !compact && (
+    <>
+      <Reactions commentId={a.id} list={a.reactions ?? []} onChange={() => onChanged?.()} />
+      {(replies.get(a.id) ?? []).length > 0 && (
+        <div className="mt-2 grid gap-2 border-l-2 border-[var(--line)] pl-3">
+          {replies.get(a.id)!.map((r) => (
+            <div key={r.id} className="group/r">
+              <div className="flex items-start justify-between gap-2 text-[12.5px]">
+                <span className="flex items-center gap-1.5"><Avatar id={r.created_by ?? r.id} name={r.who ?? "?"} size={18} /><b>{r.who}</b></span>
+                <span className="flex shrink-0 items-center gap-2 text-[11.5px] text-[var(--muted)]">{time(r.at)}
+                  {canDel(r) && <button aria-label="Delete reply" onClick={() => onDelete!(r)} className="opacity-0 hover:text-[#9c3a19] group-hover/r:opacity-100"><Trash2 className="size-3" /></button>}
+                </span>
+              </div>
+              <RichText className="mt-0.5 text-[13px]" text={r.body} mentions={names} />
+              <Reactions commentId={r.id} list={r.reactions ?? []} onChange={() => onChanged?.()} />
+            </div>
+          ))}
+        </div>
+      )}
+      {onReply && <button type="button" onClick={() => onReply(a)} className="mt-1 text-[12px] font-semibold text-[var(--muted)] hover:text-[var(--brand)]">Reply{(replies.get(a.id) ?? []).length ? ` · ${replies.get(a.id)!.length} ${replies.get(a.id)!.length === 1 ? "reply" : "replies"}` : ""}</button>}
+    </>
+  );
+  if (!all.length) return <p className="py-6 text-center text-[13.5px] text-[var(--muted)]">Nothing here for these filters. Sheets, comments and changes show up here.</p>;
   let last = "";
   return (
     <div className="grid gap-1">
@@ -298,14 +334,15 @@ export function ActivityFeed({ items: all, compact, onDelete, taskView }: { item
             <div className="relative flex gap-3 pb-1 pl-1">
               <span aria-hidden className="absolute bottom-0 left-[20px] top-10 w-px bg-[var(--line)]" />
               <Icon a={a} />
-              <div className="min-w-0 flex-1 rounded-xl px-2 py-1.5 text-[13.5px] transition hover:bg-[var(--bg)]/70">
+              <div className="min-w-0 flex-1 rounded-xl px-2 py-1.5 text-[13px] transition hover:bg-[var(--bg)]/70">
                 <div className="flex items-start justify-between gap-3">
                   <span className="min-w-0 leading-snug"><b>{a.who ?? "eszy"}</b> <Headline a={a} taskView={taskView} /></span>
                   <span className="flex shrink-0 items-center gap-2 pt-0.5 text-[12px] text-[var(--muted)] tabnum">{time(a.at)}
-                    {a.kind === "comment" && onDelete && (a.created_by === me!.user.id || can("projects.manage")) && <button aria-label="Delete comment" onClick={() => onDelete(a)} className="hover:text-[#9c3a19]"><Trash2 className="size-3.5" /></button>}
+                    {a.kind === "comment" && canDel(a) && <button aria-label="Delete comment" onClick={() => onDelete!(a)} className="hover:text-[#9c3a19]"><Trash2 className="size-3.5" /></button>}
                   </span>
                 </div>
-                <Body a={a} compact={compact} taskView={taskView} />
+                <Body a={a} compact={compact} taskView={taskView} names={names} />
+                {extras(a)}
               </div>
             </div>
           </Fragment>
@@ -338,14 +375,14 @@ function Headline({ a, taskView }: { a: any; taskView?: boolean }) {
   if ((a.action === "file.add" || a.action === "link.add" || a.action === "file.remove") && d.name) return <span className="text-[var(--muted)]">{CHANGE_LABEL[a.action]} <b className="text-[var(--text)]">{d.name}</b></span>;
   return <span className="text-[var(--muted)]">{CHANGE_LABEL[a.action] ?? phrase({ ...a, entity_name: "x" })}</span>;
 }
-function Body({ a, compact, taskView }: { a: any; compact?: boolean; taskView?: boolean }) {
-  if (a.kind === "comment") return <RichText className="mt-1" text={a.body} />;
+function Body({ a, compact, taskView, names }: { a: any; compact?: boolean; taskView?: boolean; names?: string[] }) {
+  if (a.kind === "comment") return <RichText className="mt-1" text={a.body} mentions={names} />;
   if (a.kind === "sheet" && a.action === "submitted" && a.entries?.length) {
     const list = compact ? a.entries.slice(0, 2) : a.entries;
     return (
       <ul className="mt-2 grid gap-1.5">
         {list.map((e: any) => (
-          <li key={e.id} className="rounded-lg border-l-2 border-[var(--brand-2)]/40 bg-[var(--bg)]/70 px-3 py-1.5 text-[13.5px]">
+          <li key={e.id} className="rounded-lg border-l-2 border-[var(--brand-2)]/40 bg-[var(--bg)]/70 px-3 py-1.5 text-[13px]">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12.5px] text-[var(--muted)]">
               <b className="text-[var(--text)] tabnum">{hrs(e.minutes)}</b>
               {e.task && !taskView && <span className="inline-flex items-center gap-1"><ListTodo className="size-3" />{e.task}</span>}
@@ -391,6 +428,8 @@ export function ProjectActivityFeed({ project: p, taskId, compact, limit }: { pr
   const [kind, setKind] = useState<"all" | "sheets" | "comments" | "changes">("all");
   const [comment, setComment] = useState("");
   const [about, setAbout] = useState(taskId ?? "");
+  const [mentionIds, setMentionIds] = useState<string[]>([]);
+  const [replyTo, setReplyTo] = useState<any>(null);
   const act = useAction();
   const [range, setRange] = useState<Range>(ANY_RANGE);
   const [person, setPerson] = useState<string | null>(null);
@@ -403,12 +442,13 @@ export function ProjectActivityFeed({ project: p, taskId, compact, limit }: { pr
   return (
     <div className="grid gap-4">
       <div className="grid gap-2 rounded-xl border border-[var(--line)] bg-[var(--card)] p-3">
-        <Textarea placeholder={`Write a comment. Mention someone with @Name, e.g. @${p.members[0]?.name ?? "Name"}`} value={comment} onChange={(e) => setComment(e.target.value)} rows={2} className="min-h-16" />
+        {replyTo && <ReplyingTo a={replyTo} onCancel={() => setReplyTo(null)} />}
+        <div className="rounded-xl border border-[var(--line)] px-3 py-2 focus-within:border-[var(--brand)]/50"><MentionBox projectId={p.id} value={comment} onChange={setComment} onMention={(id) => setMentionIds((m) => [...m, id])} placeholder="Write a comment. Type @ to mention someone" className="min-h-14" /></div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           {!taskId ? (
             <Select className="h-9 w-60" value={about} onChange={(e) => setAbout(e.target.value)} aria-label="About"><option value="">About the project</option>{p.tasks.map((t: any) => <option key={t.id} value={t.id}>Task: {t.title}</option>)}</Select>
           ) : <span />}
-          <Button size="sm" busy={!!act.busy} disabled={!comment.trim()} onClick={async () => { if (await act.run(() => post(`/projects/${p.id}/comments`, { body: comment, taskId: about || null }), "Comment posted")) { setComment(""); refresh(); } }}><MessageSquare />Comment</Button>
+          <Button size="sm" busy={!!act.busy} disabled={!comment.trim()} onClick={async () => { if (await act.run(() => post(`/projects/${p.id}/comments`, { body: comment, taskId: about || null, parentId: replyTo?.id ?? null, mentionIds }), "Comment posted")) { setComment(""); setMentionIds([]); setReplyTo(null); refresh(); } }}><MessageSquare />{replyTo ? "Reply" : "Comment"}</Button>
         </div>
         <ErrorNote error={act.err} />
       </div>
@@ -420,8 +460,17 @@ export function ProjectActivityFeed({ project: p, taskId, compact, limit }: { pr
           {(range.from || person) && <button type="button" onClick={() => { setRange(ANY_RANGE); setPerson(null); }} className="text-[12.5px] font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]">Clear filters</button>}
           <span className="ml-auto text-[12.5px] text-[var(--muted)] tabnum">{items.length} {items.length === 1 ? "item" : "items"}</span>
         </div>
-        <div className={cx("p-4", !compact && "max-h-[calc(100vh-13rem)] min-h-64 overflow-y-auto scrollbar-thin")}>{q.isLoading ? <Spinner /> : <ActivityFeed items={items} taskView={!!taskId} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} />}</div>
+        <div className={cx("p-4", !compact && "max-h-[calc(100vh-13rem)] min-h-64 overflow-y-auto scrollbar-thin")}>{q.isLoading ? <Spinner /> : <ActivityFeed items={items} taskView={!!taskId} projectId={p.id} onReply={setReplyTo} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} />}</div>
       </div>
+    </div>
+  );
+}
+
+function ReplyingTo({ a, onCancel }: { a: any; onCancel: () => void }) {
+  return (
+    <div className="mb-1.5 flex items-center gap-2 rounded-lg bg-[var(--brand-soft)] px-2.5 py-1.5 text-[12px]">
+      <span className="min-w-0 flex-1 truncate">Replying to <b>{a.who}</b>: <span className="text-[var(--muted)]">{plainText(a.body).slice(0, 80)}</span></span>
+      <button type="button" onClick={onCancel} aria-label="Cancel reply" className="rounded p-0.5 hover:bg-black/5"><X className="size-3.5" /></button>
     </div>
   );
 }
@@ -435,30 +484,37 @@ export function ProjectCommentsPanel({ project: p }: { project: any }) {
   const [kind, setKind] = useState<"all" | "comments" | "sheets" | "changes">("all");
   const [comment, setComment] = useState("");
   const [about, setAbout] = useState("");
+  const [mentionIds, setMentionIds] = useState<string[]>([]);
+  const [replyTo, setReplyTo] = useState<any>(null);
   const act = useAction();
   const q = useQuery({ queryKey: ["activity", p.id, null, 200], queryFn: () => get<any[]>(`/projects/${p.id}/activity?limit=200`) });
   const items = useMemo(() => (q.data ?? []).filter((a) => kind === "all" || (kind === "sheets" ? a.kind === "sheet" : kind === "comments" ? a.kind === "comment" : a.kind === "change")), [q.data, kind]);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["activity", p.id] }); qc.invalidateQueries({ queryKey: ["project", p.id] }); };
-  const send = async () => { if (comment.trim() && await act.run(() => post(`/projects/${p.id}/comments`, { body: comment, taskId: about || null }), "Comment posted")) { setComment(""); refresh(); } };
+  const send = async () => {
+    if (comment.trim() && await act.run(() => post(`/projects/${p.id}/comments`, { body: comment, taskId: about || null, parentId: replyTo?.id ?? null, mentionIds }), replyTo ? "Reply posted" : "Comment posted")) {
+      setComment(""); setMentionIds([]); setReplyTo(null); refresh();
+    }
+  };
   return (
     <aside className="flex min-h-[420px] flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)] xl:sticky xl:top-20 xl:h-[calc(100vh-8.5rem)]">
       <header className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
-        <h2 className="text-[14px] font-bold">Activity <span className="ml-1 text-[12.5px] font-normal text-[var(--muted)]">Created {new Date(p.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span></h2>
+        <h2 className="text-[13.5px] font-bold">Activity <span className="ml-1 text-[12.5px] font-normal text-[var(--muted)]">Created {new Date(p.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span></h2>
         <span className="text-[12px] text-[var(--muted)] tabnum">{items.length}</span>
       </header>
       <div className="border-b border-[var(--line)] px-3 py-2">
         <Segmented<"all" | "comments" | "sheets" | "changes"> value={kind} onChange={setKind} options={[{ id: "all", label: "All" }, { id: "comments", label: "Comments" }, { id: "sheets", label: "Sheets" }, { id: "changes", label: "Changes" }]} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 scrollbar-thin">
-        {q.isLoading ? <Spinner /> : items.length ? <ActivityFeed items={items} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} /> : <p className="py-8 text-center text-[13px] text-[var(--muted)]">Nothing here yet.</p>}
+        {q.isLoading ? <Spinner /> : items.length ? <ActivityFeed items={items} projectId={p.id} onReply={setReplyTo} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} /> : <p className="py-8 text-center text-[13px] text-[var(--muted)]">Nothing here yet.</p>}
       </div>
       <div className="border-t border-[var(--line)] bg-[var(--bg)]/40 p-3">
         <div className="rounded-xl border border-[var(--line)] bg-[var(--card)] p-2 focus-within:border-[var(--brand)]/50">
-          <Textarea plain rows={2} placeholder={`Write a comment. Mention someone with @${p.members[0]?.name ?? "Name"}`} value={comment} onChange={(e) => setComment(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }} className="min-h-14 resize-none border-0 bg-transparent p-1 shadow-none focus:ring-0" />
+          {replyTo && <ReplyingTo a={replyTo} onCancel={() => setReplyTo(null)} />}
+          <MentionBox projectId={p.id} value={comment} onChange={setComment} onMention={(id) => setMentionIds((m) => [...m, id])} onSubmit={send} autoFocus={!!replyTo} key={replyTo?.id ?? "new"}
+            placeholder={replyTo ? `Reply to ${replyTo.who}…` : "Write a comment. Type @ to mention someone"} className="min-h-14 p-1" />
           <div className="mt-1 flex items-center justify-between gap-2">
-            <Select className="h-8 w-48 min-w-0 text-[12.5px]" value={about} onChange={(e) => setAbout(e.target.value)} aria-label="About"><option value="">About the project</option>{p.tasks.map((t: any) => <option key={t.id} value={t.id}>Task: {t.title}</option>)}</Select>
-            <Button size="sm" busy={!!act.busy} disabled={!comment.trim()} onClick={send}><Send />Comment</Button>
+            {replyTo ? <span className="text-[12px] text-[var(--muted)]">Ctrl+Enter to send</span> : <Select className="h-8 w-48 min-w-0 text-[12.5px]" value={about} onChange={(e) => setAbout(e.target.value)} aria-label="About"><option value="">About the project</option>{p.tasks.map((t: any) => <option key={t.id} value={t.id}>Task: {t.title}</option>)}</Select>}
+            <Button size="sm" busy={!!act.busy} disabled={!comment.trim()} onClick={send}><Send />{replyTo ? "Reply" : "Comment"}</Button>
           </div>
         </div>
         <ErrorNote error={act.err} />

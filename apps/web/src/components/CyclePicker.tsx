@@ -39,7 +39,7 @@ export function CyclePicker({ value, onChange, units = ["day", "week", "month"],
         onCreate={async (q) => { const f = parse(q); if (!f) return null; setCustom(!(PRESETS as readonly string[]).includes(f)); onChange(f); return f; }}
         createLabel={(q) => { const f = parse(q); return f ? <>Use “{frequencyShort(f)}”</> : "Type e.g. 10 days, 3 weeks or 2 months"; }} />
       {custom && (
-        <div className="flex flex-wrap items-center gap-2 text-[14px]">
+        <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
           <span className="text-[var(--muted)]">Every</span>
           <Input type="number" min={1} max={MAX_INTERVAL[span.unit]} value={span.n} onChange={(e) => setN(Number(e.target.value))} className="h-9 w-16" aria-label="How many" />
           <div className="flex min-w-0 rounded-xl border border-[var(--line)] p-0.5">

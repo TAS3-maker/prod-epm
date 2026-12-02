@@ -166,7 +166,7 @@ export function EmployeeForm({ open, user, onClose }: { open: boolean; user: any
       footer={invite ? <Button onClick={close}>Done</Button> : <><Button variant="secondary" onClick={close}>Cancel</Button><Button busy={busy} onClick={save} disabled={!v.name || !v.email}>{isNew ? "Add employee" : "Save changes"}</Button></>}>
       {invite ? (
         <div className="grid gap-3">
-          <p className="text-[14px]">We emailed {v.email} an invite. You can also send them this link (it works for 7 days):</p>
+          <p className="text-[13.5px]">We emailed {v.email} an invite. You can also send them this link (it works for 7 days):</p>
           <Input readOnly value={invite} onFocus={(e) => e.target.select()} />
         </div>
       ) : (
@@ -271,7 +271,7 @@ export function ImportModal({ open, onClose, entity, title, invalidate }: { open
           </Field>
         )}
         {result && (
-          <div className="rounded-lg border border-[var(--line)] p-4 text-[14px]">
+          <div className="rounded-lg border border-[var(--line)] p-4 text-[13.5px]">
             <p className="font-semibold">{result.dry ? `${result.rows} rows checked: ${result.rows - result.errors.length} ready to import.` : `${result.created} imported.`}</p>
             {result.errors?.length > 0 && <ul className="mt-2 max-h-48 list-disc overflow-y-auto pl-5 text-[13px] text-[#9c3a19]">{result.errors.map((e: any) => <li key={e.row}>Row {e.row}: {e.message}</li>)}</ul>}
           </div>
@@ -314,8 +314,8 @@ function Teams() {
             <Button size="sm" variant="ghost" aria-label="Delete team" onClick={async () => { if (await confirm({ title: `Delete ${current.name}?`, body: "Members stay in the company without a team.", confirm: "Delete team", danger: true }) !== false) act.run(() => del(`/teams/${current.id}`), "Team deleted", ["teams", "users"]); }}><Trash2 /></Button>
           </>}>
           <div className="mb-4 grid gap-3 sm:grid-cols-3">
-            <Stat label="Team Lead" value={<span className="text-[15px]">{current.lead_name ?? "—"}</span>} />
-            <Stat label="Reporting manager" value={<span className="text-[15px]">{current.manager_name ?? "—"}</span>} />
+            <Stat label="Team Lead" value={<span className="text-[14px]">{current.lead_name ?? "—"}</span>} />
+            <Stat label="Reporting manager" value={<span className="text-[14px]">{current.manager_name ?? "—"}</span>} />
             <Stat label="Members" value={current.member_count} />
           </div>
           <DataTable rows={current.members} rowKey={(m: any) => m.id} search={false} pageSize={50} rowHref={(m: any) => `/people/${m.id}`} empty="No members yet."

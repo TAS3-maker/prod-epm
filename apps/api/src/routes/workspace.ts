@@ -183,15 +183,117 @@ workspaceRouter.delete("/notes/:id", h(async (req, db) => {
   return { ok: true };
 }));
 
-/** Comments on a project or one of its tasks. Mention someone with @Name to notify them. */
+/** People who can be @mentioned on a project: its team first, then everyone else who's active. */
+workspaceRouter.get("/projects/:id/mentionable", h(async (req, db) => {
+  const pid = uuid.parse(req.params.id);
+  const tagged = (await db.query("SELECT 1 FROM inbox_items i JOIN comments x ON x.id = i.comment_id WHERE i.user_id = $1 AND x.project_id = $2 LIMIT 1", [userId(req), pid])).rowCount;
+  const p = tagged ? (await db.query("SELECT * FROM projects WHERE id = $1", [pid])).rows[0] : await projectVisible(req, db, pid);
+  return (await db.query(
+    `SELECT u.id, u.name, u.has_photo, u.designation,
+       (EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = $1 AND m.user_id = u.id) OR u.id = $2) AS on_project
+     FROM users u WHERE u.status = 'active' ORDER BY 5 DESC, u.name`, [p.id, p.pm_user_id],
+  )).rows;
+}));
+
+/**
+ * Comments on a project or one of its tasks. Mention someone with @Name (the composer's picker sends their ids too).
+ * Everyone involved gets an inbox item: the people mentioned, the others in a reply thread, and the task's assignee.
+ */
 workspaceRouter.post("/projects/:id/comments", h(async (req, db) => {
-  const p = await projectVisible(req, db, uuid.parse(req.params.id));
-  const b = z.object({ body: z.string().min(1).max(5000), taskId: uuid.nullable().optional() }).parse(req.body);
-  const c = (await db.query("INSERT INTO comments (tenant_id, project_id, task_id, body, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING *", [req.tenant!.id, p.id, b.taskId ?? null, b.body, userId(req)])).rows[0];
-  const members = (await db.query("SELECT u.id, u.name FROM project_members m JOIN users u ON u.id = m.user_id WHERE m.project_id = $1", [p.id])).rows;
-  const mentioned = members.filter((m) => b.body.toLowerCase().includes(`@${m.name.toLowerCase()}`)).map((m) => m.id);
-  await notify(db, mentioned.filter((x) => x !== userId(req)), { kind: "comment.mention", title: `${req.user!.name} mentioned you on ${p.name}`, body: b.body.slice(0, 200), link: `/projects/${p.id}?tab=activity` });
+  const pid = uuid.parse(req.params.id);
+  const raw = z.object({ parentId: uuid.nullable().optional() }).passthrough().parse(req.body);
+  // Someone tagged in a thread can reply to it even if they aren't on the project.
+  const invited = raw.parentId ? (await db.query(
+    "SELECT 1 FROM inbox_items i JOIN comments x ON x.id = i.comment_id JOIN comments pc ON pc.id = $2 WHERE i.user_id = $1 AND x.project_id = $3 AND (x.id = coalesce(pc.parent_id, pc.id) OR x.parent_id = coalesce(pc.parent_id, pc.id))",
+    [userId(req), raw.parentId, pid])).rowCount : 0;
+  const p = invited ? (await db.query("SELECT * FROM projects WHERE id = $1", [pid])).rows[0] : await projectVisible(req, db, pid);
+  const b = z.object({ body: z.string().min(1).max(5000), taskId: uuid.nullable().optional(), parentId: uuid.nullable().optional(), mentionIds: z.array(uuid).max(50).optional() }).parse(req.body);
+  const me = userId(req);
+  let taskId = b.taskId ?? null;
+  let parent: any = null;
+  if (b.parentId) {
+    parent = (await db.query("SELECT * FROM comments WHERE id = $1 AND project_id = $2", [b.parentId, p.id])).rows[0];
+    if (!parent) throw notFound("Comment not found");
+    if (parent.parent_id) parent = (await db.query("SELECT * FROM comments WHERE id = $1", [parent.parent_id])).rows[0]; // one level of replies
+    taskId = parent.task_id;
+  }
+  // Mentions: the ids from the picker, plus any "@Full Name" typed by hand (longest names first so "@Amit Kumar" beats "@Amit").
+  const users = (await db.query("SELECT id, name FROM users WHERE status = 'active'")).rows as { id: string; name: string }[];
+  const text = b.body.toLowerCase();
+  const typed = users.filter((u) => u.name && text.includes(`@${u.name.toLowerCase()}`)).map((u) => u.id);
+  const known = new Set(users.map((u) => u.id));
+  const mentioned = [...new Set([...(b.mentionIds ?? []).filter((x) => known.has(x) && text.includes("@")), ...typed])].filter((x) => x !== me);
+  const c = (await db.query("INSERT INTO comments (tenant_id, project_id, task_id, parent_id, body, created_by, mentions) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *",
+    [req.tenant!.id, p.id, taskId, parent?.id ?? null, b.body, me, mentioned])).rows[0];
+
+  const where = taskId ? ((await db.query("SELECT title, assignee_id FROM tasks WHERE id = $1", [taskId])).rows[0] ?? null) : null;
+  const place = where ? `${where.title} · ${p.name}` : p.name;
+  const link = `/inbox?c=${c.id}`;
+  const add = async (ids: string[], kind: "mention" | "reply" | "assigned") => {
+    const fresh = [...new Set(ids)].filter((x) => x && x !== me);
+    for (const u of fresh) await db.query("INSERT INTO inbox_items (tenant_id, user_id, kind, comment_id) VALUES ($1,$2,$3,$4) ON CONFLICT (user_id, comment_id) DO NOTHING", [req.tenant!.id, u, kind, c.id]);
+    return fresh;
+  };
+  const m = await add(mentioned, "mention");
+  await notify(db, m, { kind: "comment.mention", title: `${req.user!.name} mentioned you on ${place}`, body: b.body.slice(0, 200), link });
+  if (parent) {
+    const thread = (await db.query("SELECT DISTINCT created_by FROM comments WHERE (id = $1 OR parent_id = $1) AND created_by IS NOT NULL", [parent.id])).rows.map((r: any) => r.created_by);
+    const r = await add(thread.filter((x: string) => !m.includes(x)), "reply");
+    await notify(db, r, { kind: "comment.reply", title: `${req.user!.name} replied on ${place}`, body: b.body.slice(0, 200), link });
+  }
+  if (where?.assignee_id && !m.includes(where.assignee_id)) await add([where.assignee_id], "assigned");
   return c;
+}));
+
+/** React to a comment with an emoji; the same emoji again takes it back. */
+workspaceRouter.post("/comments/:id/reactions", h(async (req, db) => {
+  const c = (await db.query("SELECT * FROM comments WHERE id = $1", [uuid.parse(req.params.id)])).rows[0];
+  if (!c?.project_id) throw notFound();
+  const root = c.parent_id ?? c.id;
+  const invited = (await db.query("SELECT 1 FROM inbox_items i JOIN comments x ON x.id = i.comment_id WHERE i.user_id = $1 AND (x.id = $2 OR x.parent_id = $2)", [userId(req), root])).rowCount;
+  if (!invited) await projectVisible(req, db, c.project_id);
+  const { emoji } = z.object({ emoji: z.string().min(1).max(16) }).parse(req.body);
+  const gone = (await db.query("DELETE FROM comment_reactions WHERE comment_id = $1 AND user_id = $2 AND emoji = $3", [c.id, userId(req), emoji])).rowCount;
+  if (!gone) await db.query("INSERT INTO comment_reactions (tenant_id, comment_id, user_id, emoji) VALUES ($1,$2,$3,$4)", [req.tenant!.id, c.id, userId(req), emoji]);
+  return { ok: true, on: !gone };
+}));
+
+/** The person's inbox: mentions, replies in their threads, and comments on tasks assigned to them. */
+workspaceRouter.get("/inbox", h(async (req, db) => {
+  const q = z.object({ kind: z.enum(["all", "mention", "reply", "assigned"]).optional(), unread: z.coerce.boolean().optional() }).parse(req.query);
+  return (await db.query(
+    `SELECT i.id, i.kind, i.read_at, i.created_at, c.id AS comment_id, c.body, c.parent_id, c.project_id, c.task_id,
+       p.name AS project_name, t.title AS task_title, u.id AS who_id, u.name AS who, u.has_photo AS who_photo,
+       pc.body AS parent_body, pu.name AS parent_who,
+       (SELECT count(*)::int FROM comments r WHERE r.parent_id = coalesce(c.parent_id, c.id)) AS replies,
+       (SELECT coalesce(json_agg(json_build_object('emoji', x.emoji, 'user_id', x.user_id, 'name', xu.name)), '[]') FROM comment_reactions x JOIN users xu ON xu.id = x.user_id WHERE x.comment_id = c.id) AS reactions
+     FROM inbox_items i JOIN comments c ON c.id = i.comment_id LEFT JOIN projects p ON p.id = c.project_id LEFT JOIN tasks t ON t.id = c.task_id
+       LEFT JOIN users u ON u.id = c.created_by LEFT JOIN comments pc ON pc.id = c.parent_id LEFT JOIN users pu ON pu.id = pc.created_by
+     WHERE i.user_id = $1 AND ($2::text IS NULL OR i.kind = $2) AND (NOT $3 OR i.read_at IS NULL)
+     ORDER BY i.created_at DESC LIMIT 300`, [userId(req), q.kind && q.kind !== "all" ? q.kind : null, !!q.unread],
+  )).rows;
+}));
+/** One comment thread (the first comment and its replies). Open to the project's people and to anyone it was sent to. */
+workspaceRouter.get("/comments/:id/thread", h(async (req, db) => {
+  const c = (await db.query("SELECT * FROM comments WHERE id = $1", [uuid.parse(req.params.id)])).rows[0];
+  if (!c?.project_id) throw notFound("Comment not found");
+  const root = c.parent_id ?? c.id;
+  const invited = (await db.query("SELECT 1 FROM inbox_items i JOIN comments x ON x.id = i.comment_id WHERE i.user_id = $1 AND (x.id = $2 OR x.parent_id = $2)", [userId(req), root])).rowCount;
+  if (!invited) await projectVisible(req, db, c.project_id);
+  return (await db.query(
+    `SELECT c.id, c.body, c.created_at AS at, c.parent_id, c.created_by, u.name AS who, u.has_photo,
+       (SELECT coalesce(json_agg(json_build_object('emoji', x.emoji, 'user_id', x.user_id, 'name', xu.name)), '[]') FROM comment_reactions x JOIN users xu ON xu.id = x.user_id WHERE x.comment_id = c.id) AS reactions
+     FROM comments c LEFT JOIN users u ON u.id = c.created_by WHERE c.id = $1 OR c.parent_id = $1 ORDER BY c.created_at`, [root],
+  )).rows;
+}));
+workspaceRouter.get("/inbox/count", h(async (req, db) => {
+  return (await db.query("SELECT count(*) FILTER (WHERE read_at IS NULL)::int AS unread, count(*) FILTER (WHERE read_at IS NULL AND kind = 'mention')::int AS mentions FROM inbox_items WHERE user_id = $1", [userId(req)])).rows[0];
+}));
+/** Mark inbox items read (or unread with read:false); no ids means all of them. */
+workspaceRouter.post("/inbox/read", h(async (req, db) => {
+  const b = z.object({ ids: z.array(uuid).max(500).optional(), read: z.boolean().default(true) }).parse(req.body ?? {});
+  await db.query(`UPDATE inbox_items SET read_at = CASE WHEN $3 THEN coalesce(read_at, now()) ELSE NULL END WHERE user_id = $1 AND ($2::uuid[] IS NULL OR id = ANY($2))`, [userId(req), b.ids ?? null, b.read]);
+  return { ok: true };
 }));
 workspaceRouter.delete("/comments/:id", h(async (req, db) => {
   const c = (await db.query("SELECT * FROM comments WHERE id = $1", [uuid.parse(req.params.id)])).rows[0];
@@ -217,7 +319,9 @@ workspaceRouter.get("/projects/:id/activity", h(async (req, db) => {
   const when = (col: string) => `($4::date IS NULL OR (${col})::date >= $4::date) AND ($5::date IS NULL OR (${col})::date <= $5::date)`;
   const want = (k: string) => !q.kind || q.kind === "all" || q.kind === k;
   const comments = want("comments") ? (await db.query(
-    `SELECT c.id, 'comment' AS kind, c.body, c.created_at AS at, u.name AS who, c.created_by, c.task_id, t.title AS task FROM comments c LEFT JOIN users u ON u.id = c.created_by LEFT JOIN tasks t ON t.id = c.task_id
+    `SELECT c.id, 'comment' AS kind, c.body, c.created_at AS at, u.name AS who, c.created_by, c.task_id, t.title AS task, c.parent_id,
+       (SELECT coalesce(json_agg(json_build_object('emoji', x.emoji, 'user_id', x.user_id, 'name', xu.name)), '[]') FROM comment_reactions x JOIN users xu ON xu.id = x.user_id WHERE x.comment_id = c.id) AS reactions
+     FROM comments c LEFT JOIN users u ON u.id = c.created_by LEFT JOIN tasks t ON t.id = c.task_id
      WHERE c.project_id = $1 AND ($2::uuid IS NULL OR c.task_id = $2) AND ${when("c.created_at")} AND ($6::uuid IS NULL OR c.created_by = $6)
      ORDER BY c.created_at DESC LIMIT $3`, [p.id, q.taskId ?? null, limit, ...extra],
   )).rows : [];

@@ -199,7 +199,7 @@ export function InvoiceDetail() {
         </div>
         <div className="grid content-start gap-5">
           <Card title="Dates">
-            <dl className="grid gap-2 text-[14px]">
+            <dl className="grid gap-2 text-[13.5px]">
               <div className="flex justify-between"><dt className="text-[var(--muted)]">Invoice date</dt><dd>{i.issue_date}</dd></div>
               <div className="flex justify-between"><dt className="text-[var(--muted)]">Due date</dt><dd className={i.due_date < today && open ? "font-bold text-[#b4441f]" : ""}>{i.due_date}</dd></div>
               {i.period_start && <div className="flex justify-between"><dt className="text-[var(--muted)]">Period</dt><dd>{i.period_start} to {i.period_end}</dd></div>}
@@ -305,7 +305,7 @@ export function NewInvoice() {
         </div>
         <div className="mt-6 grid gap-5 border-t border-[var(--line)] pt-5 sm:grid-cols-2">
           <div>
-            <div className="mb-2 flex items-center justify-between gap-3"><span className="text-[13.5px] font-semibold">Discount</span>
+            <div className="mb-2 flex items-center justify-between gap-3"><span className="text-[13px] font-semibold">Discount</span>
               <Segmented<"percent" | "amount"> value={disc.kind} onChange={(k) => setDisc({ ...disc, kind: k })} options={[{ id: "percent", label: "%" }, { id: "amount", label: "Amount" }]} /></div>
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-2">
               {disc.kind === "percent"
@@ -339,14 +339,14 @@ export function NewInvoice() {
         </div>
         <div className="mt-4"><Checkbox label={inv.hasSignatureImage ? "Add the signature (from Invoice design)" : "Add a signature line"} checked={signature} onChange={setSignature} /></div>
         <Field label="Notes" hint="Printed on the invoice with its formatting: bold, lists, links." className="mt-4"><Textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
-        <dl className="ml-auto mt-5 grid max-w-sm gap-1.5 rounded-xl border border-[var(--line)] p-4 text-[13.5px] tabnum">
+        <dl className="ml-auto mt-5 grid max-w-sm gap-1.5 rounded-xl border border-[var(--line)] p-4 text-[13px] tabnum">
           <div className="flex justify-between"><dt className="text-[var(--muted)]">Lines</dt><dd>{money(total)}</dd></div>
           {discountMinor > 0 && <div className="flex justify-between"><dt className="text-[var(--muted)]">Discount{disc.label ? ` (${disc.label})` : ""}</dt><dd>−{money(discountMinor)}</dd></div>}
           <div className="flex justify-between"><dt className="text-[var(--muted)]">Subtotal</dt><dd>{money(taxable)}</dd></div>
           {taxMode === "custom" && customTax.map((t) => <div key={t.name} className="flex justify-between"><dt className="text-[var(--muted)]">{t.name} {t.rateBp / 100}%</dt><dd>{money(Math.round((taxable * t.rateBp) / 10000))}</dd></div>)}
           {taxMode === "company" && <div className="flex justify-between"><dt className="text-[var(--muted)]">Tax</dt><dd className="text-[var(--muted)]">from tax settings</dd></div>}
           {taxMode === "none" && <div className="flex justify-between"><dt className="text-[var(--muted)]">Tax</dt><dd>none</dd></div>}
-          <div className="flex justify-between border-t border-[var(--line)] pt-1.5 text-[14px] font-bold"><dt>Total</dt><dd>{taxMode === "company" ? `${money(taxable)} + tax` : money(taxable + taxAmount)}</dd></div>
+          <div className="flex justify-between border-t border-[var(--line)] pt-1.5 text-[13.5px] font-bold"><dt>Total</dt><dd>{taxMode === "company" ? `${money(taxable)} + tax` : money(taxable + taxAmount)}</dd></div>
         </dl>
         <ErrorNote error={err} />
         <Button className="mt-4" disabled={!f.projectId || !total || taxable <= 0 || (taxMode === "custom" && !customTax.length)} onClick={async () => {

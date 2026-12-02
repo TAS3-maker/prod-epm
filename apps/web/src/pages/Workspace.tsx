@@ -99,7 +99,7 @@ export function CalendarPage() {
         <Modal open title={new Date(`${dayOpen}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })} onClose={() => setDayOpen(null)}>
           <ul className="grid max-h-[60vh] gap-1.5 overflow-y-auto">
             {(items.get(dayOpen) ?? []).map((x, i) => (
-              <li key={i} className={cx("rounded-lg px-3 py-2 text-[13.5px] font-medium", KIND_COLOR[x.kind] ?? KIND_COLOR.other)}>{x.label}</li>
+              <li key={i} className={cx("rounded-lg px-3 py-2 text-[13px] font-medium", KIND_COLOR[x.kind] ?? KIND_COLOR.other)}>{x.label}</li>
             ))}
           </ul>
         </Modal>

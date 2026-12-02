@@ -38,7 +38,7 @@ export function PolicyExtras({ p, up }: { p: any; up: (sec: string, patch: any) 
               <button type="button" aria-label={`Remove ${r}`} onClick={() => set({ offlineReasons: p.offlineReasons.filter((_: string, j: number) => j !== i) })} className="grid size-10 shrink-0 place-items-center rounded-xl border border-[var(--line)] text-[var(--muted)] hover:text-[#b4441f]">×</button>
             </div>
           ))}
-          {(p.offlineReasons ?? []).length < 12 && <button type="button" onClick={() => set({ offlineReasons: [...(p.offlineReasons ?? []), ""] })} className="h-10 rounded-xl border-2 border-dashed border-[var(--line)] text-[13.5px] font-semibold text-[var(--muted)] hover:border-[var(--brand-2)] hover:text-[var(--brand)]">+ Add a reason</button>}
+          {(p.offlineReasons ?? []).length < 12 && <button type="button" onClick={() => set({ offlineReasons: [...(p.offlineReasons ?? []), ""] })} className="h-10 rounded-xl border-2 border-dashed border-[var(--line)] text-[13px] font-semibold text-[var(--muted)] hover:border-[var(--brand-2)] hover:text-[var(--brand)]">+ Add a reason</button>}
         </div>
         <div className="mt-3"><Checkbox label="Let people type their own reason too" checked={p.offlineReasonOther !== false} onChange={(v) => set({ offlineReasonOther: v })} /></div>
       </div>
@@ -120,7 +120,7 @@ export function MasterTable({ id }: { id: string }) {
   const cat: Record<string, string> = { billable: "Billable", inhouse: "In-house", no_work: "No work" };
   return (
     <>
-      <p className="mb-4 max-w-[80ch] text-[13.5px] text-[var(--muted)]">{info.hint}</p>
+      <p className="mb-4 max-w-[80ch] text-[13px] text-[var(--muted)]">{info.hint}</p>
       <DataTable rows={rows} loading={q.isLoading} rowKey={(x: any) => x.id} searchPlaceholder={`Search ${info.noun}s`} exportName={id}
         filters={<Select value={show} onChange={(e) => setShow(e.target.value as any)} className="w-36" aria-label="Show"><option value="active">In use</option><option value="all">Including hidden</option></Select>}
         actions={<Button size="sm" onClick={() => setEdit({ name: "", category: id === "nonproject-activities" ? "no_work" : "billable", sourceId: "", profileUrl: "", accountRef: "" })}>Add {info.noun}</Button>}
@@ -208,7 +208,7 @@ export function AlertsTab() {
             <tr key={r.id}>
               <td className="font-semibold">{events[r.event]?.label ?? r.event}{!r.active && <Pill status="ended">Off</Pill>}</td>
               <td className="tabnum">{r.threshold ?? "—"}</td>
-              <td className="text-[14px]">{[...r.role_keys.map((k: string) => ROLE_CHOICES.find((x) => x[0] === k)?.[1] ?? k), ...(r.notify_owner ? ["Owner"] : []), ...r.user_ids.map((u: string) => users.data?.find((x) => x.id === u)?.name ?? "")].filter(Boolean).join(", ") || "—"}</td>
+              <td className="text-[13.5px]">{[...r.role_keys.map((k: string) => ROLE_CHOICES.find((x) => x[0] === k)?.[1] ?? k), ...(r.notify_owner ? ["Owner"] : []), ...r.user_ids.map((u: string) => users.data?.find((x) => x.id === u)?.name ?? "")].filter(Boolean).join(", ") || "—"}</td>
               <td>{[r.in_app && "In app", r.email && "Email"].filter(Boolean).join(" + ")}</td>
               <td className="whitespace-nowrap text-right">
                 <Button size="sm" variant="ghost" onClick={() => setEdit({ id: r.id, event: r.event, threshold: r.threshold, roleKeys: r.role_keys, userIds: r.user_ids, notifyOwner: r.notify_owner, inApp: r.in_app, email: r.email, active: r.active })}>Edit</Button>
