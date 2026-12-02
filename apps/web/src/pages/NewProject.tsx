@@ -250,6 +250,11 @@ export function NewProject() {
       <div className="my-5 h-px bg-[var(--line)]" />
       <SwitchLine title="Overall cap" text="Billable hours the client pays for across the whole project. Extra hours are logged but not billed." on={f.capOn} onChange={(v) => set({ capOn: v })} showState />
       {f.capOn && <div className="mt-3 grid gap-4 sm:grid-cols-2"><Field label="Billable hours overall" required error={E.clientCapMinutes}><HoursField value={f.clientCapMinutes} onChange={(x) => set({ clientCapMinutes: x })} /></Field></div>}
+      {!f.capOn && (
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <Field label="Project hours for tasks" error={E.budgetMinutes} hint="Not billed: shared out between the project's tasks. Leave empty if you don't split the work into tasks."><HoursField value={f.budgetMinutes} onChange={(x) => set({ budgetMinutes: x })} /></Field>
+        </div>
+      )}
     </>;
   } else if (f.billing === "fixed") {
     remarks.push(["green", `Total milestone value ${m(msTotal)} for ${h(msHours) || 0} approved hours${msHours ? ` (${m(Math.round((msTotal * 60) / msHours))} per approved hour)` : ""}. ${f.invoiceMode === "manual" ? "The billing manager creates each milestone's invoice from the project page when it's ready." : `Saving creates an invoice for each milestone immediately; a ${m(0)} milestone gets no charge.`} The billing manager records full or partial payments on each invoice.`]);

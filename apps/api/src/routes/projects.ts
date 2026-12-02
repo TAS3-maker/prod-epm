@@ -532,7 +532,7 @@ projectsRouter.get("/projects/:id/task-budget", h(async (req, db) => {
 async function checkTaskHours(db: any, projectId: string, minutes: number | null | undefined, excludeTaskId?: string) {
   const b = await taskBudget(db, projectId, excludeTaskId);
   if (!minutes) throw badRequest("Set the task's hours: every task gets its share of the project's hours", { fields: { estimatedMinutes: ["Hours are required"] }, ...b });
-  if (b.cap === null) throw conflict("This project has no hours to share out yet. Set its task hours first (Tasks tab), then add the task.", { ...b, needed: minutes });
+  if (b.cap === null) throw conflict("This project has no hours to share out yet. Set its hours in Edit project (client hour cap or project hours for tasks), then add the task.", { ...b, needed: minutes });
   if (minutes > (b.available ?? 0)) throw conflict(
     b.available ? `Only ${formatMinutes(b.available)} of the project's ${formatMinutes(b.cap)} is left to give to tasks. Add extra hours to the project, or make the task smaller.`
       : `All ${formatMinutes(b.cap)} of the project is already given to tasks. Add extra hours to the project first.`,
