@@ -53,6 +53,8 @@ export async function setupProject(db: Db, tenantId: string, settings: CompanySe
     input = { ...base, isInternal: true, type: "hourly", billingType: "postpaid", invoicing: "one_time", hourlyRateMinor: 0, ndaStatus: "not_needed", msaStatus: "not_needed" };
     Object.assign(extra, { internal_tag: s.internalTag || "In-House", task_budget_minutes: s.budgetMinutes ?? null, invoice_mode: "manual", billing_channel: "direct" });
   } else if (s.billing === "hourly") {
+    // Without a client hour cap, the project's hours for tasks are set here (with a cap, the cap is the hours).
+    extra.task_budget_minutes = s.clientCapMinutes ? null : s.budgetMinutes ?? null;
     // Billed in arrears. "Cycle close" is the first day of the next week (or month): that's when the invoice is created.
     const auto = s.invoiceMode === "auto";
     input = {
@@ -122,6 +124,7 @@ export async function updateProjectSetup(db: Db, settings: CompanySettings, p: a
       contract_ref: s.channel === "marketplace" ? s.contractRef : "", invoice_mode: s.invoiceMode, due_days: s.dueDays,
     });
     const auto = s.invoiceMode === "auto";
+    if (s.billing === "hourly") set.task_budget_minutes = s.clientCapMinutes ? null : s.budgetMinutes ?? null;
     if (s.billing === "hourly") {
       const changed = p.invoice_frequency !== s.cycle;
       Object.assign(set, {

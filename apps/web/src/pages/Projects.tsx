@@ -11,7 +11,7 @@ import { del, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
 import { opts, useAction, useClients, useList, useUsers, userOpts } from "../lib/hooks";
 import { BarChart, CATS, RankList, SplitBar } from "../components/Charts";
-import { Person } from "../components/Avatar";
+import { Avatar, Person } from "../components/Avatar";
 import {
   Button, Card, CapBar, Checkbox, Combobox, DataTable, DetailList, Drawer, Empty, ErrorNote, Field, HoursInput, Input, LinkButton, Modal, MoneyInput, MultiSelect,
   Choose, PageHeader, Pill, Progress, Segmented, Select, Spinner, Stat, StatGrid, Table, Tabs, Textarea, cx, fmtDate, hrs, useConfirm, useToast, type Column,
@@ -156,65 +156,35 @@ export function ProjectDetail() {
     <>
       <Link to="/projects" className="mb-3 inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--muted)] hover:text-[var(--text)]"><ArrowLeft className="size-3.5" />Projects</Link>
       <ErrorNote error={err} />
-      {/* Project header: who it's for, where it stands and the numbers that matter, in one card. */}
-      <section className="mb-6 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)] shadow-[0_1px_2px_rgba(16,24,40,.05)]">
-        <div className="relative flex flex-wrap items-start justify-between gap-5 p-5 sm:p-6">
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-brand-gradient" />
-          <div className="flex min-w-0 items-start gap-4">
-            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-brand-gradient font-display text-[19px] font-bold text-white shadow-[0_8px_24px_-10px_rgb(124_58_237/.8)]">
-              {(p.code || p.name).replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase()}
-            </span>
-            <div className="min-w-0">
-              <h1 className="text-[24px] font-bold leading-tight tracking-[-0.02em]">{p.name}</h1>
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13.5px] text-[var(--muted)]">
-                <Link to={`/clients/${p.client_id}`} className="inline-flex items-center gap-1.5 font-semibold text-[var(--text)] hover:underline"><Building2 className="size-3.5 text-[var(--muted)]" />{p.client_name}</Link>
-                {p.code && <span className="rounded-md bg-[var(--bg)] px-1.5 py-0.5 font-mono text-[12px] ring-1 ring-[var(--line)]">{p.code}</span>}
-                <span>{p.is_internal ? "Internal project" : typeLabel(p)}</span>
-                {p.delivery_date && <span className="inline-flex items-center gap-1"><CalendarClock className="size-3.5" />Delivery {fmtDate(p.delivery_date)}{(() => { const d = Math.round((new Date(p.delivery_date).getTime() - Date.now()) / 86400000); return p.status === "active" ? <b className={cx("ml-1 font-semibold", d < 0 ? "text-[#b4441f]" : d <= 7 ? "text-[#8a5300] dark:text-[#f0a531]" : "text-[var(--text)]")}>{d < 0 ? `${-d} days late` : d === 0 ? "today" : `in ${d} days`}</b> : null; })()}</span>}
-              </div>
-              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                <Pill status={p.status} />
-                {p.stage && <span className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-soft)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--brand)] dark:text-white">{p.stage.name}</span>}
-                {(p.tags ?? []).map((t: string) => <span key={t} className="rounded-full bg-[var(--bg)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--muted)] ring-1 ring-[var(--line)]">#{t}</span>)}
-              </div>
+      {/* Project header: one compact row. Status, stage, people, hours and details live in the sidebar beside the work. */}
+      <section className="mb-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-3.5">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-gradient font-display text-[16px] font-bold text-white">
+            {(p.code || p.name).replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase()}
+          </span>
+          <div className="min-w-0">
+            <h1 className="truncate text-[22px] font-bold leading-tight tracking-[-0.02em]" title={p.name}>{p.name}</h1>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-[var(--muted)]">
+              <Link to={`/clients/${p.client_id}`} className="inline-flex items-center gap-1.5 font-semibold text-[var(--text)] hover:underline"><Building2 className="size-3.5 text-[var(--muted)]" />{p.client_name}</Link>
+              <span>·</span><span>{p.is_internal ? "Internal project" : typeLabel(p)}</span>
+              {p.code && <span className="rounded-md bg-[var(--bg)] px-1.5 py-0.5 font-mono text-[12px] ring-1 ring-[var(--line)]">{p.code}</span>}
+              <Pill status={p.status} />
+              {p.stage && <span className="rounded-full bg-[var(--brand-soft)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--brand)] dark:text-white">{p.stage.name}</span>}
+              {(p.tags ?? []).map((t: string) => <span key={t} className="rounded-full bg-[var(--bg)] px-2.5 py-0.5 text-[12px] font-medium ring-1 ring-[var(--line)]">#{t}</span>)}
             </div>
-          </div>
-          <div className="flex flex-col items-stretch gap-2 sm:items-end">
-            <div className="flex flex-wrap items-center gap-2">
-              {can("projects.manage", "projects.billing") && <LinkButton size="sm" variant="secondary" to={`/projects/${p.id}/edit`}><Pencil />Edit</LinkButton>}
-              {billing && can("invoices.manage") && p.type === "retainer" && <Button size="sm" variant="secondary" onClick={() => run(async () => { const x = await post(`/projects/${p.id}/retainer-invoice`); toast(`Invoice ${x.number} created`); }, "Retainer invoice ready")}>Create invoice</Button>}
-              {billing && can("invoices.manage") && p.type === "hourly" && p.invoice_mode === "manual" && <Button size="sm" variant="secondary" onClick={() => run(async () => { const x = await post(`/projects/${p.id}/run-billing`); toast(x.invoices.length ? `${x.invoices.length} invoice(s) created` : "No approved hours to invoice"); }, "Checked approved hours")}>Invoice approved hours</Button>}
-            </div>
-            {(amPm || can("projects.manage")) && (
-              <div className="flex flex-wrap items-center gap-2">
-                {amPm && <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[var(--muted)]">Stage <StageSelect project={p} onChange={refresh} /></label>}
-                {can("projects.manage") && (
-                  <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[var(--muted)]">Status
-                    <div className="w-44 text-[13.5px] font-normal text-[var(--text)]"><Choose aria-label="Project status" value={p.status} onChange={(x) => run(() => post(`/projects/${p.id}/status`, { status: x }), "Status changed")}
-                      options={[...(p.status === "awaiting_payment" ? [["awaiting_payment", "Awaiting payment"] as const] : []), ["active", "Active"], ["paused", "Paused"], ["ended", "Ended"]]} /></div>
-                  </label>
-                )}
-              </div>
-            )}
           </div>
         </div>
-        <div className="grid grid-cols-2 border-t border-[var(--line)] bg-[var(--bg)]/50 sm:grid-cols-3 xl:grid-cols-6 [&>div]:border-[var(--line)] [&>div]:px-5 [&>div]:py-4 [&>div:not(:last-child)]:border-r">
-          <div className="col-span-2 sm:col-span-3 xl:col-span-2">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-[12.5px] font-medium text-[var(--muted)]">Hours logged</span>
-              {r.projectCap !== null && <span className="text-[12px] text-[var(--muted)] tabnum">{Math.round((r.projectUsed / r.projectCap) * 100)}% of cap</span>}
-            </div>
-            <div className="mt-1 flex items-baseline gap-2"><span className="text-[22px] font-semibold tracking-[-0.02em] tabnum">{hrs(r.projectUsed)}</span>{r.projectCap !== null && <span className="text-[13px] text-[var(--muted)] tabnum">of {hrs(r.projectCap)}</span>}</div>
-            {r.projectCap !== null ? <div className="mt-2"><Progress pct={(r.projectUsed / r.projectCap) * 100} tone={r.projectUsed >= r.projectCap ? "late" : r.projectUsed >= r.projectCap * 0.8 ? "amber" : "brand"} /></div> : <p className="mt-1 text-[12px] text-[var(--muted)]">No cap on this project</p>}
-          </div>
-          <HeroStat label="Left on the cap" value={r.projectCap === null ? "No cap" : hrs(Math.max(0, r.projectLeft))} tone={r.projectLeft !== null && r.projectLeft <= 0 ? "late" : undefined} />
-          <HeroStat label={`Authorized this ${p.billing_period ?? "period"}${p.auth_scope === "per_employee" ? " (each)" : ""}`} value={r.periodCap === null ? "No cap" : hrs(r.periodCap)} sub={r.periodCap !== null ? `${hrs(Math.max(0, r.periodLeft))} left` : undefined} />
-          {moneyOn ? <HeroStat label={p.type === "retainer" ? "Fee" : p.type === "fixed" ? "Price" : "Hourly rate"} value={p.type === "retainer" ? `${money(p.price_minor)} / ${p.invoice_frequency ?? "period"}` : p.type === "fixed" ? money(p.price_minor) : `${money(p.hourly_rate_minor)}/h`} sub={p.type === "fixed" && p.estimated_minutes ? `${hrs(p.estimated_minutes)} estimated` : undefined} />
-            : <HeroStat label="Open tasks" value={String(openTasks)} />}
-          {moneyOn ? <HeroStat label="Average rate" value={p.rate?.rate_minor != null ? `${money(p.rate.rate_minor)}/h` : "—"} sub={p.rate?.minutes ? `${hrs(p.rate.minutes)} approved` : "No approved hours yet"} />
-            : <div className="min-w-0"><span className="text-[12.5px] font-medium text-[var(--muted)]">Team</span><div className="mt-1.5 flex -space-x-2">{p.members.slice(0, 6).map((m: any) => <span key={m.id} title={m.name} className="grid size-8 place-items-center rounded-full bg-[var(--brand-soft)] text-[11.5px] font-bold text-[var(--brand)] ring-2 ring-[var(--card)] dark:text-white">{m.name.split(" ").map((x: string) => x[0]).slice(0, 2).join("")}</span>)}</div></div>}
+        <div className="flex flex-wrap items-center gap-2">
+          {can("projects.manage", "projects.billing") && <LinkButton size="sm" variant="secondary" to={`/projects/${p.id}/edit`}><Pencil />Edit</LinkButton>}
+          {billing && can("invoices.manage") && p.type === "retainer" && <Button size="sm" variant="secondary" onClick={() => run(async () => { const x = await post(`/projects/${p.id}/retainer-invoice`); toast(`Invoice ${x.number} created`); }, "Retainer invoice ready")}>Create invoice</Button>}
+          {billing && can("invoices.manage") && p.type === "hourly" && p.invoice_mode === "manual" && <Button size="sm" variant="secondary" onClick={() => run(async () => { const x = await post(`/projects/${p.id}/run-billing`); toast(x.invoices.length ? `${x.invoices.length} invoice(s) created` : "No approved hours to invoice"); }, "Checked approved hours")}>Invoice approved hours</Button>}
         </div>
       </section>
+
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_330px]">
+      <ProjectSidebar p={p} money={money} moneyOn={moneyOn} amPm={amPm} canTeam={canTeam} canStatus={can("projects.manage")} pms={pms} tls={tls} openTasks={openTasks}
+        onTeam={() => setModal("team")} onTab={setTab} onStatus={(x) => run(() => post(`/projects/${p.id}/status`, { status: x }), "Status changed")} refresh={refresh} />
+      <div className="min-w-0 xl:col-start-1 xl:row-start-1">
 
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: "overview", label: "Overview" }, { id: "tasks", label: "Tasks", count: openTasks },
@@ -227,38 +197,16 @@ export function ProjectDetail() {
 
       {tab === "overview" && (
         <div className="grid gap-5">
-          <ProjectPeople project={p} onChange={refresh} />
+          {p.description && (
+            <Card title="Description" actions={<button onClick={() => setTab("description")} className="text-[13px] font-semibold text-[var(--brand)] hover:underline dark:text-white">Open</button>}>
+              <div className="max-h-40 overflow-hidden [mask-image:linear-gradient(to_bottom,black_70%,transparent)]"><RichText text={p.description} /></div>
+            </Card>
+          )}
           {!p.is_internal && <ProjectOnboarding project={p} canEdit={amPm || p.sales_user_id === meId || can("clients.manage")} onChange={refresh} />}
-          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
-            <div className="grid gap-5">
-              <Card title="Project details">
-                <DetailList cols={3} items={[
-                  ["Client", p.client_name], ["Project Managers", pms.map((t: any) => t.name).join(", ")], ["Team Leads", tls.map((t: any) => t.name).join(", ")],
-                  ["Sales person", p.people.sales_name], ["Estimated by", p.people.estimator_name], ["Call person", p.people.caller_name],
-                  ["Source", p.source_name], ["Account", p.account_name], ["Communication", p.communication_types?.join(", ")],
-                  ["Services", p.service_names?.join(", ")], ["From lead", p.lead ? <Link to={`/leads/${p.lead.id}`} className="font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]">{p.lead.title}</Link> : null],
-                  ["Start date", fmtDate(p.start_date)], ["Delivery date", fmtDate(p.delivery_date)], ["Offline hours", p.allow_offline_hours ? "Allowed" : "Not allowed"],
-                  ["Stage", p.stage?.name], ["Created", `${fmtDate(p.created_at)}${p.people.created_by_name ? ` by ${p.people.created_by_name}` : ""}`],
-                  ...(p.type === "hourly" ? [["Invoices", p.invoicing === "recurring"
-                    ? `${p.invoice_frequency ? describeSchedule({ frequency: p.invoice_frequency, weekday: p.invoice_weekday, monthDay: p.invoice_month_day }) : `Every ${p.billing_period ?? "period"}`}${p.next_billing_date ? ` · next ${fmtDate(p.next_billing_date, { day: "numeric", month: "short" })}` : ""}`
-                    : "One-time"] as [string, string]] : []),
-                  ...(!p.is_internal && p.currency ? [
-                    ["Billing channel", p.billing_channel === "marketplace" ? `${p.marketplace || "Marketplace"}${p.contract_ref ? ` · ${p.contract_ref}` : ""}` : "Direct client"],
-                    ["Currency", p.currency], ["Invoice creation", p.invoice_mode === "manual" ? "Manual, by the billing manager" : "Automatic"],
-                    ...(p.type === "retainer" ? [["Retainer", `${money(p.price_minor)} every ${p.invoice_frequency}${p.retainer_kind === "hours" && p.retainer_minutes ? ` · covers ${hrs(p.retainer_minutes)}` : " · flat fee"}${p.next_billing_date ? ` · next ${fmtDate(p.next_billing_date, { day: "numeric", month: "short" })}` : ""}`]] : []),
-                    ...(p.type === "hourly" ? [["Client hour cap", p.client_cap_minutes ? `${hrs(p.client_cap_minutes)} overall` : "None"]] : []),
-                    ["Time tracking", p.time_tracking === false ? "Off" : p.auth_scope === "per_employee" ? "On · authorization per employee" : "On"],
-                  ] as [string, string][] : []),
-                  ...(moneyOn ? [["Average rate", p.rate?.rate_minor != null ? `${money(p.rate.rate_minor)}/h` : "—"] as [string, string]] : []),
-                ]} />
-                {p.description && (
-                  <div className="mt-5 border-t border-[var(--line)] pt-4">
-                    <div className="mb-2 flex items-center justify-between"><h3 className="text-[14px] font-bold">Description</h3><button onClick={() => setTab("description")} className="text-[13px] font-semibold text-[var(--brand)] hover:underline">Open</button></div>
-                    <div className="max-h-56 overflow-hidden [mask-image:linear-gradient(to_bottom,black_75%,transparent)]"><RichText text={p.description} /></div>
-                  </div>
-                )}
-              </Card>
-              <div className="grid gap-5 lg:grid-cols-2">
+          <Card title="Activity" sub="Sheets, approvals, tasks and comments" actions={<button onClick={() => setTab("activity")} className="text-[13px] font-semibold text-[var(--brand)] hover:underline">See all</button>}>
+              <ProjectActivityFeed project={p} compact limit={10} />
+            </Card>
+          <div className="grid gap-5 lg:grid-cols-2">
                 <Card title="Kind of work" sub="All hours logged on this project">
                   <SplitBar format={hrs} parts={CATS.map((c) => ({ key: c.key, label: c.label, value: cat(c.key), color: c.color }))} />
                   <div className="mt-5"><RankList format={hrs} color="var(--series-2)" rows={p.byActivity.slice(0, 8).map((a: any) => ({ key: a.name, label: a.name, value: a.minutes }))} /></div>
@@ -270,11 +218,6 @@ export function ProjectDetail() {
               <Card title="Hours per week" sub="Last 12 weeks">
                 <BarChart title="" data={p.byWeek} x={(w) => new Date(`${w.week}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })} series={[{ key: "minutes", label: "Hours", color: "var(--series-1)" }]} format={(v) => formatMinutes(v)} height={200} />
               </Card>
-            </div>
-            <Card title="Activity" sub="Sheets, approvals, tasks and comments" actions={<button onClick={() => setTab("activity")} className="text-[13px] font-semibold text-[var(--brand)] hover:underline">See all</button>}>
-              <ProjectActivityFeed project={p} compact limit={10} />
-            </Card>
-          </div>
         </div>
       )}
 
@@ -335,6 +278,9 @@ export function ProjectDetail() {
       )}
 
       {tab === "costs" && <Costs project={p} onChange={refresh} />}
+
+      </div>
+      </div>
 
       <ExtraHoursModal open={modal === "extra"} onClose={() => setModal(null)} projectId={p.id} currency={me!.settings.locale.currency} onDone={refresh} />
       <LineModal open={modal === "line"} onClose={() => setModal(null)} projectId={p.id} currency={me!.settings.locale.currency} onDone={refresh} />
@@ -445,9 +391,9 @@ function TaskBoard({ project, onChange }: { project: any; onChange: () => void }
         <section className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-[var(--brand)]/40 bg-[var(--brand-soft)]/40 p-4">
           <div>
             <h3 className="text-[14.5px] font-bold">Set this project's hours first</h3>
-            <p className="text-[12.5px] text-[var(--muted)]">Tasks are made from the project's hours: e.g. 50 h split into 5 tasks of 10 h. This project has no billed hours, so set how many hours the work has.</p>
+            <p className="text-[12.5px] text-[var(--muted)]">Tasks are made from the project's hours: e.g. 50 h split into 5 tasks of 10 h. Set them in the project's details (the client hour cap, or "Project hours for tasks").</p>
           </div>
-          {b.canAddHours ? <Button size="sm" onClick={() => setExtra(true)}><Timer />Set project hours</Button> : <span className="text-[12.5px] text-[var(--muted)]">Ask the project's PM to set them.</span>}
+          {b.canAddHours ? <LinkButton size="sm" to={`/projects/${project.id}/edit`}><Pencil />Edit project</LinkButton> : <span className="text-[12.5px] text-[var(--muted)]">Ask the project's PM to set them.</span>}
         </section>
       )}
       {b && b.cap !== null && (
@@ -564,13 +510,13 @@ function TaskDrawer({ task, project, onClose, onDone }: { task: any; project: an
         {budget.data && budget.data.cap === null && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f0a531]/50 bg-[#fdf3e1] px-4 py-3 text-[13.5px] text-[#6b4100] dark:bg-[#7d4c00]/20 dark:text-[#f5c879]">
             <span><b>Hours balance is 0.</b> This project has no hours to share out yet.</span>
-            {budget.data.canAddHours ? <Button size="sm" onClick={() => setExtra(true)}><Timer />Set project hours</Button> : <span className="text-[12.5px]">Ask the project's PM to set them.</span>}
+            {budget.data.canAddHours ? <LinkButton size="sm" variant="secondary" to={`/projects/${project.id}/edit`}><Pencil />Set hours in Edit project</LinkButton> : <span className="text-[12.5px]">Ask the project's PM to set them.</span>}
           </div>
         )}
         {budget.data?.cap != null && (!budget.data.available || (v.estimatedMinutes ?? 0) > budget.data.available) && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f0a531]/50 bg-[#fdf3e1] px-4 py-3 text-[13.5px] text-[#6b4100] dark:bg-[#7d4c00]/20 dark:text-[#f5c879]">
             <span>{!budget.data.available ? <><b>Hours balance is 0.</b> All of the project's {hrs(budget.data.cap)} is given to tasks already.</> : <><b>Only {hrs(budget.data.available)} left</b> to give out; this task needs {hrs((v.estimatedMinutes ?? 0) - budget.data.available)} more.</>}</span>
-            {budget.data.canAddHours ? <Button size="sm" onClick={() => setExtra(true)}><Timer />{budget.data.source === "budget" ? "Add hours" : "Add extra hours"}</Button> : <span className="text-[12.5px]">{budget.data.source === "budget" ? "Ask the project's PM to add hours." : "Ask the Billing Manager to add extra hours."}</span>}
+            {budget.data.canAddHours ? <LinkButton size="sm" variant="secondary" to={`/projects/${project.id}/edit`}><Pencil />Add hours in Edit project</LinkButton> : <span className="text-[12.5px]">{budget.data.source === "budget" ? "Ask the project's PM to add hours." : "Ask the Billing Manager to add extra hours."}</span>}
           </div>
         )}
         {budget.data?.source === "budget" ? (
@@ -739,6 +685,93 @@ function Costs({ project, onChange }: { project: any; onChange: () => void }) {
         </Table>
       </Card>
     </div>
+  );
+}
+
+/**
+ * The project's details beside the work (like Jira's details panel): status and stage, people, hours, rate and
+ * every project field, so nothing important sits below the fold.
+ */
+function ProjectSidebar({ p, money, moneyOn, amPm, canTeam, canStatus, pms, tls, openTasks, onTeam, onTab, onStatus, refresh }: {
+  p: any; money: (m: number | null | undefined) => string; moneyOn: boolean; amPm: boolean; canTeam: boolean; canStatus: boolean; pms: any[]; tls: any[]; openTasks: number;
+  onTeam: () => void; onTab: (t: string) => void; onStatus: (status: string) => void; refresh: () => void;
+}) {
+  const [allDetails, setAllDetails] = useState(false);
+  const r = p.remaining;
+  const emps = p.members.filter((m: any) => m.role !== "pm" && m.role !== "tl" && m.id !== p.pm_user_id);
+  const Row = ({ k, children }: { k: string; children: React.ReactNode }) => (
+    <div className="grid grid-cols-[112px_minmax(0,1fr)] items-center gap-2 py-1.5 text-[13px]"><span className="text-[var(--muted)]">{k}</span><span className="min-w-0 font-medium">{children}</span></div>
+  );
+  const Section = ({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) => (
+    <div className="border-t border-[var(--line)] px-4 py-3 first:border-t-0">
+      <div className="mb-1.5 flex items-center justify-between"><h3 className="text-[11.5px] font-bold uppercase tracking-[.07em] text-[var(--muted)]">{title}</h3>{action}</div>
+      {children}
+    </div>
+  );
+  const People = ({ label, list }: { label: string; list: any[] }) => (
+    <button type="button" onClick={() => onTab("team")} className="flex w-full items-center justify-between gap-2 rounded-lg px-1 py-1.5 text-left text-[13px] hover:bg-[var(--bg)]">
+      <span className="text-[var(--muted)]">{label}</span>
+      {list.length ? (
+        <span className="flex items-center gap-1.5">
+          <span className="flex -space-x-1.5">{list.slice(0, 4).map((m: any) => <span key={m.id} title={m.name} className="rounded-full ring-2 ring-[var(--card)]"><Avatar id={m.id} name={m.name} hasPhoto={m.has_photo} size={24} /></span>)}</span>
+          <span className="max-w-[120px] truncate font-medium">{list.length === 1 ? list[0].name : `${list.length} people`}</span>
+        </span>
+      ) : <span className="text-[var(--muted)]">None</span>}
+    </button>
+  );
+  const capPct = r.projectCap ? Math.min(100, (r.projectUsed / r.projectCap) * 100) : null;
+  const details: [string, React.ReactNode][] = [
+    ["Client", <Link to={`/clients/${p.client_id}`} className="hover:underline">{p.client_name}</Link>],
+    ["Start", fmtDate(p.start_date)], ["Delivery", fmtDate(p.delivery_date)],
+    ["Sales person", p.people.sales_name ?? "—"],
+    ...(!p.is_internal && p.currency ? [
+      ["Billing", p.billing_channel === "marketplace" ? `${p.marketplace || "Marketplace"}${p.contract_ref ? ` · ${p.contract_ref}` : ""}` : "Direct client"],
+      ["Invoices", `${p.invoice_mode === "manual" ? "Manual" : "Automatic"}${p.type === "hourly" && p.invoicing === "recurring" && p.invoice_frequency ? `, ${describeSchedule({ frequency: p.invoice_frequency, weekday: p.invoice_weekday, monthDay: p.invoice_month_day }).toLowerCase()}` : ""}`],
+    ] as [string, React.ReactNode][] : []),
+    ["Source", p.source_name ?? "—"], ["Account", p.account_name ?? "—"],
+    ["Estimated by", p.people.estimator_name ?? "—"], ["Call by", p.people.caller_name ?? "—"],
+    ["Communication", p.communication_types?.join(", ") || "—"], ["Services", p.service_names?.join(", ") || "—"],
+    ...(p.lead ? [["From lead", <Link to={`/leads/${p.lead.id}`} className="text-[var(--brand)] hover:underline dark:text-white">{p.lead.title ?? "Open lead"}</Link>] as [string, React.ReactNode]] : []),
+    ...(!p.is_internal && p.currency ? [["Currency", p.currency], ["Time tracking", p.time_tracking === false ? "Off" : p.auth_scope === "per_employee" ? "On, per employee" : "On"]] as [string, React.ReactNode][] : []),
+    ["Offline hours", p.allow_offline_hours ? "Allowed" : "Not allowed"],
+    ["Created", `${fmtDate(p.created_at)}${p.people.created_by_name ? ` by ${p.people.created_by_name}` : ""}`],
+  ];
+  return (
+    <aside className="rounded-2xl border border-[var(--line)] bg-[var(--card)] xl:sticky xl:top-4 xl:col-start-2 xl:row-start-1 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto">
+      <Section title="Status">
+        <Row k="Status">{canStatus ? (
+          <Choose aria-label="Project status" value={p.status} onChange={onStatus}
+            options={[...(p.status === "awaiting_payment" ? [["awaiting_payment", "Awaiting payment"] as const] : []), ["active", "Active"], ["paused", "Paused"], ["ended", "Ended"]]} />
+        ) : <Pill status={p.status} />}</Row>
+        <Row k="Stage">{amPm ? <StageSelect project={p} onChange={refresh} /> : p.stage?.name ?? "—"}</Row>
+      </Section>
+      <Section title="People" action={canTeam && <button type="button" onClick={onTeam} className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[var(--brand)] hover:underline dark:text-white"><Plus className="size-3.5" />Assign</button>}>
+        <People label="Project Manager" list={pms} />
+        <People label="Team Lead" list={tls} />
+        <People label="Employees" list={emps} />
+      </Section>
+      <Section title="Hours">
+        <div className="mb-2 flex items-baseline justify-between">
+          <span className="text-[20px] font-semibold tracking-[-0.02em] tabnum">{hrs(r.projectUsed)}</span>
+          <span className="text-[12.5px] text-[var(--muted)]">{r.projectCap !== null ? `of ${hrs(r.projectCap)} cap` : "logged, no cap"}</span>
+        </div>
+        {capPct !== null && <Progress pct={capPct} tone={r.projectUsed >= r.projectCap ? "late" : r.projectUsed >= r.projectCap * 0.8 ? "amber" : "brand"} />}
+        <div className="mt-2">
+          {r.projectCap !== null && <Row k="Left on the cap"><span className={cx(r.projectLeft <= 0 && "text-[#b4441f]")}>{hrs(Math.max(0, r.projectLeft))}</span></Row>}
+          {r.periodCap !== null && <Row k={`This ${p.billing_period ?? "period"}`}>{hrs(Math.max(0, r.periodLeft ?? 0))} left of {hrs(r.periodCap)}</Row>}
+          <Row k="Open tasks"><button type="button" onClick={() => onTab("tasks")} className="hover:underline">{openTasks}</button></Row>
+        </div>
+      </Section>
+      {moneyOn && (
+        <Section title="Money">
+          <Row k={p.type === "retainer" ? "Fee" : p.type === "fixed" ? "Price" : "Hourly rate"}>{p.type === "retainer" ? `${money(p.price_minor)} / ${p.invoice_frequency ?? "period"}` : p.type === "fixed" ? money(p.price_minor) : `${money(p.hourly_rate_minor)}/h`}</Row>
+          <Row k="Average rate">{p.rate?.rate_minor != null ? `${money(p.rate.rate_minor)}/h` : "—"}<span className="ml-1 text-[12px] font-normal text-[var(--muted)]">{p.rate?.minutes ? `on ${hrs(p.rate.minutes)}` : ""}</span></Row>
+        </Section>
+      )}
+      <Section title="Details" action={<button type="button" onClick={() => setAllDetails(!allDetails)} className="text-[12.5px] font-semibold text-[var(--brand)] hover:underline dark:text-white">{allDetails ? "Fewer" : "All details"}</button>}>
+        {(allDetails ? details : details.slice(0, 6)).map(([k, v]) => <Row key={k} k={k}>{v}</Row>)}
+      </Section>
+    </aside>
   );
 }
 
