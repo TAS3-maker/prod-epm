@@ -85,8 +85,9 @@ export function EmployeeDetail() {
               {can("roles.manage") && " If they do log hours, switch on “Fills a daily timesheet” under Permissions."}
             </p>
           )}
+          {/* Project list on the left (it's the long one); the rest stack beside it so no card leaves a gap. */}
           <div className="grid items-start gap-5 lg:grid-cols-3 [&>*]:min-w-0">
-            <Card title="Project overview" className="lg:col-span-1">
+            <Card title="Project overview">
               <div className="grid grid-cols-3 gap-2">
                 <Stat label="Total" value={d.projects.length} icon={false} />
                 <Stat label="Active" value={byStatus("active")} tone="paid" icon={false} />
@@ -94,30 +95,35 @@ export function EmployeeDetail() {
               </div>
               <div className="mt-4"><RankList format={hrs} rows={d.projects.filter((p: any) => p.period_minutes).map((p: any) => ({ key: p.id, label: <Link to={`/projects/${p.id}`} className="hover:underline">{p.name}</Link>, value: p.period_minutes }))} empty="No hours on projects in these dates." /></div>
             </Card>
-            <Card title="Activity distribution" sub="Hours by work type in these dates" className="lg:col-span-1">
-              <RankList format={hrs} rows={activityRows(d.activity)} />
-            </Card>
-            <Card title="Billable vs other hours" sub="Last 6 months" className="lg:col-span-1">
-              <BarChart title="" data={d.months.map((m: any) => ({ ...m, other: m.minutes - (m.billable ?? 0) }))} x={(m) => new Date(`${m.month}-01T00:00:00`).toLocaleDateString(undefined, { month: "short" })} stacked
-                series={[{ key: "billable", label: "Billable", color: "var(--series-1)" }, { key: "other", label: "In-house and no work", color: "var(--series-2)" }]} format={(v) => formatMinutes(v)} height={200} />
-            </Card>
-            <Card title="Leave this year" className="lg:col-span-2">
-              <div className="grid gap-3 sm:grid-cols-4">
-                <Stat label="Applied" value={d.leaves.length} />
-                <Stat label="Approved" value={d.leaves.filter((l: any) => l.status === "approved").length} tone="paid" />
-                <Stat label="Pending" value={d.leaves.filter((l: any) => l.status === "pending").length} tone="amber" />
-                <Stat label="Rejected" value={d.leaves.filter((l: any) => l.status === "rejected").length} />
+            <div className="grid min-w-0 gap-5 lg:col-span-2 [&>*]:min-w-0">
+              <div className="grid gap-5 md:grid-cols-2 [&>*]:min-w-0">
+                <Card title="Activity distribution" sub="Hours by work type in these dates">
+                  <RankList format={hrs} rows={activityRows(d.activity)} />
+                  {d.activity.length > 0 && <div className="mt-4 flex items-baseline justify-between border-t border-[var(--line)] pt-3 text-[13px]"><span className="text-[var(--muted)]">Total logged</span><b className="tabnum">{hrs(d.activity.reduce((t: number, a: any) => t + a.minutes, 0))}</b></div>}
+                </Card>
+                <Card title="Billable vs other hours" sub="Last 6 months">
+                  <BarChart title="" data={d.months.map((m: any) => ({ ...m, other: m.minutes - (m.billable ?? 0) }))} x={(m) => new Date(`${m.month}-01T00:00:00`).toLocaleDateString(undefined, { month: "short" })} stacked
+                    series={[{ key: "billable", label: "Billable", color: "var(--series-1)" }, { key: "other", label: "In-house and no work", color: "var(--series-2)" }]} format={(v) => formatMinutes(v)} height={200} />
+                </Card>
               </div>
-              <div className="mt-4 grid gap-2 sm:grid-cols-3">
-                {d.balances.map((b: any) => {
-                  const left = Number(b.credited_days) + Number(b.carried_days) - Number(b.used_days);
-                  return <div key={b.name} className="rounded-lg border border-[var(--line)] p-3"><div className="text-[12.5px] text-[var(--muted)]">{b.name}</div><div className="mt-0.5 text-[16px] font-bold tabnum">{left} <span className="text-[13px] font-medium text-[var(--muted)]">of {Number(b.credited_days) + Number(b.carried_days)} days left</span></div></div>;
-                })}
-              </div>
-            </Card>
-            <Card title="Details">
-              <DetailList cols={1} items={[["Email", u.email], ["Phone", u.phone], ["Joined", fmtDate(u.joined_on)], ["Department", u.department_name], ["Roles", u.roles.map((r: any) => r.name).join(", ")], ["Last sign-in", u.last_login_at ? new Date(u.last_login_at).toLocaleString() : "Never"]]} />
-            </Card>
+              <Card title="Leave this year">
+                <div className="grid gap-3 sm:grid-cols-4">
+                  <Stat label="Applied" value={d.leaves.length} />
+                  <Stat label="Approved" value={d.leaves.filter((l: any) => l.status === "approved").length} tone="paid" />
+                  <Stat label="Pending" value={d.leaves.filter((l: any) => l.status === "pending").length} tone="amber" />
+                  <Stat label="Rejected" value={d.leaves.filter((l: any) => l.status === "rejected").length} />
+                </div>
+                <div className="mt-4 grid gap-2 sm:grid-cols-3">
+                  {d.balances.map((b: any) => {
+                    const left = Number(b.credited_days) + Number(b.carried_days) - Number(b.used_days);
+                    return <div key={b.name} className="rounded-lg border border-[var(--line)] p-3"><div className="text-[12.5px] text-[var(--muted)]">{b.name}</div><div className="mt-0.5 text-[16px] font-bold tabnum">{left} <span className="text-[13px] font-medium text-[var(--muted)]">of {Number(b.credited_days) + Number(b.carried_days)} days left</span></div></div>;
+                  })}
+                </div>
+              </Card>
+              <Card title="Details">
+                <DetailList cols={3} items={[["Email", u.email], ["Phone", u.phone], ["Joined", fmtDate(u.joined_on)], ["Department", u.department_name], ["Roles", u.roles.map((r: any) => r.name).join(", ")], ["Last sign-in", u.last_login_at ? new Date(u.last_login_at).toLocaleString() : "Never"]]} />
+              </Card>
+            </div>
           </div>
         </>
       )}
@@ -278,5 +284,6 @@ function activityRows(list: { activity: string; category: string; minutes: numbe
     row.value += a.minutes;
     m.set(a.activity, row);
   }
-  return [...m.values()].sort((a, b) => b.value - a.value);
+  const total = [...m.values()].reduce((t, r) => t + r.value, 0) || 1;
+  return [...m.values()].sort((a, b) => b.value - a.value).map((r) => ({ ...r, sub: [r.sub, `${Math.round((r.value / total) * 100)}%`].filter(Boolean).join(" · ") }));
 }
