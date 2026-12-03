@@ -2,7 +2,8 @@ import { ActivityLog } from "../components/ActivityLog";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, CalendarClock, CalendarDays, Check, Factory, Flag, Globe, Headset, Link2, Mail, MapPin, Package, Pencil, Phone, PhoneCall, Plus, ShieldCheck, Tag, Trophy, User, UserPlus, Wallet, X } from "lucide-react";
+import { ArrowLeftRight, CalendarClock, CalendarDays, Check, Factory, Flag, Globe, Headset, Link2, Mail, MapPin, Package, Pencil, Phone, PhoneCall, Plus, ShieldCheck, Tag, Trophy, Upload, User, UserPlus, Wallet, X } from "lucide-react";
+import { ImportModal } from "./People";
 import { Chip, PropRow, RecordActivityPanel, RecordHeader } from "./ProjectParts";
 import { validateCall, validateLead, LEAD_CLOSED, LEAD_MANUAL_STAGES, LEAD_STATUS_LABEL, countryCurrency, countryName, formatMoney, onboardingState } from "@eszy/shared";
 import { get, post, put, qs } from "../lib/api";
@@ -28,6 +29,7 @@ export function Leads() {
   const [tab, setTab] = useState<string>("open");
   const [view, setView] = useState<"list" | "board">("list");
   const [open, setOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [review, setReview] = useState<{ lead: any; kind: "approve" | "reject" } | null>(null);
   const q = useQuery({ queryKey: ["leads", "all"], queryFn: () => get<any[]>("/leads") });
   const all = q.data ?? [];
@@ -70,8 +72,10 @@ export function Leads() {
       <PageHeader title="Leads" sub={can("leads.view_all") ? "Every lead in the company. New leads wait for the Sales TL's approval before anyone works on them." : "Leads you brought in, and leads assigned to you to call."}
         actions={<>
           <Segmented<"list" | "board"> value={view} onChange={setView} options={[{ id: "list", label: "List" }, { id: "board", label: "Pipeline" }]} />
+          {can("leads.create") && can("import_export") && <Button variant="secondary" onClick={() => setImporting(true)}><Upload />Import</Button>}
           {can("leads.create") && <Button onClick={() => setOpen(true)}><Plus />New lead</Button>}
         </>} />
+      <ImportModal open={importing} onClose={() => setImporting(false)} entity="leads" title="Import leads" invalidate={["leads"]} />
       {approver && pending > 0 && tab !== "pending_approval" && (
         <button onClick={() => { setTab("pending_approval"); setView("list"); }} className="mb-4 flex w-full items-center justify-between rounded-xl border border-[#f0c36d]/60 bg-[#fff7e6] px-4 py-3 text-left text-[13.5px] text-[#7a4b00] dark:bg-[#7a4b00]/20 dark:text-[#f5d08a]">
           <span><b>{pending} new lead{pending > 1 ? "s" : ""}</b> waiting for your approval. Nobody works on them until you approve.</span><span className="font-semibold">Review →</span>

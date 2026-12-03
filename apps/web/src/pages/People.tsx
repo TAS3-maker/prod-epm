@@ -238,6 +238,25 @@ export function EmployeeForm({ open, user, onClose }: { open: boolean; user: any
 }
 
 /** CSV or Google Sheet import with a dry run first, for employees, clients and projects. */
+/** What each import's less obvious columns take, shown above the file picker. */
+const IMPORT_HELP: Record<string, string[]> = {
+  leads: [
+    "Each row needs a contact name or company, an email or phone, and a source.",
+    "source, industry and services use the names in Masters. Separate several services with ; (Website; SEO).",
+    "budget is a number (2500); budget_currency is three letters (USD). Empty uses the company currency.",
+    "caller_email assigns who calls them. priority: low, normal or high. direction: inbound or outbound.",
+    "New leads wait for approval. If you approve leads, stage can keep a pipeline as it is: new, contacted, follow up, qualified, proposal sent or negotiation.",
+    "Rows whose email or phone is already a lead, or already a client, are skipped.",
+  ],
+  clients: [
+    "Each row needs a name and a country code (IN, US, GB…). Empty country is IN.",
+    "source, account and communication use the names in Masters. Separate several ways of talking with ; (Email; Slack).",
+    "client_type: direct, upwork or other. preferred_billing: hourly or fixed. status: active or inactive.",
+    "tax_not_registered: yes or no. due_days: default payment terms, 0 to 365.",
+    "Rows whose email is already a client are skipped.",
+  ],
+};
+
 export function ImportModal({ open, onClose, entity, title, invalidate }: { open: boolean; onClose: () => void; entity: string; title: string; invalidate: string[] }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -263,6 +282,11 @@ export function ImportModal({ open, onClose, entity, title, invalidate }: { open
     <Modal open={open} onClose={close} title={title} wide
       footer={<><Button variant="secondary" onClick={close}>Close</Button><Button variant="secondary" busy={busy} disabled={!ready} onClick={() => send(true)}>Check first</Button><Button busy={busy} disabled={!ready || (result?.dry && result.errors?.length > 0)} onClick={() => send(false)}>Import</Button></>}>
       <div className="grid gap-4">
+        {IMPORT_HELP[entity] && (
+          <ul className="list-disc rounded-lg bg-[var(--bg)] py-3 pl-8 pr-4 text-[12.5px] leading-relaxed text-[var(--muted)]">
+            {IMPORT_HELP[entity].map((t) => <li key={t}>{t}</li>)}
+          </ul>
+        )}
         <Segmented<"csv" | "sheet"> value={src} onChange={(x) => { setSrc(x); setResult(null); }} options={[{ id: "csv", label: "CSV file" }, { id: "sheet", label: "Google Sheet" }]} />
         {src === "csv" ? (
           <Field label="CSV file" hint={<>Use the template's columns. <button className="font-semibold underline" onClick={() => download(`/import/templates/${entity}`, `${entity}-template.csv`)}>Download the template</button></>}>

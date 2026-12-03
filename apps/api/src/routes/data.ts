@@ -5,12 +5,12 @@ import { stringify as stringifyStream } from "csv-stringify";
 import ExcelJS from "exceljs";
 import QueryStream from "pg-query-stream";
 import { z } from "zod";
-import { clientInputSchema, leadInputSchema } from "../../../../packages/shared/src/index.ts";
+import { LEAD_MANUAL_STAGES, clientInputSchema, leadInputSchema, validateClient, validateLead } from "../../../../packages/shared/src/index.ts";
 import { creditLeave } from "../../../../packages/db/src/index.ts";
 import { can, h, userId } from "../lib/context.ts";
 import { requirePerm } from "../lib/auth.ts";
 import { badRequest, notFound } from "../lib/errors.ts";
-import { audit } from "../lib/audit.ts";
+import { audit, notify, usersWithPermission } from "../lib/audit.ts";
 import { getSettings, maskSettings } from "../lib/settings.ts";
 import { enqueueTenantJob } from "../lib/queue.ts";
 import { dumpTenant, listBackupFiles, STORAGE_HINTS, testBackupTarget } from "../services/backups.ts";
@@ -99,8 +99,10 @@ async function fetchGoogleSheet(url: string): Promise<Buffer> {
 }
 const IMPORT_TEMPLATES: Record<string, string[]> = {
   users: ["name", "email", "employee_code", "role", "team", "department", "designation", "phone", "joined_on", "employment_status", "reporting_manager_email"],
-  clients: ["name", "company", "email", "phone", "country", "state", "tax_id", "address", "client_type", "hiring_id", "contact_name", "website"],
-  leads: ["title", "contact_name", "email", "phone", "company", "country", "source", "notes"],
+  clients: ["name", "company", "contact_name", "email", "phone", "website", "country", "state", "address", "tax_id", "legal_name", "tax_not_registered",
+    "client_type", "hiring_id", "source", "account", "communication", "preferred_billing", "due_days", "status", "notes"],
+  leads: ["title", "contact_name", "company", "email", "phone", "website", "country", "source", "source_detail", "direction", "services", "industry",
+    "budget", "budget_currency", "priority", "caller_email", "stage", "notes"],
   holidays: ["date", "name"],
   time: ["date", "email", "project", "hours", "description", "source"],
   teams: ["name", "team_lead_email", "department"],
@@ -136,6 +138,23 @@ dataRouter.post("/import/:entity", requirePerm("import_export"), upload.single("
   const depts = (await db.query("SELECT id, lower(name) AS name FROM departments")).rows;
   const leaveTypes = (await db.query("SELECT id, lower(name) AS name FROM leave_types")).rows;
   const userBy = (email?: string) => users.find((x) => x.email === (email ?? "").trim().toLowerCase());
+  // Lists picked by name in a CSV (sources, services…): matched without case; an unknown name is a row error.
+  const lookup = async (table: string) => (await db.query(`SELECT id, name AS label, lower(name) AS name FROM ${table}`)).rows as { id: string; label: string; name: string }[];
+  const [sources, industries, services, accounts, comms_] = entity === "leads" || entity === "clients"
+    ? await Promise.all(["project_sources", "industries", "services", "project_accounts", "communication_types"].map(lookup)) : [[], [], [], [], []];
+  const named = (rows: { id: string; label: string; name: string }[], v: string | undefined, what: string) => {
+    if (!v?.trim()) return null;
+    const m = rows.find((x) => x.name === v.trim().toLowerCase());
+    if (!m) throw new Error(`Unknown ${what} "${v.trim()}". Use one from Masters${rows.length ? `: ${rows.slice(0, 8).map((x) => x.label).join(", ")}` : ""}`);
+    return m;
+  };
+  const list = (v?: string) => (v ?? "").split(/[;|]/).map((x) => x.trim()).filter(Boolean);
+  const yes = (v?: string) => /^(yes|y|true|1)$/i.test((v ?? "").trim());
+  const firstError = (e: Record<string, string>) => { const m = Object.values(e)[0]; if (m) throw new Error(m); };
+  const clientEmails = new Set<string>((await db.query("SELECT lower(email) AS e FROM clients WHERE email <> ''")).rows.map((x) => x.e));
+  const leadKeys = new Set<string>((await db.query("SELECT lower(coalesce(nullif(email, ''), phone)) AS k FROM leads WHERE status <> 'rejected'")).rows.map((x) => x.k).filter(Boolean));
+  const currency = (await getSettings(db)).locale.currency;
+  let pendingLeads = 0;
   const projectBy = (n?: string) => projects.find((x) => x.name === (n ?? "").trim().toLowerCase());
   const money = (v?: string) => (v && v.trim() ? Math.round(Number(v.replace(/,/g, "")) * 100) : null);
   for (const [i, r] of rows.entries()) {
@@ -163,18 +182,64 @@ dataRouter.post("/import/:entity", requirePerm("import_export"), upload.single("
       } else if (entity === "clients") {
         if (!can(req, "clients.manage")) throw new Error("You can't add clients");
         const ct = (r.client_type ?? "").toLowerCase();
-        const c = clientInputSchema.parse({ name: r.name, company: r.company, email: r.email, phone: r.phone, country: r.country || "IN", state: r.state, taxId: r.tax_id, address: r.address,
-          clientType: ["direct", "upwork", "other"].includes(ct) ? ct : "direct", hiringId: r.hiring_id ?? "", contactName: r.contact_name ?? "", website: r.website ?? "" });
-        if (!dryRun) await db.query("INSERT INTO clients (tenant_id, name, company, email, phone, country, state, tax_id, address, created_by, client_type, hiring_id, contact_name, website) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)", [tid, c.name, c.company, c.email, c.phone, c.country, c.state, c.taxId, c.address, userId(req), c.clientType, c.hiringId, c.contactName, c.website]);
+        if (ct && !["direct", "upwork", "other"].includes(ct)) throw new Error("client_type is direct, upwork or other");
+        const pb = (r.preferred_billing ?? "").toLowerCase();
+        if (pb && !["hourly", "fixed"].includes(pb)) throw new Error("preferred_billing is hourly or fixed");
+        const st = (r.status ?? "").toLowerCase();
+        if (st && !["active", "inactive"].includes(st)) throw new Error("status is active or inactive");
+        const source = named(sources, r.source, "source");
+        const account = named(accounts, r.account, "account");
+        const comms = list(r.communication).map((x) => named(comms_, x, "communication")!.id);
+        const c = clientInputSchema.parse({ name: r.name, company: r.company, email: r.email, phone: r.phone, country: (r.country || "IN").toUpperCase(), state: r.state, taxId: r.tax_id,
+          address: r.address, clientType: ct || "direct", hiringId: r.hiring_id ?? "", contactName: r.contact_name ?? "", website: r.website ?? "", legalName: r.legal_name ?? "",
+          taxNotRegistered: yes(r.tax_not_registered), dueDays: r.due_days ? Number(r.due_days) : null, preferredBilling: pb || null, status: st || "active", notes: r.notes ?? "",
+          sourceId: source?.id ?? null, accountId: account?.id ?? null, communicationTypeIds: comms });
+        firstError(validateClient(c));
+        const dupe = c.email && (clientEmails.has(c.email.toLowerCase()) ? c.email : null);
+        if (dupe) throw new Error(`There's already a client with the email ${dupe}`);
+        if (c.email) clientEmails.add(c.email.toLowerCase());
+        if (!dryRun) await db.query(
+          `INSERT INTO clients (tenant_id, name, company, email, phone, country, state, tax_id, address, created_by, client_type, hiring_id, contact_name, website,
+             legal_name, tax_not_registered, due_days, preferred_billing, status, notes, source_id, account_id, communication_type_ids)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
+          [tid, c.name, c.company, c.email, c.phone, c.country, c.state, c.taxId, c.address, userId(req), c.clientType, c.hiringId, c.contactName, c.website,
+            c.legalName, c.taxNotRegistered, c.dueDays ?? null, c.preferredBilling ?? null, c.status, c.notes, c.sourceId, c.accountId, c.communicationTypeIds]);
       } else if (entity === "leads") {
         if (!can(req, "leads.create")) throw new Error("You can't add leads");
-        const l = leadInputSchema.parse({ title: r.title, contactName: r.contact_name, email: r.email, phone: r.phone, company: r.company, country: r.country, source: r.source, notes: r.notes });
-        if (!l.title && !l.company && !l.contactName) throw new Error("title, company or contact_name is required");
-        // Imported leads wait for approval like any other new lead. A source that matches the list is linked to it.
-        if (!dryRun) await db.query(
-          `INSERT INTO leads (tenant_id, title, contact_name, email, phone, company, country, source, notes, bringer_id, status, source_id)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'pending_approval',(SELECT id FROM project_sources WHERE lower(name) = lower($8) LIMIT 1))`,
-          [tid, l.title || l.company || l.contactName, l.contactName, l.email, l.phone, l.company, l.country, l.source, l.notes, userId(req)]);
+        const source = named(sources, r.source, "source");
+        const industry = named(industries, r.industry, "industry");
+        const serviceIds = list(r.services).map((x) => named(services, x, "service")!.id);
+        const dir = (r.direction || "inbound").toLowerCase();
+        if (!["inbound", "outbound"].includes(dir)) throw new Error("direction is inbound or outbound");
+        const pr = (r.priority || "normal").toLowerCase();
+        if (!["low", "normal", "high"].includes(pr)) throw new Error("priority is low, normal or high");
+        const caller = r.caller_email ? userBy(r.caller_email) : null;
+        if (r.caller_email && !caller) throw new Error(`No person with the email ${r.caller_email}`);
+        // A stage keeps an imported pipeline as it was; only someone who approves leads can skip the approval.
+        const stage = (r.stage ?? "").toLowerCase().replace(/[\s-]+/g, "_");
+        if (stage && !(LEAD_MANUAL_STAGES as readonly string[]).includes(stage) && stage !== "pending_approval")
+          throw new Error(`stage is one of: pending approval, ${LEAD_MANUAL_STAGES.map((x) => x.replace(/_/g, " ")).join(", ")}`);
+        if (stage && stage !== "pending_approval" && !can(req, "leads.approve")) throw new Error("Only someone who approves leads can import them past approval. Leave stage empty.");
+        const l = leadInputSchema.parse({ title: r.title, contactName: r.contact_name, email: r.email, phone: r.phone, company: r.company, country: r.country, website: r.website,
+          source: source ? "" : (r.source ?? ""), sourceId: source?.id ?? null, sourceDetail: r.source_detail, direction: dir, industryId: industry?.id ?? null, serviceIds,
+          estimatedValueMinor: money(r.budget), budgetCurrency: (r.budget_currency || (r.budget ? currency : "")).toUpperCase(), priority: pr, callerId: caller?.id ?? null, notes: r.notes });
+        firstError(validateLead(l, { isNew: true }));
+        const key = (l.email || l.phone).toLowerCase();
+        if (leadKeys.has(key)) throw new Error(`There's already a lead with ${l.email ? "the email" : "the phone"} ${l.email || l.phone}`);
+        if (l.email && clientEmails.has(l.email.toLowerCase())) throw new Error(`${l.email} is already a client`);
+        leadKeys.add(key);
+        if (!dryRun) {
+          const approved = stage && stage !== "pending_approval";
+          await db.query(
+            `INSERT INTO leads (tenant_id, title, contact_name, email, phone, company, country, source, source_id, source_detail, direction, website, industry_id, service_ids,
+               estimated_value_minor, budget_currency, priority, caller_id, notes, bringer_id, status, reviewed_by, reviewed_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
+            [tid, l.title || [l.company || l.contactName, services.find((x) => x.id === serviceIds[0])?.label].filter(Boolean).join(" · "), l.contactName, l.email, l.phone, l.company,
+              l.country.length === 2 ? l.country.toUpperCase() : l.country, source?.label ?? l.source, l.sourceId ?? null, l.sourceDetail, l.direction, l.website, l.industryId ?? null, l.serviceIds,
+              l.estimatedValueMinor ?? null, l.budgetCurrency, l.priority, l.callerId ?? null, l.notes, userId(req), approved ? stage : "pending_approval",
+              approved ? userId(req) : null, approved ? new Date() : null]);
+          if (!approved) pendingLeads++;
+        }
       } else if (entity === "holidays") {
         if (!can(req, "leave.manage")) throw new Error("You can't add holidays");
         if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date ?? "") || !r.name) throw new Error("date (YYYY-MM-DD) and name are required");
@@ -261,6 +326,10 @@ dataRouter.post("/import/:entity", requirePerm("import_export"), upload.single("
       await db.query("ROLLBACK TO SAVEPOINT row_sp");
       errors.push({ row: n, message: e?.issues?.[0]?.message ?? (e?.code === "23505" ? "Already exists" : e.message) });
     }
+  }
+  if (!dryRun && pendingLeads) {
+    const approvers = (await usersWithPermission(db, "leads.approve")).filter((x) => x !== userId(req));
+    await notify(db, approvers, { kind: "lead.pending", title: `${pendingLeads} imported lead${pendingLeads === 1 ? "" : "s"} to approve`, body: `Imported by ${req.user!.name ?? "a salesperson"}. Check they're genuine before anyone works on them.`, link: "/leads" });
   }
   if (!dryRun) await audit(db, req, "import", entity, null, { created, errors: errors.length });
   return { dryRun, rows: rows.length, created, errors };
