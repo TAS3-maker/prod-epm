@@ -85,17 +85,17 @@ export function EmployeeDetail() {
               {can("roles.manage") && " If they do log hours, switch on “Fills a daily timesheet” under Permissions."}
             </p>
           )}
-          <div className="grid gap-5 lg:grid-cols-3">
+          <div className="grid items-start gap-5 lg:grid-cols-3 [&>*]:min-w-0">
             <Card title="Project overview" className="lg:col-span-1">
               <div className="grid grid-cols-3 gap-2">
-                <Stat label="Total" value={d.projects.length} />
-                <Stat label="Active" value={byStatus("active")} tone="paid" />
-                <Stat label="Paused" value={byStatus("paused")} />
+                <Stat label="Total" value={d.projects.length} icon={false} />
+                <Stat label="Active" value={byStatus("active")} tone="paid" icon={false} />
+                <Stat label="Paused" value={byStatus("paused")} icon={false} />
               </div>
               <div className="mt-4"><RankList format={hrs} rows={d.projects.filter((p: any) => p.period_minutes).map((p: any) => ({ key: p.id, label: <Link to={`/projects/${p.id}`} className="hover:underline">{p.name}</Link>, value: p.period_minutes }))} empty="No hours on projects in these dates." /></div>
             </Card>
             <Card title="Activity distribution" sub="Hours by work type in these dates" className="lg:col-span-1">
-              <RankList format={hrs} color="var(--series-2)" rows={Object.values(d.activity.reduce((m: any, a: any) => { m[a.activity] ??= { key: a.activity, label: a.activity, value: 0, sub: CATS.find((c) => c.key === a.category)?.label }; m[a.activity].value += a.minutes; return m; }, {})).sort((a: any, b: any) => b.value - a.value) as any} />
+              <RankList format={hrs} rows={activityRows(d.activity)} />
             </Card>
             <Card title="Billable vs other hours" sub="Last 6 months" className="lg:col-span-1">
               <BarChart title="" data={d.months.map((m: any) => ({ ...m, other: m.minutes - (m.billable ?? 0) }))} x={(m) => new Date(`${m.month}-01T00:00:00`).toLocaleDateString(undefined, { month: "short" })} stacked
@@ -266,4 +266,17 @@ function RateStrip({ rate }: { rate: any }) {
       {cell("Margin in these dates", p && p.revenue_minor ? `${Math.round(((p.revenue_minor - p.cost_minor) / p.revenue_minor) * 100)}%` : "—", p ? money(p.revenue_minor - p.cost_minor) : undefined)}
     </section>
   );
+}
+
+/** Hours per work type, coloured by its kind (billable, in-house, no work). The kind is shown only when it says more than the name. */
+function activityRows(list: { activity: string; category: string; minutes: number }[]) {
+  const norm = (x: string) => x.toLowerCase().replace(/[^a-z]/g, "");
+  const m = new Map<string, { key: string; label: string; value: number; sub?: string; color?: string }>();
+  for (const a of list) {
+    const cat = CATS.find((c) => c.key === a.category);
+    const row = m.get(a.activity) ?? { key: a.activity, label: a.activity, value: 0, sub: cat && norm(cat.label) !== norm(a.activity) ? cat.label : undefined, color: cat?.color };
+    row.value += a.minutes;
+    m.set(a.activity, row);
+  }
+  return [...m.values()].sort((a, b) => b.value - a.value);
 }

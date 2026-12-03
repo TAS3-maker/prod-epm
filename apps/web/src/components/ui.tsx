@@ -409,7 +409,7 @@ function useWide() {
 export function PageTitle({ title, sub, back }: { title: ReactNode; sub?: ReactNode; back?: { to: string; label: string } }) {
   const slot = useContext(HeaderSlot);
   const body = (
-    <div className="flex min-w-0 items-center gap-2.5">
+    <div className="flex min-w-[220px] max-w-full items-center gap-2.5">
       {back && <Link to={back.to} title={back.label} aria-label={back.label} className="grid size-8 shrink-0 place-items-center rounded-lg border border-[var(--line)] text-[var(--muted)] hover:border-[var(--brand)]/40 hover:text-[var(--text)]"><ArrowLeft className="size-4" /></Link>}
       <div className="min-w-0">
         <h1 className="truncate text-[16px] font-bold leading-tight tracking-[-0.02em]">{title}</h1>
@@ -422,11 +422,24 @@ export function PageTitle({ title, sub, back }: { title: ReactNode; sub?: ReactN
 export function PageHeader({ title, sub, actions, back, meta }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; back?: { to: string; label: string }; meta?: ReactNode }) {
   const slot = useContext(HeaderSlot);
   const wide = useWide();
-  // On wide screens the buttons sit in the top bar, after the title.
-  if (slot && wide && actions) return (
+  // The buttons go in the top bar, after the title, while they fit there with the title still readable;
+  // otherwise (many buttons, smaller screen) they stay in the page. `need` is the width the bar needed last time.
+  const [need, setNeed] = useState(0);
+  const [, bump] = useState(0);
+  useEffect(() => {
+    if (!slot || !need) return;
+    const ro = new ResizeObserver(() => { if (slot.clientWidth >= need) { setNeed(0); bump((n) => n + 1); } });
+    ro.observe(slot);
+    return () => ro.disconnect();
+  }, [slot, need]);
+  const inBar = !!(slot && wide && actions && !need);
+  useLayoutEffect(() => {
+    if (inBar && slot && slot.scrollWidth > slot.clientWidth + 1) setNeed(slot.scrollWidth);
+  });
+  if (inBar) return (
     <>
       <PageTitle title={title} sub={sub} back={back} />
-      {createPortal(<div className="ml-auto flex shrink-0 items-center gap-2 pl-3">{actions}</div>, slot)}
+      {createPortal(<div className="ml-auto flex shrink-0 items-center gap-2 pl-3">{actions}</div>, slot!)}
       {meta && <div className="mb-5 flex min-w-0 flex-wrap items-center gap-2 text-[13px] text-[var(--muted)]">{meta}</div>}
     </>
   );
