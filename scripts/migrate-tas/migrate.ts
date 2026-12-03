@@ -25,7 +25,7 @@ const args = Object.fromEntries(process.argv.slice(2).map((a, i, all) => (a.star
 const SLUG = args.slug ?? "tas";
 const NAME = args.name ?? "TAS";
 /** Optional: a new password for the owner (the other people keep their old passwords). */
-const OWNER_PASSWORD = args["owner-password"];
+const OWNER_PASSWORD = process.env.OWNER_PASSWORD || args["owner-password"]; // prefer the env var: arguments show on screen and in ps
 const DRY = args["dry-run"] === "true";
 const OWNER = args.owner;
 if (!process.env.MYSQL_URL || !process.env.MIGRATION_DATABASE_URL) throw new Error("Set MYSQL_URL and MIGRATION_DATABASE_URL");

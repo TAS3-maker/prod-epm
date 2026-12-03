@@ -213,14 +213,14 @@ cmd_import_tas() {
     read -rsp "A new password for them (12+ characters; everyone else keeps their old password): " opw; echo
     [ ${#opw} -ge 12 ] && break; echo "Use at least 12 characters."
   done
-  local run="cp -r /src /app && cd /app && rm -rf node_modules && corepack enable >/dev/null && pnpm install --frozen-lockfile --ignore-scripts >/dev/null && pnpm migrate:tas --slug techarchsoftwares --name 'Tech Arch Softwares' --owner \"\$OWNER\" --owner-password \"\$OWNER_PW\""
-  local envs=(-e MYSQL_URL=mysql://root:copy@eszy-epm-copy:3306/epm -e "MIGRATION_DATABASE_URL=$(envget MIGRATION_DATABASE_URL)" -e "DATABASE_URL=$(envget DATABASE_URL)" -e "OWNER=$owner" -e "OWNER_PW=$opw")
+  local run="cp -r /src /app && cd /app && rm -rf node_modules && corepack enable >/dev/null && pnpm install --frozen-lockfile --ignore-scripts >/dev/null && pnpm migrate:tas --slug techarchsoftwares --name 'Tech Arch Softwares' --owner \"\$OWNER\""
+  local envs=(-e MYSQL_URL=mysql://root:copy@eszy-epm-copy:3306/epm -e "MIGRATION_DATABASE_URL=$(envget MIGRATION_DATABASE_URL)" -e "DATABASE_URL=$(envget DATABASE_URL)" -e "OWNER=$owner" -e OWNER_PASSWORD)
   say "Dry run: counts only, nothing written"
-  docker run --rm --network "$net" -v "$ROOT":/src:ro "${envs[@]}" node:22-alpine sh -c "$run --dry-run"
+  OWNER_PASSWORD="$opw" docker run --rm --network "$net" -v "$ROOT":/src:ro "${envs[@]}" node:22-alpine sh -c "$run --dry-run"
   read -rp "Write this into eszy now? Type yes: " ok
   if [ "$ok" = yes ]; then
     backup
-    docker run --rm --network "$net" -v "$ROOT":/src:ro "${envs[@]}" node:22-alpine sh -c "$run"
+    OWNER_PASSWORD="$opw" docker run --rm --network "$net" -v "$ROOT":/src:ro "${envs[@]}" node:22-alpine sh -c "$run"
     echo "Done. Sign in at https://techarchsoftwares.$(envget BASE_DOMAIN) as $owner."
   else
     echo "Nothing written."
