@@ -42,7 +42,12 @@ write_env() {
   local domain=$1
   if [ -f .env ]; then echo ".env already exists: keeping it (secrets must not change)."; return; fi
   say "Settings for eszy (saved in $ROOT/.env, readable by root only)"
-  read -rp "Your email, to sign in to the eszy admin console at admin.$domain: " admin_email
+  while :; do
+    read -rp "Your email, to sign in to the eszy admin console at admin.$domain: " admin_email
+    admin_email=$(printf '%s' "$admin_email" | tr -d '[:space:]')
+    [[ "$admin_email" =~ ^[^@[:cntrl:]]+@[^@[:cntrl:]]+\.[A-Za-z]{2,}$ ]] && break
+    echo "That doesn't look like an email address. Type it again."
+  done
   while :; do
     read -rsp "A password for that console login (12+ characters): " admin_pass; echo
     [ ${#admin_pass} -ge 12 ] && break; echo "Use at least 12 characters."
@@ -197,8 +202,17 @@ cmd_import_tas() {
   sleep 5
   docker exec -i eszy-epm-copy mysql -uroot -pcopy epm < "$dump"
   rm -f "$dump"
-  read -rp "The old superadmin's email (becomes the company owner): " owner
-  read -rsp "A new password for them (12+ characters; everyone else keeps their old password): " opw; echo
+  local owner opw
+  while :; do
+    read -rp "The old superadmin's email (becomes the company owner): " owner
+    owner=$(printf '%s' "$owner" | tr -d '[:space:]')
+    [[ "$owner" =~ ^[^@[:cntrl:]]+@[^@[:cntrl:]]+\.[A-Za-z]{2,}$ ]] && break
+    echo "That doesn't look like an email address. Type it again (Backspace to correct, no arrow keys)."
+  done
+  while :; do
+    read -rsp "A new password for them (12+ characters; everyone else keeps their old password): " opw; echo
+    [ ${#opw} -ge 12 ] && break; echo "Use at least 12 characters."
+  done
   local run="cp -r /src /app && cd /app && rm -rf node_modules && corepack enable >/dev/null && pnpm install --frozen-lockfile --ignore-scripts >/dev/null && pnpm migrate:tas --slug techarchsoftwares --name 'Tech Arch Softwares' --owner \"\$OWNER\" --owner-password \"\$OWNER_PW\""
   local envs=(-e MYSQL_URL=mysql://root:copy@eszy-epm-copy:3306/epm -e "MIGRATION_DATABASE_URL=$(envget MIGRATION_DATABASE_URL)" -e "DATABASE_URL=$(envget DATABASE_URL)" -e "OWNER=$owner" -e "OWNER_PW=$opw")
   say "Dry run: counts only, nothing written"
