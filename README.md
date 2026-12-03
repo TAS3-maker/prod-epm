@@ -338,6 +338,26 @@ The default target is AWS Mumbai (`ap-south-1`): RDS PostgreSQL 16, ElastiCache 
 
 Back up the platform database itself with RDS automated backups. Each company can also send its own encrypted backups to a bucket it owns (Settings, Backups).
 
+## Deploy on one VPS next to other sites (Apache)
+
+For a single server that already runs Apache and other sites (TAS's Hostinger VPS). eszy runs in Docker on
+`127.0.0.1:8080`; Apache sends the eszy domain and its company subdomains to it. Other sites, MySQL and PHP are not touched.
+
+1. **DNS and HTTPS (Cloudflare):** A records for `yourdomain` and `*` → the server's IP, proxied (orange cloud).
+   SSL/TLS mode **Full (strict)**, and an Origin Server certificate for `yourdomain` and `*.yourdomain`.
+2. **On the server, as root:**
+   ```bash
+   git clone git@github.com:TAS3-maker/prod-epm.git /opt/eszy && cd /opt/eszy
+   ./infra/vps/deploy.sh install yourdomain.com
+   ```
+   It installs Docker if needed, asks for your console email and password and an SMTP URL, writes `.env` with fresh secrets,
+   builds and starts eszy, sets up the database, and adds the Apache site. Paste the Cloudflare certificate into
+   `/etc/ssl/eszy/origin.pem` and `origin.key` when it asks, then run `./infra/vps/deploy.sh apache yourdomain.com`.
+3. **TAS's data:** `./infra/vps/deploy.sh import-tas` copies the live EPM database (read-only, from `/var/www/EPM/.env`;
+   pass another folder if needed), shows a dry run, and writes it into eszy when you type yes.
+4. **Updates:** `./infra/vps/deploy.sh update` backs up the database, pulls, rebuilds and migrates.
+   `backup` and `status` are there too. Backups go to `/var/backups/eszy` (the last 14 are kept).
+
 ## Moving TAS's data
 
 The old EPM (Laravel, MySQL) moves into a new eszy company with one script. It reads the old database, so load the phpMyAdmin dump into any MySQL or MariaDB first.

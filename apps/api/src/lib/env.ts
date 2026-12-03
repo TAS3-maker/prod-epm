@@ -15,7 +15,8 @@ const schema = z.object({
   APP_ENCRYPTION_KEY: z.string().default("dev-only-encryption-key-change-me"), // encrypts stored secrets
   ACCESS_TOKEN_MINUTES: z.coerce.number().default(15),
   REFRESH_TOKEN_DAYS: z.coerce.number().default(30),
-  DEV_TENANT_HEADER: z.coerce.boolean().default(true),  // allow X-Tenant header (off in production)
+  // Allow the X-Tenant header (development only; production ignores it anyway). "false", "0" and "no" mean off.
+  DEV_TENANT_HEADER: z.string().default("true").transform((v) => !/^(false|0|no|off)$/i.test(v.trim())),
   MAIL_FROM: z.string().default("eszy <no-reply@eszy.com>"),
   MAIL_TRANSPORT: z.enum(["log", "ses", "smtp"]).default("log"),
   SMTP_URL: z.string().default(""),
