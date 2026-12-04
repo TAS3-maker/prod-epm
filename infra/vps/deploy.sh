@@ -5,7 +5,8 @@
 #
 # Run as root from the repo folder (e.g. /opt/eszy):
 #   ./infra/vps/deploy.sh install eszy.com     first time: Docker, .env, Apache site, start, database
-#   ./infra/vps/deploy.sh import-tas           once: copy the old EPM (Laravel/MySQL) into eszy
+#   ./infra/vps/deploy.sh import-tas [folder|file.sql]   copy the old EPM into eszy: from the live EPM's
+#                                              Laravel folder (default /var/www/EPM), or from an exported .sql file
 #   ./infra/vps/deploy.sh update               after merging PRs: backup, pull, rebuild, migrate
 #   ./infra/vps/deploy.sh backup               a database dump in /var/backups/eszy
 #   ./infra/vps/deploy.sh status               containers, health and recent errors
@@ -183,17 +184,30 @@ cmd_update() {
 
 cmd_import_tas() {
   [ -f .env ] || die "Install eszy first."
-  local app=${1:-/var/www/EPM}
-  [ -f "$app/.env" ] || die "No Laravel .env at $app. Run: $0 import-tas /var/www/<folder of the live EPM>"
-  local db user pass host
-  db=$(grep -E '^DB_DATABASE=' "$app/.env" | cut -d= -f2- | tr -d '"'"'")
-  user=$(grep -E '^DB_USERNAME=' "$app/.env" | cut -d= -f2- | tr -d '"'"'")
-  pass=$(grep -E '^DB_PASSWORD=' "$app/.env" | cut -d= -f2- | tr -d '"'"'")
-  host=$(grep -E '^DB_HOST=' "$app/.env" | cut -d= -f2- | tr -d '"'"'"); host=${host:-127.0.0.1}
-  say "Copying the live EPM database '$db' (read-only: the old EPM keeps running)"
-  local dump; dump=$(mktemp /root/epm-XXXX.sql)
-  MYSQL_PWD="$pass" mysqldump --single-transaction --quick --no-tablespaces -h "$host" -u "$user" "$db" > "$dump"
-  echo "Copied $(du -h "$dump" | cut -f1)."
+  local src=${1:-/var/www/EPM} dump keep=0
+  if [ -f "$src" ]; then
+    # A database file exported from the old EPM (phpMyAdmin or mysqldump), .sql or .sql.gz.
+    case "$src" in
+      *.sql) dump=$src; keep=1 ;;
+      *.sql.gz) dump=$(mktemp /root/epm-XXXX.sql); gunzip -c "$src" > "$dump" ;;
+      *) die "$src isn't a .sql or .sql.gz file." ;;
+    esac
+    tail -c 2000 "$dump" | grep -qE "COMMIT;|Dump completed" || die "$src looks cut off (no end-of-dump lines). Export or upload it again."
+    say "Using the database file $src ($(du -h "$src" | cut -f1))"
+  else
+    # The live EPM's Laravel folder: read its DB settings and copy the database (read-only).
+    local app=$src
+    [ -f "$app/.env" ] || die "No Laravel .env at $app, and no such file. Run: $0 import-tas /var/www/<live EPM backend folder>  or  $0 import-tas /path/to/dump.sql"
+    local db user pass host
+    db=$(grep -E '^DB_DATABASE=' "$app/.env" | cut -d= -f2- | tr -d '"'"'")
+    user=$(grep -E '^DB_USERNAME=' "$app/.env" | cut -d= -f2- | tr -d '"'"'")
+    pass=$(grep -E '^DB_PASSWORD=' "$app/.env" | cut -d= -f2- | tr -d '"'"'")
+    host=$(grep -E '^DB_HOST=' "$app/.env" | cut -d= -f2- | tr -d '"'"'"); host=${host:-127.0.0.1}
+    say "Copying the live EPM database '$db' (read-only: the old EPM keeps running)"
+    dump=$(mktemp /root/epm-XXXX.sql)
+    MYSQL_PWD="$pass" mysqldump --single-transaction --quick --no-tablespaces -h "$host" -u "$user" "$db" > "$dump"
+    echo "Copied $(du -h "$dump" | cut -f1)."
+  fi
   local net; net=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$(compose ps -q postgres)")
   say "Loading the copy into a temporary MySQL"
   docker rm -f eszy-epm-copy >/dev/null 2>&1 || true
@@ -201,7 +215,7 @@ cmd_import_tas() {
   for _ in $(seq 1 60); do docker exec eszy-epm-copy mysqladmin -uroot -pcopy ping >/dev/null 2>&1 && break; sleep 2; done
   sleep 5
   docker exec -i eszy-epm-copy mysql -uroot -pcopy epm < "$dump"
-  rm -f "$dump"
+  [ "$keep" = 1 ] || rm -f "$dump"
   local owner opw
   while :; do
     read -rp "The old superadmin's email (becomes the company owner): " owner
@@ -241,5 +255,5 @@ case "${1:-}" in
   import-tas) cmd_import_tas "${2:-}" ;;
   backup) backup ;;
   status) cmd_status ;;
-  *) sed -n '2,13p' "$0"; exit 1 ;;
+  *) sed -n '2,14p' "$0"; exit 1 ;;
 esac
