@@ -8,7 +8,7 @@ import { badRequest, conflict, forbidden, notFound } from "../lib/errors.ts";
 import { audit, notify } from "../lib/audit.ts";
 import { getSettings } from "../lib/settings.ts";
 import { addMonths, dayOfWeek, eachDay, todayIn } from "../lib/dates.ts";
-import { approveSheet, reviewEntries, approverFor, assertCanApprove, assertCanReopen, expectedMinutes, hasOpenBackdate, nonProjectId, projectRemaining, rejectSheet, saveSheet, submitSheet } from "../services/time.ts";
+import { approveSheet, reviewEntries, approverFor, assertCanApprove, assertCanReopen, expectedMinutes, hasOpenBackdate, leaveOffMinutes, nonProjectId, projectRemaining, rejectSheet, saveSheet, submitSheet } from "../services/time.ts";
 import { fireAlerts } from "../lib/alerts.ts";
 import { auditChange, snapshot } from "../lib/audit.ts";
 
@@ -60,10 +60,10 @@ timeRouter.get("/sheets/day", requirePerm("time.own"), h(async (req, db) => {
   // Time the day loses to leave, holidays and company events, shown next to the hours logged.
   const pol = s.policies;
   const isWorkDay = pol.workingDays.includes(new Date(`${d}T00:00:00Z`).getUTCDay());
-  const leave = (await db.query("SELECT half_day, part, short_minutes FROM leave_requests WHERE user_id = $1 AND status = 'approved' AND $2 BETWEEN start_date AND end_date", [uid, d])).rows[0];
+  const leaves = (await db.query("SELECT half_day, part, short_minutes FROM leave_requests WHERE user_id = $1 AND status = 'approved' AND $2 BETWEEN start_date AND end_date", [uid, d])).rows;
   const hol = (await db.query("SELECT name, half_day FROM holidays WHERE date = $1", [d])).rows[0];
   const base = pol.dailyMinimumMinutes;
-  const leaveMinutes = !isWorkDay || !leave ? 0 : leave.part === "short" ? leave.short_minutes ?? 0 : leave.half_day ? Math.round(base / 2) : base;
+  const leaveMinutes = isWorkDay ? leaveOffMinutes(leaves, base) : 0;
   const holidayMinutes = !isWorkDay || !hol ? 0 : hol.half_day ? Math.round(base / 2) : base;
   const me = (await db.query("SELECT team_id, department_id FROM users WHERE id = $1", [uid])).rows[0] ?? {};
   const events = (await db.query(

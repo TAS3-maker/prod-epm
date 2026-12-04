@@ -2,6 +2,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createApp } from "../src/app";
 import { todayIn, addDays } from "../src/lib/dates";
+import { withPlatform, withTenant } from "@eszy/db";
+import { pool } from "../src/lib/context";
 
 /** Round 3: the rest of the old EPM (employees, clients, project assignment, reporting, notes, accessory requests). */
 const app = createApp();
@@ -154,6 +156,21 @@ describe("reporting", () => {
     await api("post", `/leave/requests/${r.body.id}/approve`, tl).expect(200);
     const day = (await api("get", `/sheets/day?date=${d}`, emp)).body;
     expect(day.expected.minutes).toBe(390);
+  });
+  it("adds up two half days on one day (morning and afternoon) to a full day off", async () => {
+    // The old EPM let people take a morning and an afternoon half day on the same date; imports keep both.
+    const d = lastWorkday(-3);
+    const tid = (await withPlatform(pool, (db) => db.query("SELECT id FROM tenants WHERE slug = $1", [T]))).rows[0].id;
+    await withTenant(pool, tid, async (db) => {
+      const lt = (await db.query("SELECT id FROM leave_types ORDER BY name LIMIT 1")).rows[0].id;
+      for (let i = 0; i < 2; i++)
+        await db.query("INSERT INTO leave_requests (tenant_id, user_id, leave_type_id, start_date, end_date, half_day, days, status) VALUES ($1,$2,$3,$4,$4,true,0.5,'approved')", [tid, emp.id, lt, d]);
+    });
+    expect((await api("get", `/sheets/day?date=${d}`, emp)).body.expected.minutes).toBe(0);
+    const un = (await api("get", `/reporting/unfilled?from=${d}&to=${d}`, owner)).body;
+    expect(un.rows.map((r: any) => r.user_id)).not.toContain(emp.id);
+    const me = (await api("get", `/reporting/utilization?from=${d}&to=${d}`, owner)).body.people.find((p: any) => p.user_id === emp.id);
+    expect(me).toMatchObject({ expected: 0, leave: 510, leave_days: 1, unfilled: 0 });
   });
 });
 

@@ -8,6 +8,7 @@ import { getSettings } from "../lib/settings.ts";
 import { addDays, daysBetween, periodBounds, todayIn } from "../lib/dates.ts";
 import { clientRates, peopleStats, projectRates, salesStats } from "../services/rates.ts";
 import { displayStatus } from "../services/invoices.ts";
+import { fullyOnLeaveSql } from "../services/time.ts";
 
 export const reportsRouter = Router();
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -150,7 +151,7 @@ reportsRouter.get("/dashboard", h(async (req, db) => {
       `SELECT d::date AS date FROM generate_series($2::date - 6, $2::date - 1, interval '1 day') d
        WHERE extract(dow FROM d)::int = ANY($3) AND NOT EXISTS (SELECT 1 FROM holidays h WHERE h.date = d::date)
          AND NOT EXISTS (SELECT 1 FROM sheets s WHERE s.user_id = $1 AND s.date = d::date AND s.status IN ('submitted','approved'))
-         AND NOT EXISTS (SELECT 1 FROM leave_requests l WHERE l.user_id = $1 AND l.status = 'approved' AND d::date BETWEEN l.start_date AND l.end_date AND NOT l.half_day)`,
+         AND NOT ${fullyOnLeaveSql("$1", "d::date")}`,
       [uid, today, s.policies.workingDays],
     )).rows.map((r) => r.date);
   }

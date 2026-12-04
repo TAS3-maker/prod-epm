@@ -204,21 +204,39 @@ export async function saveSheet(db: Db, tenantId: string, userId: string, date: 
   return sheet.id as string;
 }
 
+type LeaveBit = { half_day: boolean; part?: string | null; short_minutes?: number | null };
+/**
+ * Minutes of a working day (of `base` minutes) taken by approved leave. Several leaves on one day add up: a full day is
+ * all of it, a half day half, a short leave its minutes. So a morning half plus an afternoon half is the whole day.
+ */
+export function leaveOffMinutes(leaves: LeaveBit[], base: number) {
+  let off = 0;
+  for (const l of leaves) off += l.part === "short" ? (l.short_minutes ?? 0) : l.half_day ? Math.round(base / 2) : base;
+  return Math.min(base, off);
+}
+/** SQL test: the person's approved leave covers the whole day (a full day, or two half days). */
+export const fullyOnLeaveSql = (userCol: string, dateExpr: string) =>
+  `((SELECT coalesce(sum(CASE WHEN l.part = 'short' THEN 0 WHEN l.half_day THEN 0.5 ELSE 1 END), 0) FROM leave_requests l
+      WHERE l.user_id = ${userCol} AND l.status = 'approved' AND ${dateExpr} BETWEEN l.start_date AND l.end_date) >= 1)`;
+
 /** Hours a person must log on a date: normal day, WFH (full or half), leave, holiday or non-working day. */
 export async function expectedMinutes(db: Db, userId: string, date: string, settings: CompanySettings) {
   const pol = settings.policies;
   if (!pol.workingDays.includes(dayOfWeek(date))) return { minutes: 0, reason: "Non-working day" };
   const hol = (await db.query("SELECT name, half_day FROM holidays WHERE date = $1", [date])).rows[0];
   if (hol && !hol.half_day) return { minutes: 0, reason: hol.name ? `Holiday: ${hol.name}` : "Holiday" };
-  const leave = (await db.query("SELECT half_day, part, short_minutes FROM leave_requests WHERE user_id = $1 AND status = 'approved' AND $2 BETWEEN start_date AND end_date", [userId, date])).rows[0];
+  const leaves = (await db.query("SELECT half_day, part, short_minutes FROM leave_requests WHERE user_id = $1 AND status = 'approved' AND $2 BETWEEN start_date AND end_date", [userId, date])).rows as LeaveBit[];
   const wfh = (await db.query("SELECT kind, minutes FROM wfh_requests WHERE user_id = $1 AND date = $2 AND status = 'approved'", [userId, date])).rows[0];
   let base = pol.dailyMinimumMinutes, reason = "Normal day";
   if (wfh?.kind === "full") { base = pol.wfhFullDayMinutes; reason = "WFH, full day"; }
   if (wfh?.kind === "half") { base = pol.wfhHalfDayMinutes; reason = "WFH, half day"; }
   if (hol?.half_day) { base = Math.round(base / 2); reason = `Half holiday: ${hol.name}`; }
-  if (leave?.part === "short") return { minutes: Math.max(0, base - (leave.short_minutes ?? 0)), reason: `Short leave (${Math.round((leave.short_minutes ?? 0) / 6) / 10} h)` };
-  if (leave) return leave.half_day ? { minutes: Math.round(base / 2), reason: "Half-day leave" } : { minutes: 0, reason: "On leave" };
-  return { minutes: base, reason };
+  if (!leaves.length) return { minutes: base, reason };
+  const off = leaveOffMinutes(leaves, base);
+  if (off >= base) return { minutes: 0, reason: "On leave" };
+  if (leaves.length === 1 && leaves[0].part === "short") return { minutes: base - off, reason: `Short leave (${Math.round(off / 6) / 10} h)` };
+  if (leaves.length === 1) return { minutes: base - off, reason: "Half-day leave" };
+  return { minutes: base - off, reason: `Leave (${Math.round(off / 6) / 10} h off)` };
 }
 
 export async function submitSheet(db: Db, userId: string, date: string, settings: CompanySettings) {
