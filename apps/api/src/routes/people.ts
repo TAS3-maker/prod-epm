@@ -1,15 +1,16 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { ACCESS_MODULES, ADMIN_PERMISSIONS, ALL_PERMISSIONS, PERMISSIONS, FEATURES, accessFor, applyAccessOverrides, userInputSchema } from "../../../../packages/shared/src/index.ts";
+import { ACCESS_MODULES, ADMIN_PERMISSIONS, ALL_PERMISSIONS, PERMISSIONS, FEATURES, accessFor, applyAccessOverrides, userInputSchema, companySettingsSchema } from "../../../../packages/shared/src/index.ts";
 import { creditLeave, withPlatform } from "../../../../packages/db/src/index.ts";
 import { can, h, pool, teamOnly, userId } from "../lib/context.ts";
 import { requirePerm } from "../lib/auth.ts";
 import { badRequest, conflict, forbidden, notFound } from "../lib/errors.ts";
-import { getSettings, maskSettings, saveSettings } from "../lib/settings.ts";
+import { MASK, getSettings, maskSettings, saveSettings } from "../lib/settings.ts";
+import { smtpTransport } from "../lib/mailer.ts";
 import { audit, auditChange, snapshot } from "../lib/audit.ts";
 import { randomToken, sha256 } from "../lib/crypto.ts";
-import { enqueueEmail } from "../lib/queue.ts";
+import { enqueueCompanyEmail } from "../lib/queue.ts";
 import { responsibilities, runHandover } from "../services/handover.ts";
 import { companyUrl } from "../lib/env.ts";
 import { checkTotp, newTotp } from "../lib/totp.ts";
@@ -127,7 +128,7 @@ async function sendInvite(db: any, req: any, uid: string) {
   await db.query("UPDATE user_tokens SET used_at = now() WHERE user_id = $1 AND kind = 'invite' AND used_at IS NULL", [uid]);
   await db.query("INSERT INTO user_tokens (tenant_id, user_id, kind, token_hash, expires_at) VALUES ($1,$2,'invite',$3, now() + interval '7 days')", [req.tenant.id, uid, sha256(token)]);
   const s = await getSettings(db);
-  await enqueueEmail({
+  await enqueueCompanyEmail(db, {
     to: u.email,
     subject: `You're invited to ${s.branding.displayName || req.tenant.name} on eszy`,
     text: `Hi ${u.name},\n\n${req.user.name} invited you to ${req.tenant.name} on eszy.\nSet your password here (the link works for 7 days):\n${companyUrl(req.tenant.slug, `/invite?token=${token}`)}\n`,
@@ -407,6 +408,33 @@ peopleRouter.delete("/teams/:id", requirePerm("teams.manage"), h(async (req, db)
 }));
 
 // ---------- settings ----------
+/**
+ * Checks the company's own mailbox: signs in to the SMTP server and sends a test email, right away (not queued), so
+ * the person sees the server's answer. Takes the form as typed; a masked password means the saved one.
+ */
+peopleRouter.post("/settings/email/test", requirePerm("settings.manage"), h(async (req, db) => {
+  const saved = await getSettings(db);
+  const body = { ...(req.body?.email ?? {}) };
+  if (body.password === MASK || body.password === undefined) body.password = saved.email.password;
+  const c = companySettingsSchema.shape.email.parse({ ...saved.email, ...body, mode: "smtp" });
+  if (!c.host) throw badRequest("Add the SMTP server (host) first");
+  if (!c.fromEmail) throw badRequest("Add the From email first");
+  const me = (await db.query("SELECT email, name FROM users WHERE id = $1", [userId(req)])).rows[0];
+  const to = String(req.body?.to || me.email);
+  const t = smtpTransport(c);
+  try {
+    await t.verify();
+    const name = c.fromName || saved.branding.emailSenderName || saved.branding.displayName;
+    await t.sendMail({
+      from: name ? { name, address: c.fromEmail } : c.fromEmail, replyTo: c.replyTo || undefined, to,
+      subject: "Test email from eszy",
+      text: `Hi ${me.name},\n\nThis is a test from Settings > Email sending. Your mailbox ${c.fromEmail} can send eszy's emails.\n`,
+    });
+  } catch (e: any) {
+    throw badRequest(`The mail server said: ${String(e?.response || e?.message || e).slice(0, 300)}`);
+  } finally { t.close(); }
+  return { ok: true, to };
+}));
 peopleRouter.get("/settings", requirePerm("settings.manage"), h(async (_req, db) => maskSettings(await getSettings(db))));
 peopleRouter.put("/settings", requirePerm("settings.manage"), h(async (req, db) => {
   if (req.body?.auth?.twoFactor === "required") {

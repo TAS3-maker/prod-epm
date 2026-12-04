@@ -8,7 +8,7 @@ import { issueRefresh, loadUserCtx, signAccess } from "../lib/auth.ts";
 import { badRequest, forbidden, unauthorized } from "../lib/errors.ts";
 import { randomToken, sha256 } from "../lib/crypto.ts";
 import { getSettings } from "../lib/settings.ts";
-import { enqueueEmail } from "../lib/queue.ts";
+import { enqueueCompanyEmail } from "../lib/queue.ts";
 import { companyUrl } from "../lib/env.ts";
 import { audit } from "../lib/audit.ts";
 import { checkTotp, readChallenge, signChallenge } from "../lib/totp.ts";
@@ -80,7 +80,7 @@ authRouter.post("/forgot", h(async (req, db) => {
       "INSERT INTO user_tokens (tenant_id, user_id, kind, token_hash, expires_at) VALUES ($1,$2,'reset',$3, now() + interval '1 hour')",
       [req.tenant!.id, u.id, sha256(token)],
     );
-    await enqueueEmail({
+    await enqueueCompanyEmail(db, {
       to: u.email,
       subject: "Reset your eszy password",
       text: `Hi ${u.name},\n\nUse this link within an hour to set a new password:\n${companyUrl(req.tenant!.slug, `/reset?token=${token}`)}\n\nIf you didn't ask for this, ignore this email.`,

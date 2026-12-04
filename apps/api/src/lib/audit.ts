@@ -1,6 +1,6 @@
 import type { Request } from "express";
 import type { Db } from "../../../../packages/db/src/index.ts";
-import { enqueueEmail } from "./queue.ts";
+import { enqueueCompanyEmail } from "./queue.ts";
 import { getSettings } from "./settings.ts";
 import { companyUrl } from "./env.ts";
 import { notificationEvent } from "../../../../packages/shared/src/index.ts";
@@ -37,7 +37,7 @@ export async function notify(
       const u = (await db.query("SELECT email, name FROM users WHERE id = $1 AND status = 'active'", [id])).rows[0];
       const slug = n.link ? (await db.query("SELECT slug FROM tenants WHERE id = current_setting('app.tenant_id')::uuid")).rows[0]?.slug : null;
       const open = slug && n.link ? `\n\nOpen in eszy: ${companyUrl(slug, n.link)}` : "";
-      if (u) await enqueueEmail({ to: u.email, subject: n.title, text: `Hi ${u.name},\n\n${n.body || n.title}${open}\n\nYou get this email because of your company's notification settings in eszy.\n` });
+      if (u) await enqueueCompanyEmail(db, { to: u.email, subject: n.title, text: `Hi ${u.name},\n\n${n.body || n.title}${open}\n\nYou get this email because of your company's notification settings in eszy.\n` });
     }
   }
 }
