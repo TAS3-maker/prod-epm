@@ -212,9 +212,16 @@ cmd_import_tas() {
   say "Loading the copy into a temporary MySQL"
   docker rm -f eszy-epm-copy >/dev/null 2>&1 || true
   docker run -d --name eszy-epm-copy --network "$net" -e MYSQL_ROOT_PASSWORD=copy -e MYSQL_DATABASE=epm mysql:8 >/dev/null
-  for _ in $(seq 1 60); do docker exec eszy-epm-copy mysqladmin -uroot -pcopy ping >/dev/null 2>&1 && break; sleep 2; done
-  sleep 5
-  docker exec -i eszy-epm-copy mysql -uroot -pcopy epm < "$dump"
+  # MySQL's first start runs a short set-up server (no network) and then restarts for real; a check over TCP only
+  # succeeds on the real one, so loading can't hit the restart.
+  local ready=0
+  for _ in $(seq 1 90); do
+    if docker exec eszy-epm-copy mysql -h127.0.0.1 -uroot -pcopy -e "SELECT 1" epm >/dev/null 2>&1; then ready=1; break; fi
+    sleep 2
+  done
+  [ "$ready" = 1 ] || { docker logs --tail 20 eszy-epm-copy; docker rm -f eszy-epm-copy >/dev/null; die "The temporary MySQL didn't start. Its log is above."; }
+  docker exec -i eszy-epm-copy mysql -h127.0.0.1 -uroot -pcopy epm < "$dump" \
+    || { docker rm -f eszy-epm-copy >/dev/null; die "Loading the database into the temporary MySQL failed (error above). Nothing was written to eszy."; }
   [ "$keep" = 1 ] || rm -f "$dump"
   local owner opw
   while :; do
