@@ -152,12 +152,15 @@ async function main() {
       }
       userMap.set(Number(u.id), id);
       if (u.employee_id) await pgc.query("UPDATE users SET employee_code = $2 WHERE id = $1", [id, String(u.employee_id)]);
-      if (status === "disabled") await pgc.query("UPDATE users SET deactivated_at = coalesce($2::timestamptz, now()), inactive_from = $3 WHERE id = $1", [id, u.inactive_date ?? null, u.inactive_date ? day(u.inactive_date) : null]);
+      if (status === "disabled") await pgc.query("UPDATE users SET deactivated_at = coalesce($2::timestamptz, now()), inactive_from = $3, employment_status = 'inactive' WHERE id = $1", [id, u.inactive_date ?? null, u.inactive_date ? day(u.inactive_date) : null]);
       const dept = deptMap.get(Number(u.department_id)) ?? (oldTeamDept.get(ids(u.team_id)[0]) ?? null);
       if (dept) await pgc.query("UPDATE users SET department_id = $2 WHERE id = $1", [id, dept]);
       const oldRoleIds = ids(u.role_id);
       const keys = new Set(oldRoleIds.map((r) => roleMap.get(Number(r)) ?? "employee"));
-      if (!keys.has("admin") && !keys.has("billing_manager")) keys.add("employee");
+      // Only people with no other role are plain employees who fill a daily sheet. TLs, PMs, sales, HR, billing and admins do not,
+      // so they must not count in expected hours or as unfilled sheets (same rule as migration 025).
+      if (keys.size === 0) keys.add("employee");
+      else if (keys.size > 1) keys.delete("employee"); // e.g. "Team" + "TL": the TL role wins
       for (const k of keys) await pgc.query("INSERT INTO user_roles (tenant_id, user_id, role_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [tid, id, roleIds[k]]);
       await creditLeave(pgc as any, tid, id);
       count("people");
@@ -337,10 +340,15 @@ async function main() {
           count("wfh requests");
           continue;
         }
-        const days = Number(l.deducted_days ?? l.paid_days ?? 0) + Number(l.unpaid_days ?? 0) || (half ? 0.5 : 1);
+        // deducted_days is already the total taken; paid_days + unpaid_days is only how it was split, so don't add unpaid again.
+        const days = Number(l.deducted_days ?? l.paid_days ?? 0) || (half ? 0.5 : 1);
+        const isShort = /short/i.test(String(l.leave_type));
+        const period = String(l.halfday_period ?? "").toLowerCase();
+        const part = isShort ? "short" : half && start === end ? (/after|second|pm/.test(period) ? "second_half" : "first_half") : "full";
+        const shortMinutes = isShort && Number(l.total_hours) > 0 ? Math.round(Number(l.total_hours) * 60) : null;
         await pgc.query(
-          "INSERT INTO leave_requests (tenant_id, user_id, leave_type_id, start_date, end_date, half_day, days, reason, status, decided_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
-          [tid, uid, await leaveType(String(l.leave_type ?? "Leave"), Number(l.unpaid_days ?? 0) === 0), start, end < start ? start : end, half && start === end, days, l.reason ?? "", leaveStatus(String(l.status)), userMap.get(Number(l.approved_bymanager)) ?? null],
+          "INSERT INTO leave_requests (tenant_id, user_id, leave_type_id, start_date, end_date, half_day, days, reason, status, decided_by, part, short_minutes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+          [tid, uid, await leaveType(String(l.leave_type ?? "Leave"), Number(l.unpaid_days ?? 0) === 0), start, end < start ? start : end, half && start === end, days, l.reason ?? "", leaveStatus(String(l.status)), userMap.get(Number(l.approved_bymanager)) ?? null, part, shortMinutes],
         );
         count("leave requests");
       }

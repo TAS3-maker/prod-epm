@@ -2,6 +2,7 @@ import { CANCELLED, REFUNDED } from "../lib/invoiceState.ts";
 import type { Db } from "../../../../packages/db/src/index.ts";
 import type { CompanySettings } from "../../../../packages/shared/src/index.ts";
 import { dayOfWeek, eachDay } from "../lib/dates.ts";
+import { leaveOffMinutes } from "./time.ts";
 
 /**
  * The numbers behind every timesheet report, worked out day by day for each person:
@@ -99,7 +100,8 @@ export async function timesheetStats(db: Db, s: CompanySettings, from: string, t
       const employed = (!u.joined_on || d >= u.joined_on) && (!end || d <= end);
       const working = pol.workingDays.includes(dayOfWeek(d));
       const hol = holidays.get(d) as any;
-      const lv = leaves.find((l: any) => l.user_id === u.id && d >= l.start_date && d <= l.end_date) as any;
+      // Every approved leave that covers the day: two half days (morning and afternoon) make a full day off.
+      const lvs = leaves.filter((l: any) => l.user_id === u.id && d >= l.start_date && d <= l.end_date) as any[];
       const w = wfh.get(`${u.id}|${d}`) as any;
       const sheet = sheets.get(`${u.id}|${d}`) as any;
       cell.sheet = sheet?.status ?? null;
@@ -129,21 +131,29 @@ export async function timesheetStats(db: Db, s: CompanySettings, from: string, t
       }
       st.working_days++;
       let expected = base;
-      if (lv) {
-        cell.leave = lv.name;
-        if (lv.part === "short") { expected = Math.max(0, base - (lv.short_minutes ?? 0)); cell.status = "short_leave"; st.leave += lv.short_minutes ?? 0; st.leave_days += 0.25; }
-        else if (lv.half_day) { expected = Math.round(base / 2); cell.status = "half_leave"; st.leave += base - expected; st.leave_days += 0.5; }
-        else { expected = 0; cell.status = "leave"; st.leave += base; st.leave_days += 1; }
+      if (lvs.length) {
+        cell.leave = [...new Set(lvs.map((l) => l.name))].join(", ");
+        // Off time adds up across the day's leaves: a full day is the whole day, a half day half of it, a short leave its minutes.
+        const off = leaveOffMinutes(lvs, base);
+        const days = lvs.reduce((n, l) => n + (l.part === "short" ? 0.25 : l.half_day ? 0.5 : 1), 0);
+        expected = base - off;
+        st.leave += off;
+        st.leave_days += Math.min(1, days);
+        cell.status = expected === 0 ? "leave" : lvs.some((l) => l.half_day && l.part !== "short") ? "half_leave" : "short_leave";
       }
       cell.expected = expected;
       st.expected += expected;
       if (w) st.wfh_days++;
       const filed = sheet && ["submitted", "approved"].includes(sheet.status);
       if (d > today || (d === today && !filed)) { if (cell.status === "present") cell.status = "future"; }
-      else if (expected > 0 && !filed) {
+      else if (expected > 0 && (!filed || (d < today && cell.logged < expected))) {
+        // No sheet filed, or a filed sheet short of the expected hours on a past day (e.g. a short leave that was rejected).
         st.unfilled += Math.max(0, expected - cell.logged);
         st.unfilled_days.push(d);
-        if (cell.status === "present") { cell.status = cell.logged > 0 ? "pending" : "absent"; if (!cell.logged) st.absent_days++; }
+        if (!filed) {
+          if (cell.status === "present") { cell.status = cell.logged > 0 ? "pending" : "absent"; if (!cell.logged) st.absent_days++; }
+        } else if (cell.status === "present") { if (w) cell.status = "wfh"; st.present_days++; }
+        else if (cell.logged > 0) st.present_days++;
       } else if (cell.status === "present") {
         if (w) cell.status = "wfh";
         st.present_days++;

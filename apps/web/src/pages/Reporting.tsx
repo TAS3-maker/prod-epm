@@ -260,7 +260,7 @@ function Unfilled() {
                 { key: "tl", header: "TL / reporting manager", cell: (r: any) => r.lead_name ?? "—", sort: (r: any) => r.lead_name ?? "", text: (r: any) => r.lead_name ?? "" },
                 { key: "t", header: "Team", cell: (r: any) => r.team_name ?? "—", sort: (r: any) => r.team_name ?? "", text: (r: any) => r.team_name ?? "" },
                 { key: "dp", header: "Department", cell: (r: any) => r.department_name ?? "—", text: (r: any) => r.department_name ?? "" },
-                { key: "s", header: "Sheet", cell: (r: any) => <Pill status={r.sheet ?? "none"}>{r.sheet === "draft" ? "Saved, not submitted" : r.sheet === "rejected" ? "Sent back" : "Not filled"}</Pill>, text: (r: any) => r.sheet ?? "none" },
+                { key: "s", header: "Sheet", cell: (r: any) => <Pill status={r.sheet === "submitted" || r.sheet === "approved" ? "none" : (r.sheet ?? "none")}>{r.sheet === "draft" ? "Saved, not submitted" : r.sheet === "rejected" ? "Sent back" : r.sheet === "submitted" || r.sheet === "approved" ? "Hours short" : "Not filled"}</Pill>, text: (r: any) => r.sheet ?? "none" },
                 { key: "m", header: "Missing", cell: (r: any) => <span className="font-semibold text-[#9c3a19]">{hrs(r.missing)}</span>, align: "right", sort: (r: any) => r.missing, text: (r: any) => String(r.missing / 60) },
               ]} />
           ) : (
