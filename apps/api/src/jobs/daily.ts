@@ -8,7 +8,7 @@ import { runProjectBilling } from "../services/invoices.ts";
 import { runBackup } from "../services/backups.ts";
 import { logger } from "../lib/logger.ts";
 import { fireAlerts } from "../lib/alerts.ts";
-import { approverFor } from "../services/time.ts";
+import { approverFor, fullyOnLeaveSql } from "../services/time.ts";
 import { fillsSheets } from "../services/reporting.ts";
 
 /**
@@ -78,7 +78,7 @@ export async function runDaily(db: Db, tenant: { id: string; slug: string }) {
       `SELECT u.id FROM users u WHERE u.status = 'active'
          AND ${fillsSheets("u")}
          AND NOT EXISTS (SELECT 1 FROM sheets s WHERE s.user_id = u.id AND s.date = $1 AND s.status IN ('submitted','approved'))
-         AND NOT EXISTS (SELECT 1 FROM leave_requests l WHERE l.user_id = u.id AND l.status = 'approved' AND $1 BETWEEN l.start_date AND l.end_date AND NOT l.half_day)`,
+         AND NOT ${fullyOnLeaveSql("u.id", "$1::date")}`,
       [y],
     )).rows.map((r) => r.id);
     for (const uid of missing) {
