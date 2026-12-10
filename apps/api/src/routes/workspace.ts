@@ -313,7 +313,7 @@ workspaceRouter.get("/projects/:id/activity", h(async (req, db) => {
          sum(e.minutes)::int AS minutes
        FROM time_entries e JOIN sheets s ON s.id = e.sheet_id JOIN users u ON u.id = s.user_id LEFT JOIN users d ON d.id = s.decided_by
          LEFT JOIN tasks tk ON tk.id = e.task_id LEFT JOIN activity_types a ON a.id = e.activity_type_id
-       WHERE e.project_id = $1 AND s.submitted_at IS NOT NULL AND ($2::uuid IS NULL OR e.task_id = $2) AND ${when("s.submitted_at")}
+       WHERE e.project_id = $1 AND s.submitted_at IS NOT NULL AND ($2::uuid IS NULL OR e.task_id = $2) AND ${when("s.date")}
          AND ($6::uuid IS NULL OR s.user_id = $6 OR s.decided_by = $6)
        GROUP BY s.id, u.id, d.name ORDER BY s.submitted_at DESC LIMIT $3`, [p.id, q.taskId ?? null, limit, ...extra])).rows;
     for (const r of rows) {

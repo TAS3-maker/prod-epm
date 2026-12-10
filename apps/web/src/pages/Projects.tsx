@@ -1,4 +1,4 @@
-import { RateBadge } from "../components/ui";
+import { ANY_RANGE, DateRange, RateBadge, type Range } from "../components/ui";
 import { DeactivatedTag, useDeactivated } from "../components/Deactivated";
 import { describeSchedule } from "@eszy/shared";
 import { InvoiceScheduleFields, scheduleBody, scheduleFromProject, type ScheduleValue } from "../components/InvoiceSchedule";
@@ -380,18 +380,7 @@ export function ProjectDetail() {
             </Card>
           )}
           {!p.is_internal && <ProjectOnboarding project={p} canEdit={amPm || p.sales_user_id === meId || can("clients.manage")} onChange={refresh} />}
-          <div className="grid gap-5 lg:grid-cols-2">
-                <Card title="Kind of work" sub="All hours logged on this project">
-                  <SplitBar format={hrs} parts={CATS.map((c) => ({ key: c.key, label: c.label, value: cat(c.key), color: c.color }))} />
-                  <div className="mt-5"><RankList format={hrs} color="var(--series-2)" rows={p.byActivity.slice(0, 8).map((a: any) => ({ key: a.name, label: a.name, value: a.minutes }))} /></div>
-                </Card>
-                <Card title="Hours by person">
-                  <RankList format={hrs} rows={p.byPerson.map((x: any) => ({ key: x.name, label: x.name, value: x.minutes, sub: `${hrs(x.approved_minutes ?? 0)} approved` }))} empty="No hours yet." />
-                </Card>
-              </div>
-              <Card title="Hours per week" sub="Last 12 weeks">
-                <BarChart title="" data={p.byWeek} x={(w) => new Date(`${w.week}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })} series={[{ key: "minutes", label: "Hours", color: "var(--series-1)" }]} format={(v) => formatMinutes(v)} height={200} />
-              </Card>
+          <ProjectHours project={p} />
         </div>
       )}
 
@@ -979,5 +968,45 @@ function RoleHistory({ projectId }: { projectId: string }) {
           { key: "l", header: "Last approval", cell: (r: any) => fmtDate(r.last_approval), sort: (r: any) => r.last_approval ?? "" },
         ]} />
     </Card>
+  );
+}
+
+
+/** The Overview charts (kind of work, hours by person, hours over time) for a date range picked above them. */
+function ProjectHours({ project: p }: { project: any }) {
+  const [range, setRange] = useState<Range>(ANY_RANGE);
+  const q = useQuery({
+    queryKey: ["project-hours", p.id, range.from, range.to],
+    queryFn: () => get<any>(`/projects/${p.id}/hours${range.from ? `?from=${range.from}&to=${range.to}` : ""}`),
+    enabled: !!range.from,
+    placeholderData: (prev: any) => prev,
+  });
+  // All time comes with the project itself; a picked range is fetched.
+  const d = range.from ? q.data : { byActivity: p.byActivity, byPerson: p.byPerson, byWeek: p.byWeek, unit: "week" };
+  const cat = (k: string) => (d?.byActivity ?? []).filter((a: any) => a.category === k).reduce((x: number, a: any) => x + a.minutes, 0);
+  const total = (d?.byActivity ?? []).reduce((x: number, a: any) => x + a.minutes, 0);
+  const span = range.from ? `${fmtDate(range.from)} – ${fmtDate(range.to)}` : "All time";
+  return (
+    <div className="grid gap-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <DateRange value={range} onChange={setRange} allowAll />
+        {range.from && <button type="button" onClick={() => setRange(ANY_RANGE)} className="text-[12.5px] font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]">All time</button>}
+        <span className="ml-auto text-[12.5px] text-[var(--muted)] tabnum">{q.isFetching && range.from ? "Loading…" : `${hrs(total)} logged · ${span}`}</span>
+      </div>
+      {!d ? <Spinner /> : <>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <Card title="Kind of work" sub={range.from ? `Hours logged ${span}` : "All hours logged on this project"}>
+            <SplitBar format={hrs} parts={CATS.map((c) => ({ key: c.key, label: c.label, value: cat(c.key), color: c.color }))} />
+            <div className="mt-5"><RankList format={hrs} color="var(--series-2)" rows={d.byActivity.slice(0, 8).map((a: any) => ({ key: a.name, label: a.name, value: a.minutes }))} /></div>
+          </Card>
+          <Card title="Hours by person" sub={span}>
+            <RankList format={hrs} rows={d.byPerson.map((x: any) => ({ key: x.id ?? x.name, label: x.name, value: x.minutes, sub: `${hrs(x.approved_minutes ?? 0)} approved` }))} empty="No hours in these dates." />
+          </Card>
+        </div>
+        <Card title={d.unit === "month" ? "Hours per month" : "Hours per week"} sub={range.from ? span : "Last 12 weeks"}>
+          <BarChart title="" data={d.byWeek} x={(w) => new Date(`${w.week}T00:00:00`).toLocaleDateString(undefined, d.unit === "month" ? { month: "short", year: "2-digit" } : { day: "numeric", month: "short" })} series={[{ key: "minutes", label: "Hours", color: "var(--series-1)" }]} format={(v) => formatMinutes(v)} height={200} />
+        </Card>
+      </>}
+    </div>
   );
 }

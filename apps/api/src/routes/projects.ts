@@ -316,6 +316,30 @@ projectsRouter.post("/projects/:id/status", requirePerm("projects.manage"), h(as
  * The project's team: PM -> TLs -> members. The Admin/PM can set everything; a TL on the project can set its members.
  * Sending only memberIds keeps the TLs as they are.
  */
+/**
+ * The project's hours for a date range (the Overview charts): by kind of work and work type, by person, and over time
+ * (by week, or by month when the range is longer than about half a year). No range = all time, last 12 weeks for the chart.
+ */
+projectsRouter.get("/projects/:id/hours", h(async (req, db) => {
+  const p = await loadProject(req, db, uuid.parse(req.params.id));
+  const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+  const q = z.object({ from: day.optional(), to: day.optional() }).parse(req.query);
+  const from = q.from ?? null, to = q.to ?? null;
+  const inRange = "($2::date IS NULL OR e.date >= $2::date) AND ($3::date IS NULL OR e.date <= $3::date)";
+  const byActivity = (await db.query(
+    `SELECT coalesce(a.name, CASE e.category WHEN 'billable' THEN 'Billable work' WHEN 'inhouse' THEN 'In-house work' WHEN 'no_work' THEN 'No work' END, 'No work type') AS name, coalesce(e.category, a.category, CASE WHEN $4 THEN 'inhouse' ELSE 'billable' END) AS category, sum(e.minutes)::int AS minutes
+     FROM time_entries e LEFT JOIN activity_types a ON a.id = e.activity_type_id WHERE e.project_id = $1 AND ${inRange} GROUP BY 1, 2 ORDER BY 3 DESC`, [p.id, from, to, p.is_internal])).rows;
+  const byPerson = (await db.query(
+    `SELECT u.id, u.name, sum(e.minutes)::int AS minutes, sum(e.minutes) FILTER (WHERE s.status = 'approved')::int AS approved_minutes
+     FROM time_entries e JOIN users u ON u.id = e.user_id JOIN sheets s ON s.id = e.sheet_id WHERE e.project_id = $1 AND ${inRange} GROUP BY u.id, u.name ORDER BY 3 DESC`, [p.id, from, to])).rows;
+  const long = from && to ? (new Date(to).getTime() - new Date(from).getTime()) / 86_400_000 > 190 : !from && !to ? false : true;
+  const unit = long ? "month" : "week";
+  const byTime = (await db.query(
+    `SELECT to_char(date_trunc('${unit}', e.date), 'YYYY-MM-DD') AS week, sum(e.minutes)::int AS minutes FROM time_entries e
+     WHERE e.project_id = $1 AND ${from || to ? inRange : "e.date >= current_date - 7 * 12 AND $2::date IS NULL AND $3::date IS NULL"} GROUP BY 1 ORDER BY 1`, [p.id, from, to])).rows;
+  return { from, to, unit, byActivity, byPerson, byWeek: byTime };
+}));
+
 projectsRouter.put("/projects/:id/members", h(async (req, db) => {
   const p = await loadProject(req, db, uuid.parse(req.params.id));
   const b = z.object({ memberIds: z.array(uuid), tlIds: z.array(uuid).optional(), pmUserId: uuid.nullable().optional(), pmIds: z.array(uuid).optional(), leadUserId: uuid.nullable().optional() }).parse(req.body);
