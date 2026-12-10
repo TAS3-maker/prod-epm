@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
 
-// In development open http://demo.localhost:5173 for the demo company and http://admin.localhost:5173 for the platform console.
+// In development open http://demo.localhost:5173 for the demo company and http://admin.localhost:5173 for the platform console. 
 export default defineConfig({
   plugins: [react(), tailwind()],
   build: {
