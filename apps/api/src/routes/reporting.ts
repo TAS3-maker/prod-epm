@@ -403,7 +403,7 @@ reportingRouter.get("/reporting/person/:id/role", h(async (req, db) => {
     const leads = tree.filter((r: any) => r.depth === 1 && !fillers.has(r.id)).map((r: any) => {
       const mine = people.filter((p: any) => p.under_id === r.id);
       const t: any = sumStats(mine);
-      return { user_id: r.id, ...nm.get(r.id), people: mine.length, expected: t.expected, logged: t.logged, approved: t.approved, billable: t.billable,
+      return { user_id: r.id, ...nm.get(r.id), people: mine.length, expected: t.expected, leave: t.leave, logged: t.logged, approved: t.approved, billable: t.billable,
         pending: t.pending, unfilled_sheets: t.unfilled_sheets, utilization: t.utilization, fill_rate: t.fill_rate };
     }).filter((l: any) => l.people > 0).sort((a: any, b: any) => b.people - a.people);
     if (people.length || leads.length) sections.push({

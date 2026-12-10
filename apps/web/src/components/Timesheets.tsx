@@ -94,6 +94,12 @@ export function MonthCalendar({ days, weekStartsOn = 1 }: { days: any[]; weekSta
   );
 }
 
+/**
+ * Expected hours as every report shows them: working hours after holidays, including days on leave (the old EPM's
+ * figure), with the leave part shown next to it. (Unfilled and fill rate still use the hours due after leave.)
+ */
+export const expectedHours = (x: { expected?: number | null; leave?: number | null }) => (x.expected ?? 0) + (x.leave ?? 0);
+
 /** The standard hour cards for a person or team (expected, logged, billable, in-house, no work, leave, unfilled, utilization). */
 export function HourCards({ s, extra }: { s: any; extra?: ReactNode }) {
   if (!s) return null;
@@ -104,7 +110,7 @@ export function HourCards({ s, extra }: { s: any; extra?: ReactNode }) {
   return (
     <Card className="mb-6" title="Hours in these dates" sub={`${s.working_days ?? 0} working days`}>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Expected hours" value={hrs(s.expected)} sub="After holidays and leave" />
+        <Stat label="Expected hours" value={hrs(expectedHours(s))} sub={s.leave ? `${hrs(s.leave)} of it on leave` : "After holidays"} />
         <Stat label="Logged hours" value={hrs(s.logged)} sub={`${hrs(s.approved)} approved, ${hrs(s.pending)} waiting`} />
         <Stat label="Utilization" value={s.utilization == null ? "—" : `${s.utilization}%`} tone={s.utilization == null ? "brand" : s.utilization >= 75 ? "paid" : s.utilization >= 50 ? "amber" : "late"} sub="Approved billable + in-house ÷ logged" />
         <Stat label="Unfilled" value={hrs(s.unfilled)} tone={s.unfilled > 0 ? "late" : "paid"} sub={`${s.unfilled_days?.length ?? s.unfilled_sheets ?? 0} day(s) without a sheet`} />

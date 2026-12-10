@@ -13,7 +13,7 @@ import { useSession } from "../lib/session";
 import { EMPLOYMENT } from "../lib/hooks";
 import { BarChart, RankList, CATS, SplitBar } from "../components/Charts";
 import { Avatar } from "../components/Avatar";
-import { AttendanceLegend, HourCards, MonthCalendar } from "../components/Timesheets";
+import { AttendanceLegend, HourCards, MonthCalendar, expectedHours } from "../components/Timesheets";
 import { SheetDays, daysFromEntries } from "../components/SheetDays";
 import { Button, Card, DataTable, LinkButton, DateRange, DetailList, PageHeader, Pager, Pill, Segmented, Spinner, Stat, Tabs, fmtDate, hrs, rangeFor, usePaged, useRange, useView } from "../components/ui";
 import { EmployeeForm } from "./People";
@@ -177,7 +177,7 @@ export function EmployeeDetail() {
                 <Stat label="Absent / no sheet" value={att.data.stats.absent_days} tone={att.data.stats.absent_days ? "late" : undefined} />
                 <Stat label="Leave days" value={att.data.stats.leave_days} />
                 <Stat label="WFH days" value={att.data.stats.wfh_days} />
-                <Stat label="Logged" value={hrs(att.data.stats.logged)} sub={`of ${hrs(att.data.stats.expected)}`} />
+                <Stat label="Logged" value={hrs(att.data.stats.logged)} sub={`of ${hrs(expectedHours(att.data.stats))} expected`} />
               </div>
               <MonthCalendar days={att.data.stats.days} weekStartsOn={me!.settings.locale.weekStartsOn} />
               <div className="mt-4"><AttendanceLegend /></div>

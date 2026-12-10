@@ -1,3 +1,4 @@
+import { expectedHours } from "../components/Timesheets";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -131,7 +132,7 @@ export function TimesheetManager() {
             );
           })()}
           <div className="mb-5 grid gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-            <Stat icon={false} label="Expected hours" value={hrs((st?.expected ?? 0) + (st?.leave ?? 0))} info="Working hours for the people in this filter after holidays, including days on leave (the old EPM's figure). Leave hours shows how much of it was approved leave." sub={`${st?.people ?? 0} people${st?.leave ? `, ${hrs(st.leave)} on leave` : ""}`} />
+            <Stat icon={false} label="Expected hours" value={hrs(expectedHours(st ?? {}))} info="Working hours for the people in this filter after holidays, including days on leave (the old EPM's figure). Leave hours shows how much of it was approved leave." sub={`${st?.people ?? 0} people${st?.leave ? `, ${hrs(st.leave)} on leave` : ""}`} />
             <Stat icon={false} label="Actual hours" value={hrs(sum(() => true))} sub={`${(d.total ?? d.rows.length).toLocaleString()} entries`} info={who === "employees" ? "Everything employees logged, whatever its status. Switch to Everyone to add TLs, PMs and others." : "Everything logged, whatever its status."} />
             {tags.map((t) => <Stat key={t.tag} icon={false} label={`Approved ${t.tag}`} value={hrs(t.minutes)} tone={t.kind === "billable" ? "paid" : undefined} info={`Approved hours logged as ${t.tag}. ${[...t.kinds].map((k) => KIND_INFO[k] ?? "").join(" ")}`} />)}
             <Stat icon={false} label="Pending hours" value={hrs(sum((s) => s.status === "submitted"))} tone="amber" info="Submitted and waiting for the Team Lead." />
