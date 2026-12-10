@@ -1,3 +1,4 @@
+import { expectedHours } from "../components/Timesheets";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -70,7 +71,7 @@ function TeamSection({ s }: { s: any }) {
     <>
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <Stat label="Employees" value={s.people.length} sub={leads.length ? `Through ${leads.length} Team ${leads.length === 1 ? "Lead" : "Leads"}` : "Who fill daily sheets"} />
-        <Stat label="Expected" value={hrs(t.expected)} sub={`${hrs(t.logged)} logged`} />
+        <Stat label="Expected" value={hrs(expectedHours(t))} sub={`${hrs(t.logged)} logged${t.leave ? `, ${hrs(t.leave)} on leave` : ""}`} />
         <Stat label="Approved billable" value={hrs(t.billable)} tone="paid" />
         <Stat label="Team utilization" value={pct(t.utilization)} tone={t.utilization == null ? undefined : t.utilization >= 75 ? "paid" : t.utilization >= 50 ? "amber" : "late"} sub={t.fill_rate == null ? undefined : `${pct(t.fill_rate)} of sheets filled`} />
         <Stat label="Unfilled days" value={t.unfilled_sheets} tone={t.unfilled_sheets ? "late" : undefined} sub={`${s.pendingSheets} sheets waiting for approval`} />
@@ -88,7 +89,7 @@ function TeamSection({ s }: { s: any }) {
         <DataTable key="leads" rows={leads} rowKey={(l: any) => l.user_id} onRowClick={(l: any) => { setLead(l.user_id); setView("people"); }} pageSize={10} search={false}
           columns={[
             { key: "n", header: "Team Lead", cell: (l: any) => <Person id={l.user_id} name={l.name} sub={`${l.people} ${l.people === 1 ? "employee" : "employees"} · click to see them`} size={28} />, sort: (l: any) => l.name, text: (l: any) => l.name },
-            { key: "e", header: "Expected", cell: (l: any) => hrs(l.expected), sort: (l: any) => l.expected, align: "right" },
+            { key: "e", header: "Expected", cell: (l: any) => hrs(expectedHours(l)), sort: (l: any) => expectedHours(l), align: "right" },
             { key: "lg", header: "Logged", cell: (l: any) => hrs(l.logged), sort: (l: any) => l.logged, align: "right" },
             { key: "b", header: "Billable approved", cell: (l: any) => hrs(l.billable), sort: (l: any) => l.billable, align: "right" },
             { key: "p", header: "Waiting", cell: (l: any) => (l.pending ? <span className="text-[#8a5300]">{hrs(l.pending)}</span> : "—"), sort: (l: any) => l.pending, align: "right" },
@@ -101,7 +102,7 @@ function TeamSection({ s }: { s: any }) {
           columns={[
             { key: "n", header: "Employee", cell: (p: any) => <Person id={p.user_id} name={p.name} sub={p.designation || p.team_name || undefined} size={28} />, sort: (p: any) => p.name, text: (p: any) => p.name },
             ...(leads.length && !lead ? [{ key: "l", header: "Team Lead", cell: (p: any) => <span className="text-[13px]">{p.under_name ?? (p.direct ? "Reports to them" : "—")}</span>, sort: (p: any) => p.under_name ?? "", text: (p: any) => p.under_name ?? "" }] : []),
-            { key: "e", header: "Expected", cell: (p: any) => hrs(p.expected), sort: (p: any) => p.expected, align: "right" as const },
+            { key: "e", header: "Expected", cell: (p: any) => hrs(expectedHours(p)), sort: (p: any) => expectedHours(p), align: "right" as const },
             { key: "b", header: "Billable approved", cell: (p: any) => hrs(p.billable), sort: (p: any) => p.billable, align: "right" as const },
             { key: "i", header: "In-house", cell: (p: any) => hrs(p.inhouse), sort: (p: any) => p.inhouse, align: "right" as const },
             { key: "p", header: "Waiting", cell: (p: any) => (p.pending ? <span className="text-[#8a5300]">{hrs(p.pending)}</span> : "—"), sort: (p: any) => p.pending, align: "right" as const },

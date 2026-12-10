@@ -8,7 +8,7 @@ import { download, get, qs } from "../lib/api";
 import { useSession } from "../lib/session";
 import { pct, useDepartments, useTeams } from "../lib/hooks";
 import { BarChart, CATS, SplitBar } from "../components/Charts";
-import { AttendanceGrid, AttendanceLegend, HourCards } from "../components/Timesheets";
+import { AttendanceGrid, AttendanceLegend, HourCards, expectedHours } from "../components/Timesheets";
 import {
   Button, Card, DataTable, DateRange, Input, PageHeader, Pill, Progress, Segmented, Select, Spinner, Stat, StatGrid, Tabs, useView, fmtDate, hrs, iso, useRange, type Column, type Range,
 } from "../components/ui";
@@ -72,7 +72,7 @@ const Util = ({ v }: { v: number | null }) => (
 );
 const personCols = (nav: (s: string) => void): Column<any>[] => [
   { key: "n", header: "Employee", cell: (p) => <><Link to={`/people/${p.user_id}?tab=timesheet`} className="font-semibold hover:underline" onClick={(e) => e.stopPropagation()}>{p.name}</Link><DeactivatedTag id={p.user_id} /><div className="text-[12px] text-[var(--muted)]">{[p.employee_code, p.team_name].filter(Boolean).join(" · ")}</div></>, sort: (p) => p.name, text: (p) => `${p.name} ${p.team_name ?? ""} ${p.employee_code}` },
-  { key: "e", header: "Expected", cell: (p) => hrs(p.expected), sort: (p) => p.expected, align: "right", text: (p) => String(p.expected / 60) },
+  { key: "e", header: "Expected", cell: (p) => hrs(expectedHours(p)), sort: (p) => expectedHours(p), align: "right", text: (p) => String(expectedHours(p) / 60) },
   { key: "l", header: "Logged", cell: (p) => hrs(p.logged), sort: (p) => p.logged, align: "right", text: (p) => String(p.logged / 60) },
   { key: "b", header: "Billable", cell: (p) => hrs(p.billable), sort: (p) => p.billable, align: "right", text: (p) => String(p.billable / 60) },
   { key: "i", header: "In-house", cell: (p) => hrs(p.inhouse), sort: (p) => p.inhouse, align: "right", text: (p) => String(p.inhouse / 60) },
@@ -112,7 +112,7 @@ function TeamReporting() {
                 <DataTable dateFilter={false} rows={d.teams} rowKey={(t: any) => t.team_id ?? "none"} search={false} onRowClick={(t: any) => { if (t.team_id) { setTeam(t.team_id); setView("people"); } }} exportName="team-reporting"
                   columns={[
                     { key: "n", header: "Team", cell: (t: any) => <><span className="font-semibold">{t.team_name}</span><div className="text-[12px] text-[var(--muted)]">TL: {t.lead_name ?? "—"} · {t.people} people</div></>, sort: (t: any) => t.team_name, text: (t: any) => t.team_name },
-                    { key: "e", header: "Expected", cell: (t: any) => hrs(t.expected), align: "right", sort: (t: any) => t.expected, text: (t: any) => String(t.expected / 60) },
+                    { key: "e", header: "Expected", cell: (t: any) => hrs(expectedHours(t)), align: "right", sort: (t: any) => expectedHours(t), text: (t: any) => String(expectedHours(t) / 60) },
                     { key: "l", header: "Actual", cell: (t: any) => hrs(t.logged), align: "right", sort: (t: any) => t.logged, text: (t: any) => String(t.logged / 60) },
                     { key: "s", header: "Split", cell: (t: any) => <div className="w-48"><SplitBar legend={false} height={10} format={hrs} parts={CATS.map((c) => ({ key: c.key, label: c.label, value: t[c.key], color: c.color }))} /></div> },
                     { key: "u", header: "Unfilled sheets", cell: (t: any) => t.unfilled_sheets || "—", align: "right", sort: (t: any) => t.unfilled_sheets, text: (t: any) => String(t.unfilled_sheets) },
@@ -147,7 +147,7 @@ function SheetReporting() {
       {q.isLoading || !d ? <Spinner /> : (
         <>
           <StatGrid cols={5}>
-            <Stat label="Total expected hours" value={hrs((d.totals.expected ?? 0) + (d.totals.leave ?? 0))} sub={`${d.totals.people} people${d.totals.leave ? `, ${hrs(d.totals.leave)} on leave` : ""}`} />
+            <Stat label="Total expected hours" value={hrs(expectedHours(d.totals))} sub={`${d.totals.people} people${d.totals.leave ? `, ${hrs(d.totals.leave)} on leave` : ""}`} />
             <Stat label="Approved billable" value={hrs(d.totals.billable)} tone="brand" />
             <Stat label="Approved in-house" value={hrs(d.totals.inhouse)} />
             <Stat label="Approved no work" value={hrs(d.totals.no_work)} tone={d.totals.no_work ? "amber" : undefined} />
@@ -165,7 +165,7 @@ function SheetReporting() {
               <ul className="grid gap-4">
                 {d.teams.map((t: any) => (
                   <li key={t.team_id ?? "none"}>
-                    <div className="mb-1.5 flex items-baseline justify-between text-[13px]"><button className="font-semibold hover:underline" onClick={() => setTeam(t.team_id ?? "")}>{t.team_name}</button><span className="text-[var(--muted)] tabnum">{hrs(t.approved)} of {hrs(t.expected)} · {pct(t.utilization)}</span></div>
+                    <div className="mb-1.5 flex items-baseline justify-between text-[13px]"><button className="font-semibold hover:underline" onClick={() => setTeam(t.team_id ?? "")}>{t.team_name}</button><span className="text-[var(--muted)] tabnum">{hrs(t.approved)} of {hrs(expectedHours(t))} · {pct(t.utilization)}</span></div>
                     <SplitBar legend={false} height={12} format={hrs} parts={[...CATS.map((c) => ({ key: c.key, label: c.label, value: t[c.key], color: c.color })), { key: "u", label: "Unfilled", value: t.unfilled, color: "var(--series-5)" }]} />
                   </li>
                 ))}
