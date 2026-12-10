@@ -75,6 +75,16 @@ export function TimesheetManager() {
   };
   const approvedOf = (cat: string) => sum((s) => s.status === "approved" && s.category === cat);
   const st = d?.stats;
+  // One card per tag the approved hours were logged under (Billable, In-House, Product-Lab, No Work…), so a new tag shows up by itself.
+  const KIND_ORDER: Record<string, number> = { billable: 0, inhouse: 1, no_work: 2 };
+  const KIND_INFO: Record<string, string> = { billable: "Counts as billable client work.", inhouse: "Counts as in-house work and in utilization.", no_work: "Counts as no work, such as waiting for the client." };
+  type Tag = { tag: string; minutes: number; kind: string; kinds: Set<string> };
+  const tags = Object.values(((d?.sums ?? []) as any[]).filter((s) => s.status === "approved").reduce((m: Record<string, Tag>, s: any) => {
+    const t = s.tag ?? s.category; m[t] ??= { tag: t, minutes: 0, kind: s.category, kinds: new Set() };
+    m[t].minutes += s.minutes; m[t].kinds.add(s.category); return m;
+  }, {} as Record<string, Tag>)).sort((a: Tag, b: Tag) => (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9) || b.minutes - a.minutes);
+  const actual = sum(() => true);
+  const utilization = actual ? Math.round(((approvedOf("billable") + approvedOf("inhouse")) / actual) * 1000) / 10 : null;
 
   return (
     <>
@@ -106,17 +116,15 @@ export function TimesheetManager() {
         <>
           <div className="mb-5 grid gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
             <Stat icon={false} label="Expected hours" value={hrs((st?.expected ?? 0) + (st?.leave ?? 0))} info="Working hours for the people in this filter after holidays, including days on leave (the old EPM's figure). Leave hours shows how much of it was approved leave." sub={`${st?.people ?? 0} people${st?.leave ? `, ${hrs(st.leave)} on leave` : ""}`} />
-            <Stat icon={false} label="Approved billable" value={hrs(approvedOf("billable"))} tone="paid" info="Approved hours on client work types." />
             <Stat icon={false} label="Actual hours" value={hrs(sum(() => true))} sub={`${(d.total ?? d.rows.length).toLocaleString()} entries`} info={who === "employees" ? "Everything employees logged, whatever its status. Switch to Everyone to add TLs, PMs and others." : "Everything logged, whatever its status."} />
-            <Stat icon={false} label="Approved in-house" value={hrs(approvedOf("inhouse"))} info="Approved hours on internal projects or in-house work types (meetings, research, training)." />
-            <Stat icon={false} label="Approved no work" value={hrs(approvedOf("no_work"))} info="Approved hours with no work to do, such as waiting for the client." />
+            {tags.map((t) => <Stat key={t.tag} icon={false} label={`Approved ${t.tag}`} value={hrs(t.minutes)} tone={t.kind === "billable" ? "paid" : undefined} info={`Approved hours logged as ${t.tag}. ${[...t.kinds].map((k) => KIND_INFO[k] ?? "").join(" ")}`} />)}
             <Stat icon={false} label="Pending hours" value={hrs(sum((s) => s.status === "submitted"))} tone="amber" info="Submitted and waiting for the Team Lead." />
             <Stat icon={false} label="Sent back hours" value={hrs(sum((s) => s.status === "rejected"))} tone={sum((s) => s.status === "rejected") ? "late" : undefined} info="Sheets the approver sent back to be fixed." />
             <Stat icon={false} label="Unfilled sheets" value={st?.unfilled_sheets ?? 0} tone={st?.unfilled_sheets ? "late" : "paid"} info="Working days with no sheet submitted." sub={st?.unfilled_minutes ? `${hrs(st.unfilled_minutes)} missing` : undefined} />
             <Stat icon={false} label="Leave hours" value={hrs(st?.leave ?? 0)} info="Approved leave, as working hours." />
             <Stat icon={false} label="Refunded hours" value={hrs(sum(() => true, "refunded"))} tone={sum(() => true, "refunded") ? "late" : undefined} info="Hours on invoices that were refunded to the client." onClick={() => { setShown((x) => x.includes("invoiceState") ? x : [...x, "invoiceState"]); setFilter("invoiceState", "refunded"); }} active={f.invoiceState === "refunded"} />
             <Stat icon={false} label="Cancelled hours" value={hrs(sum(() => true, "cancelled"))} tone={sum(() => true, "cancelled") ? "amber" : undefined} info="Hours that were on an invoice that was cancelled and haven't been billed again yet." onClick={() => { setShown((x) => x.includes("invoiceState") ? x : [...x, "invoiceState"]); setFilter("invoiceState", "cancelled"); }} active={f.invoiceState === "cancelled"} />
-            <Stat icon={false} label="Utilization" value={pct(st?.utilization)} tone={st?.utilization == null ? undefined : st.utilization >= 75 ? "paid" : st.utilization >= 50 ? "amber" : "late"} info="Approved billable ÷ expected hours." />
+            <Stat icon={false} label="Utilization" value={pct(utilization)} tone={utilization == null ? undefined : utilization >= 75 ? "paid" : utilization >= 50 ? "amber" : "late"} info="Approved billable + in-house hours (including tags like Product-Lab) ÷ actual hours, like the old EPM." />
           </div>
           <ErrorNote error={act.err} />
           {view === "analytics" ? (

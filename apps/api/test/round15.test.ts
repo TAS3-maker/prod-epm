@@ -313,4 +313,19 @@ describe("client and project set-up as in the guide", () => {
     expect(r.body.project).toMatchObject({ is_internal: true, internal_tag: "Product-Lab", task_budget_minutes: 6000, hourly_rate_minor: 0 });
     expect(r.body.invoices).toHaveLength(0);
   });
+
+  it("reports internal hours under their tag (Product-Lab) and counts them in utilization", async () => {
+    const p = (await api("get", "/projects", owner)).body.find((x: any) => x.name === "lookOn v2") ?? (await api("get", "/projects?search=lookOn", owner)).body.find((x: any) => x.name === "lookOn v2");
+    await api("put", `/projects/${p.id}/members`, owner).send({ memberIds: [emp.id] }).expect(200);
+    const day = addDays(today, -3);
+    expect((await api("put", "/sheets/day", emp).send({ date: day, entries: [{ projectId: p.id, minutes: 510, description: "Try-on model", source: "eszy" }] })).status).toBe(200);
+    const sub = await api("post", "/sheets/day/submit", emp).send({ date: day });
+    expect(sub.status, JSON.stringify(sub.body)).toBe(200);
+    const sheet = ((await api("get", "/approvals/sheets", owner)).body as any[]).find((x) => x.user_id === emp.id && x.date === day);
+    await api("post", `/approvals/sheets/${sheet.id}/approve`, owner).expect(200);
+    const r = (await api("get", `/reporting/entries?from=${day}&to=${day}&who=everyone&userId=${emp.id}`, owner)).body;
+    expect(r.sums).toEqual([expect.objectContaining({ tag: "Product-Lab", category: "inhouse", status: "approved", minutes: 510 })]);
+    const me = (await api("get", `/reporting/utilization?from=${day}&to=${day}`, owner)).body.people.find((x: any) => x.user_id === emp.id);
+    expect(me.utilization).toBe(100);
+  });
 });
