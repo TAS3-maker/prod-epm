@@ -69,8 +69,8 @@ export function TimesheetManager() {
   const removeFilter = (k: FilterKey) => { setShown((s) => s.filter((x) => x !== k)); setF((x) => { const n = { ...x }; delete n[k]; return n; }); };
   const reset = () => { setF({}); setShown([]); setUserId(null); setSearch(""); };
   const anyFilter = !!(userId || search || Object.values(f).some(Boolean));
-  const decideMany = async (ids: string[], action: "approve" | "reject") => {
-    if (await act.run(() => post("/approvals/sheets/bulk", { ids, action }), action === "approve" ? `${ids.length} sheet(s) approved` : `${ids.length} sheet(s) sent back`)) {
+  const decideMany = async (ids: string[], action: "approve" | "reject", note = "") => {
+    if (await act.run(() => post("/approvals/sheets/bulk", { ids, action, note }), action === "approve" ? `${ids.length} sheet(s) approved` : `${ids.length} sheet(s) sent back`)) {
       ["rep-master", "approvals", "approvals-count", "dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
     }
   };
@@ -168,7 +168,7 @@ function ReportSkeleton() {
 /** Reporting's sheets: the shared day cards, paged by day on the server. */
 function DayList({ data, page, size, setPage, setSize, loading, canApprove, onDecide, busy, total, empty }: {
   data: any; page: number; size: number; setPage: (n: number) => void; setSize: (n: number) => void; loading: boolean;
-  canApprove: boolean; onDecide: (ids: string[], a: "approve" | "reject") => Promise<unknown>; busy: boolean; total: string; empty: string;
+  canApprove: boolean; onDecide: (ids: string[], a: "approve" | "reject", note?: string) => Promise<unknown>; busy: boolean; total: string; empty: string;
 }) {
   const entries = new Map<string, any[]>();
   for (const r of data.rows) entries.set(r.sheet_id, [...(entries.get(r.sheet_id) ?? []), r]);

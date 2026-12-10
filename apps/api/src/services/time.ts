@@ -337,8 +337,8 @@ export async function reviewEntries(db: Db, entryIds: string[], action: "approve
 }
 
 export async function rejectSheet(db: Db, sheetId: string, approverId: string) {
-  const s = (await db.query("UPDATE sheets SET status = 'rejected', decided_by = $2, decided_at = now() WHERE id = $1 AND status = 'submitted' RETURNING *", [sheetId, approverId])).rows[0];
-  if (!s) throw conflict("Only a submitted sheet can be sent back");
+  const s = (await db.query("UPDATE sheets SET status = 'rejected', decided_by = $2, decided_at = now() WHERE id = $1 AND status IN ('submitted','approved') RETURNING *", [sheetId, approverId])).rows[0];
+  if (!s) throw conflict("Only a waiting or approved sheet can be sent back");
   return s;
 }
 

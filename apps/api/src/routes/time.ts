@@ -8,7 +8,7 @@ import { badRequest, conflict, forbidden, notFound } from "../lib/errors.ts";
 import { audit, notify } from "../lib/audit.ts";
 import { getSettings } from "../lib/settings.ts";
 import { addMonths, dayOfWeek, eachDay, todayIn } from "../lib/dates.ts";
-import { approveSheet, reviewEntries, approverFor, assertCanApprove, assertCanReopen, expectedMinutes, hasOpenBackdate, leaveOffMinutes, nonProjectId, projectRemaining, rejectSheet, saveSheet, submitSheet } from "../services/time.ts";
+import { allocateEntry, approveSheet, reviewEntries, approverFor, assertCanApprove, assertCanReopen, expectedMinutes, hasOpenBackdate, leaveOffMinutes, nonProjectId, projectRemaining, rejectSheet, saveSheet, submitSheet } from "../services/time.ts";
 import { fireAlerts } from "../lib/alerts.ts";
 import { auditChange, snapshot } from "../lib/audit.ts";
 
@@ -141,25 +141,39 @@ timeRouter.get("/approvals/sheets", requirePerm("time.approve_team", "time.appro
   return sheets;
 }));
 
-async function decide(req: any, db: any, id: string, action: "approve" | "reject") {
+async function decide(req: any, db: any, id: string, action: "approve" | "reject", note = "") {
   const sheet = (await db.query("SELECT * FROM sheets WHERE id = $1", [id])).rows[0];
   if (!sheet) throw notFound("Sheet not found");
   await assertCanApprove(db, req.user, sheet.user_id);
   const before = await snapshot(db, "sheets", id);
   if (action === "approve") await approveSheet(db, id, userId(req));
-  else await rejectSheet(db, id, userId(req));
+  else {
+    // An approved sheet can be sent back too, as the "editing approved sheets" setting allows (never once invoiced).
+    // Its hours come off the billing lines until it's approved again.
+    if (sheet.status === "approved") {
+      await assertCanReopen(db, req.user!, sheet, (await getSettings(db)).policies.approvedSheetEdit);
+      await db.query("DELETE FROM time_allocations WHERE entry_id IN (SELECT id FROM time_entries WHERE sheet_id = $1)", [id]);
+      // Clear the old approvals so the fixed day comes back to the approver instead of approving itself.
+      await db.query("UPDATE time_entries SET review = NULL, review_note = '', reviewed_by = NULL WHERE sheet_id = $1", [id]);
+    }
+    await rejectSheet(db, id, userId(req));
+  }
   await notify(db, [sheet.user_id], {
     kind: `sheet.${action}d`,
     title: action === "approve" ? `Your sheet for ${sheet.date} was approved` : `Your sheet for ${sheet.date} was sent back. Update it and submit again.`,
+    body: note || undefined,
     link: `/sheet?date=${sheet.date}`,
   });
   await auditChange(db, req, `sheet.${action}`, "sheets", id, before);
 }
 timeRouter.post("/approvals/sheets/:id/approve", h(async (req, db) => { await decide(req, db, uuid.parse(req.params.id), "approve"); return { ok: true }; }));
-timeRouter.post("/approvals/sheets/:id/reject", h(async (req, db) => { await decide(req, db, uuid.parse(req.params.id), "reject"); return { ok: true }; }));
+timeRouter.post("/approvals/sheets/:id/reject", h(async (req, db) => {
+  const { note } = z.object({ note: z.string().max(1000).default("") }).parse(req.body ?? {});
+  await decide(req, db, uuid.parse(req.params.id), "reject", note); return { ok: true };
+}));
 timeRouter.post("/approvals/sheets/bulk", h(async (req, db) => {
-  const { ids, action } = z.object({ ids: z.array(uuid).min(1).max(200), action: z.enum(["approve", "reject"]) }).parse(req.body);
-  for (const id of ids) await decide(req, db, id, action);
+  const { ids, action, note } = z.object({ ids: z.array(uuid).min(1).max(200), action: z.enum(["approve", "reject"]), note: z.string().max(1000).default("") }).parse(req.body);
+  for (const id of ids) await decide(req, db, id, action, note);
   return { ok: true, count: ids.length };
 }));
 
@@ -186,6 +200,30 @@ timeRouter.post("/approvals/entries/review", h(async (req, db) => {
     await auditChange(db, req, `sheet.${r.result === "approved" ? "approve" : "reject"}`, "sheets", r.sheetId, before.get(r.sheetId));
   }
   return { ok: true, days: out.map(({ sheetId, result }) => ({ sheetId, result })) };
+}));
+
+/**
+ * The approver changes an entry of someone's waiting or approved sheet (hours and notes). On an approved sheet this
+ * follows the "editing approved sheets" setting, and the entry's hours go on the billing lines again.
+ */
+timeRouter.patch("/approvals/entries/:id", h(async (req, db) => {
+  const id = uuid.parse(req.params.id);
+  const b = z.object({ minutes: z.number().int().min(1).max(24 * 60).optional(), description: z.string().max(20000).optional() }).parse(req.body);
+  const e = (await db.query("SELECT e.*, s.status AS sheet_status, s.user_id AS owner FROM time_entries e JOIN sheets s ON s.id = e.sheet_id WHERE e.id = $1", [id])).rows[0];
+  if (!e) throw notFound("Entry not found");
+  await assertCanApprove(db, req.user!, e.owner);
+  if (!["submitted", "approved"].includes(e.sheet_status)) throw conflict("This sheet is with the employee. They can change it themselves.");
+  const sheet = (await db.query("SELECT * FROM sheets WHERE id = $1", [e.sheet_id])).rows[0];
+  if (e.sheet_status === "approved") await assertCanReopen(db, req.user!, sheet, (await getSettings(db)).policies.approvedSheetEdit);
+  const before = await snapshot(db, "time_entries", id);
+  const row = (await db.query("UPDATE time_entries SET minutes = coalesce($2, minutes), description = coalesce($3, description) WHERE id = $1 RETURNING *", [id, b.minutes ?? null, b.description ?? null])).rows[0];
+  if (e.sheet_status === "approved") {
+    await db.query("DELETE FROM time_allocations WHERE entry_id = $1", [id]);
+    await allocateEntry(db, row);
+  }
+  await auditChange(db, req, "entry.update", "time_entries", id, before);
+  await notify(db, [e.owner], { kind: "sheet.edited", title: `An entry on your sheet for ${sheet.date} was changed by your approver`, link: `/sheet?date=${sheet.date}` });
+  return row;
 }));
 
 /** Reopen an approved sheet, as the company's "editing approved sheets" setting allows. Its hours come off the billing lines again. */

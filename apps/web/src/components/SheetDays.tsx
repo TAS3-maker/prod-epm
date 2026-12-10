@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { api } from "../lib/api";
 import { DeactivatedTag } from "./Deactivated";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "./magic";
-import { Check, CheckCheck, ChevronDown, ChevronRight, Download, Undo2 } from "lucide-react";
+import { Check, CheckCheck, ChevronDown, ChevronRight, Download, Pencil, Undo2 } from "lucide-react";
 import { Avatar } from "./Avatar";
 import { CATS } from "./Charts";
-import { Button, Card, Pill, cx, fmtDate, hrs, plainText, useConfirm } from "./ui";
+import { Button, Card, Field, HoursInput, Modal, Pill, Textarea, cx, fmtDate, hrs, plainText, useConfirm, useToast } from "./ui";
 import { ClampText } from "./RichEditor";
 import { EntryReviewButtons, ReviewBadge, useEntryReview } from "./EntryReview";
 
@@ -64,7 +66,7 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
   /** Shown on the right of the bar above the list, e.g. "827 days · 2,517 entries". */
   totalLabel?: ReactNode;
   /** When given, waiting days get Approve / Send back, checkboxes and "Approve all". */
-  onDecide?: (ids: string[], action: "approve" | "reject") => Promise<unknown> | void;
+  onDecide?: (ids: string[], action: "approve" | "reject", note?: string) => Promise<unknown> | void;
   busy?: boolean;
   /** Extra buttons on a day's row (e.g. Reopen). */
   extra?: (d: SheetDay) => ReactNode;
@@ -82,10 +84,20 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
   const toggle = (id: string) => setOpen((o) => { const m = new Set(o); m.has(id) ? m.delete(id) : m.add(id); return m; });
   const pick = (ids: string[], on: boolean) => setSel((x) => { const n = new Set(x); ids.forEach((i) => (on ? n.add(i) : n.delete(i))); return n; });
   const picked = waiting.filter((d) => sel.has(d.id));
-  const run = async (ids: string[], action: "approve" | "reject") => {
+  const [editing, setEditing] = useState<{ e: SheetEntry; approved: boolean } | null>(null);
+  const run = async (ids: string[], action: "approve" | "reject", approved = false) => {
     if (!onDecide || !ids.length) return;
-    if (action === "reject" && await confirm({ title: `Send ${ids.length === 1 ? "this sheet" : `${ids.length} sheets`} back?`, body: "They'll be able to change the entries and submit again.", confirm: "Send back" }) === false) return;
-    await onDecide(ids, action);
+    let note = "";
+    if (action === "reject") {
+      const r = await confirm({
+        title: `Send ${ids.length === 1 ? "this sheet" : `${ids.length} sheets`} back?`,
+        body: approved ? "It's approved already. Its hours come out of the approved totals and billing until it's approved again. They'll fix the entries and submit again." : "They'll be able to change the entries and submit again.",
+        confirm: "Send back", reason: approved ? "Why? (they'll see this)" : undefined,
+      });
+      if (r === false) return;
+      note = r;
+    }
+    await onDecide(ids, action, note);
     pick(ids, false);
   };
   const download = () => {
@@ -162,9 +174,12 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
                 {showPerson && <span className="whitespace-nowrap text-[13px] font-semibold">{fmtDate(x.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>}
                 <span className="inline-flex items-center gap-2 whitespace-nowrap text-[13px] text-[var(--muted)]"><span className={cx("size-2 rounded-full", STATUS_DOT[x.status ?? "draft"] ?? STATUS_DOT.draft)} />{dayStatus(x)}</span>
                 <span className="whitespace-nowrap text-[14px] font-bold tabnum">{hrs(x.minutes)}</span>
-                {(canAct || extra) && (
+                {(canAct || extra || (onDecide && x.status === "approved")) && (
                   <span className="inline-flex gap-1" onClick={(e) => e.stopPropagation()}>
                     {extra?.(x)}
+                    {onDecide && x.status === "approved" && (
+                      <Button size="sm" variant="secondary" disabled={busy} title="Send the approved day back to be fixed" onClick={() => run([x.id], "reject", true)}><Undo2 className="size-4" />Send back</Button>
+                    )}
                     {canAct && <>
                       <Button size="sm" variant="secondary" disabled={busy} title="Send the day back to fix" onClick={() => run([x.id], "reject")}><Undo2 className="size-4" />Send back</Button>
                       <Button size="sm" disabled={busy} title="Approve the day" onClick={() => run([x.id], "approve")}><Check className="size-4" />Approve</Button>
@@ -196,6 +211,9 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
                             <span className="inline-flex items-center gap-3">
                               <b className="text-[13.5px] tabnum">{hrs(r.minutes)}</b>
                               {canAct && <EntryReviewButtons e={r} busy={er.busy} onReview={er.review} />}
+                              {onDecide && (x.status === "submitted" || x.status === "approved") && (
+                                <button type="button" title="Change hours or notes" aria-label="Edit entry" className="rounded-md p-1 text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--text)]" onClick={() => setEditing({ e: r, approved: x.status === "approved" })}><Pencil className="size-3.5" /></button>
+                              )}
                             </span>
                             {r.invoice_state !== undefined && <Pill status={ist}>{ilabel}</Pill>}
                           </div>
@@ -210,6 +228,36 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
         })}
       </div>
       {footer}
+      {editing && <EditEntry entry={editing.e} approved={editing.approved} onClose={() => setEditing(null)} />}
     </div>
+  );
+}
+
+/** The approver changes the hours or notes of an entry on a waiting or approved sheet. */
+function EditEntry({ entry, approved, onClose }: { entry: SheetEntry; approved: boolean; onClose: () => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [minutes, setMinutes] = useState<number | null>(entry.minutes);
+  const [notes, setNotes] = useState(plainText(entry.description ?? ""));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const save = async () => {
+    if (!minutes || minutes < 1) { setErr("Enter the hours, e.g. 2:30"); return; }
+    setBusy(true); setErr("");
+    try {
+      await api(`/approvals/entries/${entry.id}`, { method: "PATCH", body: { minutes, ...(notes !== plainText(entry.description ?? "") ? { description: notes } : {}) } });
+      ["rep-master", "approvals", "approvals-count", "dashboard", "rep-util"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+      toast("Entry changed");
+      onClose();
+    } catch (e: any) { setErr(e?.message ?? "Couldn't save"); } finally { setBusy(false); }
+  };
+  return (
+    <Modal open onClose={onClose} title={`Edit entry: ${entry.project_name}`}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={save}>Save</Button></>}>
+      {approved && <p className="mb-3 rounded-lg bg-[var(--bg)] px-3 py-2 text-[12.5px] text-[var(--muted)]">This sheet is approved. The change counts straight away, and the employee is told.</p>}
+      <Field label="Hours"><HoursInput value={minutes} onChange={setMinutes} autoFocus /></Field>
+      <Field label="Notes" className="mt-3"><Textarea rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+      {err && <p className="mt-3 text-[13px] text-[#b4441f]">{err}</p>}
+    </Modal>
   );
 }
