@@ -119,11 +119,10 @@ describe("reporting", () => {
     expect(me).toMatchObject({ expected: 510, billable: 300, no_work: 60, inhouse: 150, approved: 510, unfilled: 0 });
     // Tom is a Team Lead, but he can log hours and is a member of the Internal project, so he fills sheets too.
     expect(r.body.people.find((p: any) => p.user_id === tl.id)).toMatchObject({ expected: 510 });
-    // Taken off every project, a Team Lead no longer has expected hours.
+    // Being the TL of a project counts as being on it too: off Internal, Tom still leads Store.
     await api("put", `/projects/${ids.internal}/members`, owner).send({ memberIds: [emp.id] }).expect(200);
     const off = (await api("get", `/reporting/utilization?from=${d}&to=${d}`, owner)).body;
-    expect(off.people.find((p: any) => p.user_id === tl.id)).toBeUndefined();
-    expect(off.teams.find((t: any) => t.team_name === "Web").people).toBe(1);
+    expect(off.people.find((p: any) => p.user_id === tl.id)).toMatchObject({ expected: 510 });
     await api("put", `/projects/${ids.internal}/members`, owner).send({ memberIds: [emp.id, tl.id] }).expect(200);
     // An employee who isn't on any project doesn't fill sheets yet either.
     const roles = (await api("get", "/roles", owner)).body as any[];
@@ -168,15 +167,17 @@ describe("reporting", () => {
     const who = async (extra: string) => new Set(((await api("get", `/reporting/entries?from=${d}&to=${d}${extra}`, owner)).body.rows as any[]).map((r) => r.user_id));
     // On a project, the Team Lead's sheets count like an employee's.
     expect((await who("")).has(tl.id)).toBe(true);
-    // Off every project, they're left out unless Everyone is picked or he's picked by name.
-    await api("put", `/projects/${ids.internal}/members`, owner).send({ memberIds: [emp.id] }).expect(200);
+    // With "Fills a daily timesheet" switched off, he's left out unless Everyone is picked or he's picked by name.
+    const tid = (await withPlatform(pool, (db) => db.query("SELECT id FROM tenants WHERE slug = $1", [T]))).rows[0].id;
+    const sw = (v: string | null) => withTenant(pool, tid, (db) => db.query("UPDATE users SET permission_overrides = CASE WHEN $2::text IS NULL THEN permission_overrides - 'own_timesheet' ELSE permission_overrides || jsonb_build_object('own_timesheet', $2::text) END WHERE id = $1", [tl.id, v]));
+    await sw("view");
     try {
       const employees = await who("");
       expect(employees.has(emp.id)).toBe(true);
       expect(employees.has(tl.id)).toBe(false);
       expect((await who("&who=everyone")).has(tl.id)).toBe(true);
       expect((await who(`&userId=${tl.id}`)).has(tl.id)).toBe(true);
-    } finally { await api("put", `/projects/${ids.internal}/members`, owner).send({ memberIds: [emp.id, tl.id] }).expect(200); }
+    } finally { await sw(null); }
   });
   it("counts a short leave as a few hours off the day", async () => {
     const types = (await api("get", "/leave/types", emp)).body as any[];
