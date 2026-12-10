@@ -5,6 +5,8 @@
 #
 # Run as root from the repo folder (e.g. /opt/eszy):
 #   ./infra/vps/deploy.sh install eszy.com     first time: Docker, .env, Apache site, start, database
+#   ./infra/vps/deploy.sh sync-tas [folder|file.sql] [since]   bring what changed in the old EPM since the import
+#                                              (new people, clients, projects, tasks; sheets and leave from [since], default a week back)
 #   ./infra/vps/deploy.sh import-tas [folder|file.sql]   copy the old EPM into eszy: from the live EPM's
 #                                              Laravel folder (default /var/www/EPM), or from an exported .sql file
 #   ./infra/vps/deploy.sh update               after merging PRs: backup, pull, rebuild, migrate
@@ -199,7 +201,9 @@ cmd_update() {
   echo "Updated to $(git log --oneline -1)"
 }
 
-cmd_import_tas() {
+# Copy the old EPM's database (read-only: mysqldump --single-transaction, the old EPM keeps running) or a .sql file
+# into a temporary MySQL container "eszy-epm-copy" on eszy's network. Sets $net. The caller removes the container.
+load_epm_copy() {
   [ -f .env ] || die "Install eszy first."
   local src=${1:-/var/www/EPM} dump keep=0
   if [ -f "$src" ]; then
@@ -225,7 +229,7 @@ cmd_import_tas() {
     MYSQL_PWD="$pass" mysqldump --single-transaction --quick --no-tablespaces -h "$host" -u "$user" "$db" > "$dump"
     echo "Copied $(du -h "$dump" | cut -f1)."
   fi
-  local net; net=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$(compose ps -q postgres)")
+  net=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$(compose ps -q postgres)")
   say "Loading the copy into a temporary MySQL"
   docker rm -f eszy-epm-copy >/dev/null 2>&1 || true
   docker run -d --name eszy-epm-copy --network "$net" -e MYSQL_ROOT_PASSWORD=copy -e MYSQL_DATABASE=epm mysql:8 >/dev/null
@@ -240,6 +244,11 @@ cmd_import_tas() {
   docker exec -i eszy-epm-copy mysql -h127.0.0.1 -uroot -pcopy epm < "$dump" \
     || { docker rm -f eszy-epm-copy >/dev/null; die "Loading the database into the temporary MySQL failed (error above). Nothing was written to eszy."; }
   [ "$keep" = 1 ] || rm -f "$dump"
+}
+
+cmd_import_tas() {
+  local net
+  load_epm_copy "${1:-}"
   local owner opw
   while :; do
     read -rp "The old superadmin's email (becomes the company owner): " owner
@@ -266,6 +275,26 @@ cmd_import_tas() {
   docker rm -f eszy-epm-copy >/dev/null
 }
 
+cmd_sync_tas() {
+  local net
+  # Default: the live EPM's backend (its database is copied read-only).
+  load_epm_copy "${1:-/var/www/EPM/Backend/EPM-backend}"
+  local since=${2:-}
+  local run="cp -r /src /app && cd /app && rm -rf node_modules && corepack enable >/dev/null && pnpm install --frozen-lockfile --ignore-scripts >/dev/null && pnpm sync:tas --slug techarchsoftwares${since:+ --since $since}"
+  local envs=(-e MYSQL_URL=mysql://root:copy@eszy-epm-copy:3306/epm -e "MIGRATION_DATABASE_URL=$(envget MIGRATION_DATABASE_URL)" -e "DATABASE_URL=$(envget DATABASE_URL)")
+  say "Dry run: what would change, nothing written"
+  docker run --rm --network "$net" -v "$ROOT":/src:ro "${envs[@]}" node:22-alpine sh -c "$run --dry-run" \
+    || { docker rm -f eszy-epm-copy >/dev/null; die "The dry run failed (error above). Nothing was written."; }
+  read -rp "Bring these changes into eszy now? Type yes: " ok
+  if [ "$ok" = yes ]; then
+    backup
+    docker run --rm --network "$net" -v "$ROOT":/src:ro "${envs[@]}" node:22-alpine sh -c "$run"
+  else
+    echo "Nothing written."
+  fi
+  docker rm -f eszy-epm-copy >/dev/null
+}
+
 cmd_status() {
   compose ps
   curl -fsS "http://127.0.0.1:$PORT/health" && echo " ← health" || echo "eszy isn't answering on 127.0.0.1:$PORT"
@@ -277,6 +306,7 @@ case "${1:-}" in
   apache) apache_site "${2:?Usage: $0 apache <domain>}" ;;
   update) cmd_update ;;
   import-tas) cmd_import_tas "${2:-}" ;;
+  sync-tas) cmd_sync_tas "${2:-}" "${3:-}" ;;
   backup) backup ;;
   status) cmd_status ;;
   *) sed -n '2,14p' "$0"; exit 1 ;;

@@ -11,6 +11,7 @@
     "db:seed": "pnpm --filter @eszy/db seed",
     "db:dev-passwords": "pnpm --filter @eszy/db dev-passwords",
     "migrate:tas": "tsx scripts/migrate-tas/migrate.ts",
+    "sync:tas": "tsx scripts/migrate-tas/sync.ts",
     "demo": "node scripts/demo-data.mjs",
     "dev:worker": "pnpm --filter @eszy/api dev:worker"
   },
