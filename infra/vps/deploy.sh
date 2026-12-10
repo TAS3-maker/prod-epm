@@ -25,6 +25,13 @@ compose() { docker compose "$@"; }
 
 # Start the new containers. Docker sometimes trips over a half-replaced container from an earlier run
 # ("The container name ... is already in use"): then remove the app containers (never the database) and start again.
+# Database changes. The migrate container sits in the "tools" profile, so "up --build" never rebuilds it: build it
+# from the current code first, or it keeps running the migrations it was built with and reports "up to date".
+migrate() {
+  compose build migrate
+  compose run --rm migrate
+}
+
 up() {
   compose up -d --build && return 0
   say "Clearing old app containers and starting again"
@@ -172,7 +179,7 @@ YML
   say "3/5 Building and starting (first time takes a few minutes)"
   up
   say "4/5 Database"
-  compose run --rm migrate
+  migrate
   health
   say "5/5 Apache site for $domain"
   apache_site "$domain" || true
@@ -186,7 +193,7 @@ cmd_update() {
   say "Backup first"; backup
   say "Pulling"; git pull --ff-only
   say "Rebuilding"; up
-  say "Database"; compose run --rm migrate
+  say "Database"; migrate
   health
   docker image prune -f >/dev/null
   echo "Updated to $(git log --oneline -1)"
