@@ -358,6 +358,28 @@ For a single server that already runs Apache and other sites (TAS's Hostinger VP
 4. **Updates:** `./infra/vps/deploy.sh update` backs up the database, pulls, rebuilds and migrates.
    `backup` and `status` are there too. Backups go to `/var/backups/eszy` (the last 14 are kept).
 
+### Automatic deploys (GitHub Actions)
+
+`.github/workflows/deploy.yml` runs the typecheck and tests on every pull request. When something is merged to `main` and
+they pass, it signs in to the server and runs `./infra/vps/deploy.sh update`. Set it up once:
+
+1. **On the server, make a key that can only run the update:**
+   ```bash
+   ssh-keygen -t ed25519 -N "" -f /root/.ssh/github_deploy -C "github-actions-deploy"
+   echo "command=\"cd /opt/eszy && ./infra/vps/deploy.sh update 2>&1\",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty $(cat /root/.ssh/github_deploy.pub)" >> /root/.ssh/authorized_keys
+   cat /root/.ssh/github_deploy          # the private key, for the secret below
+   ssh-keyscan -t ed25519,rsa,ecdsa YOUR_SERVER_IP 2>/dev/null   # the server's fingerprints, for the secret below
+   ```
+2. **In GitHub (Settings → Secrets and variables → Actions → New repository secret), add:**
+   - `VPS_HOST`: the server's IP
+   - `VPS_DEPLOY_KEY`: the whole private key, from `-----BEGIN` to `-----END…KEY-----`
+   - `VPS_KNOWN_HOSTS`: the `ssh-keyscan` lines
+3. **Delete the private key from the server** (it now lives only in GitHub): `rm /root/.ssh/github_deploy`
+
+Even if that key leaked, it could only run `deploy.sh update`: no shell, no file access, no tunnels. To turn automatic deploys
+off, remove its line from `/root/.ssh/authorized_keys` or delete the `VPS_DEPLOY_KEY` secret. Actions → "Test and deploy" →
+"Run workflow" deploys `main` again by hand.
+
 ## Moving TAS's data
 
 The old EPM (Laravel, MySQL) moves into a new eszy company with one script. It reads the old database, so load the phpMyAdmin dump into any MySQL or MariaDB first.

@@ -1,0 +1,75 @@
+# Tests every pull request; on main, tests and then updates the VPS (infra/vps/deploy.sh update).
+# Deploying needs three repository secrets (README: "Automatic deploys"): VPS_HOST, VPS_DEPLOY_KEY, VPS_KNOWN_HOSTS.
+# On the server the key is locked to the update command, so it can't run anything else.
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: eszy_owner
+          POSTGRES_PASSWORD: owner
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U eszy_owner"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Database role the API uses (as in production, without BYPASSRLS)
+        run: PGPASSWORD=owner psql -h localhost -U eszy_owner -d postgres -c "CREATE ROLE eszy_app LOGIN PASSWORD 'app'"
+      - name: Typecheck
+        run: |
+          (cd apps/api && npx tsc --noEmit -p .)
+          (cd apps/web && npx tsc --noEmit -p .)
+      - name: Tests
+        run: pnpm test
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: deploy-vps
+      cancel-in-progress: false
+    steps:
+      - name: Update the VPS
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          SSH_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$HOST" ] || [ -z "$SSH_KEY" ] || [ -z "$KNOWN_HOSTS" ]; then
+            echo "::warning::VPS_HOST, VPS_DEPLOY_KEY or VPS_KNOWN_HOSTS isn't set, so nothing was deployed. See README: Automatic deploys."
+            exit 0
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # The server runs its locked command (deploy.sh update) whatever is sent; the output shows here.
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
+            "root@$HOST" update
