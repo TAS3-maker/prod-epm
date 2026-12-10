@@ -191,6 +191,9 @@ describe("reporting", () => {
     const ch = await api("patch", `/approvals/entries/${e.id}`, owner).send({ minutes: 90, description: "Waited for the client's reply" });
     expect(ch.status, JSON.stringify(ch.body)).toBe(200);
     expect(ch.body).toMatchObject({ minutes: 90, description: "Waited for the client's reply" });
+    // The edit shows on the project's activity, under Changes.
+    const act = (await api("get", `/projects/${ids.project}/activity`, owner)).body as any[];
+    expect(act.find((a) => a.action === "entry.update")).toMatchObject({ kind: "change", who: "Ora", data: expect.objectContaining({ person: "Ema Emp", changes: expect.objectContaining({ minutes: [60, 90] }) }) });
     const me = (await api("get", `/reporting/utilization?from=${d}&to=${d}`, owner)).body.people.find((p: any) => p.user_id === emp.id);
     expect(me).toMatchObject({ approved: 540, no_work: 90 });
     // Sending the approved day back takes its hours out of the approved totals until it's approved again.

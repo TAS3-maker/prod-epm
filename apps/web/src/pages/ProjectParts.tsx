@@ -275,10 +275,11 @@ const CHANGE_LABEL: Record<string, string> = {
   "project.billing_lines": "added a billing line", "project.run_billing": "ran billing for the project", "project.extra_hours": "added extra hours", "project.files": "added a file",
   "project.links": "added a link", "project.note_create": "added a note", "project.notes": "added a note", "project.trackers": "added a tracker", "project.members": "changed the team",
   "project.task_create": "added a task", "project.stage_update": "moved the project", "project.status_update": "changed the status",
+  "entry.update": "changed a sheet entry",
 };
 /** One line describing a feed item, quoted at the top of a comment that replies to it. */
 function summaryOf(a: any): string {
-  if (a.kind === "sheet") return a.action === "submitted" ? `${a.who} submitted the sheet for ${fmtDate(a.date)} (${hrs(a.minutes)})` : `${a.who} ${a.action === "approved" ? "approved" : "sent back"} ${a.for}'s sheet for ${fmtDate(a.date)}`;
+  if (a.kind === "sheet") return a.action === "submitted" ? `${a.who} filled the sheet for ${fmtDate(a.date)} (${hrs(a.minutes)})` : `${a.who} ${a.action === "approved" ? "approved" : "sent back"} ${a.for}'s sheet for ${fmtDate(a.date)}`;
   if (a.kind === "call") return `${a.who} logged a call: ${CALL_WORD[a.action] ?? a.action}`;
   if (a.kind === "event") return `${a.who ?? "eszy"} ${a.verb} ${a.target}`;
   return `${a.who ?? "eszy"} ${CHANGE_LABEL[a.action] ?? (a.entity ? phrase(a) : phrase({ ...a, entity_name: "x" }))}`;
@@ -291,7 +292,7 @@ function checklistDiff(before: any, after: any): [string, boolean][] {
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !!a[k] !== !!b[k])
     .map((k) => [ONBOARDING_ITEMS.find((i) => i.key === k)?.label ?? k.replace(/_/g, " "), !!b[k]]);
 }
-const FIELD: Record<string, string> = { nda_status: "NDA", msa_status: "MSA", nda_signed_on: "NDA signed on", msa_signed_on: "MSA signed on", pm_user_id: "main PM", delivery_date: "delivery date", start_date: "start date", hourly_rate_minor: "hourly rate", billing_cap_minutes: "billing cap", assignee: "assignee" };
+const FIELD: Record<string, string> = { minutes: "hours", description: "notes", nda_status: "NDA", msa_status: "MSA", nda_signed_on: "NDA signed on", msa_signed_on: "MSA signed on", pm_user_id: "main PM", delivery_date: "delivery date", start_date: "start date", hourly_rate_minor: "hourly rate", billing_cap_minutes: "billing cap", assignee: "assignee" };
 const STATUS_WORD: Record<string, string> = { todo: "To do", in_progress: "In progress", review: "In review", done: "Done", not_needed: "Not needed", signed: "Signed", sent: "Sent", pending: "Pending", true: "Yes", false: "No" };
 const val = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : Array.isArray(v) ? v.join(", ") || "—" : typeof v === "object" ? (Object.entries(v as Record<string, unknown>).filter(([, x]) => x).map(([k, x]) => (x === true ? k.replace(/_/g, " ") : `${k.replace(/_/g, " ")}: ${x}`)).join(", ") || "—") : STATUS_WORD[String(v)] ?? String(v));
 const dayKey = (at: string) => new Date(at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
@@ -388,7 +389,7 @@ function Icon({ a }: { a: any }) {
 }
 function Headline({ a, taskView }: { a: any; taskView?: boolean }) {
   if (a.kind === "sheet") {
-    if (a.action === "submitted") return <span className="text-[var(--muted)]">submitted the sheet for {fmtDate(a.date)} with <b className="text-[var(--text)] tabnum">{hrs(a.minutes)}</b> {taskView ? "on this task" : "here"}</span>;
+    if (a.action === "submitted") return <span className="text-[var(--muted)]">filled the sheet for {fmtDate(a.date)} with <b className="text-[var(--text)] tabnum">{hrs(a.minutes)}</b> {taskView ? "on this task" : "here"}</span>;
     return <span className="text-[var(--muted)]">{a.action === "approved" ? "approved" : "sent back"} <b className="text-[var(--text)]">{a.for}</b>’s sheet for {fmtDate(a.date)} ({hrs(a.minutes)})</span>;
   }
   if (a.kind === "event") return (
@@ -402,6 +403,7 @@ function Headline({ a, taskView }: { a: any; taskView?: boolean }) {
   if (a.action === "project.stage" && d.changes?.stage) return <span className="text-[var(--muted)]">moved the project from <b className="text-[var(--text)]">{val(d.changes.stage[0])}</b> to <b className="text-[var(--text)]">{val(d.changes.stage[1])}</b></span>;
   if (a.action === "project.handover") return <span className="text-[var(--muted)]">handed the {d.role ?? "lead"} role from <b className="text-[var(--text)]">{d.from ?? "someone"}</b> to <b className="text-[var(--text)]">{d.to ?? "someone"}</b></span>;
   if (a.action === "project.task_budget" && d.to != null) return <span className="text-[var(--muted)]">{d.from ? <>changed the project's task hours from <b className="text-[var(--text)] tabnum">{hrs(d.from)}</b> to</> : "set the project's task hours to"} <b className="text-[var(--text)] tabnum">{hrs(d.to)}</b>{d.reason ? <> · {d.reason}</> : null}</span>;
+  if (a.action === "entry.update") return <span className="text-[var(--muted)]">changed <b className="text-[var(--text)]">{d.person ?? "someone"}</b>’s sheet entry for {fmtDate(d.date)}</span>;
   if (a.action === "task.create") return <span className="text-[var(--muted)]">added the task <b className="text-[var(--text)]">{d.title}</b></span>;
   if (a.action === "task.update") return <span className="text-[var(--muted)]">updated <b className="text-[var(--text)]">{d.title}</b></span>;
   if ((a.action === "file.add" || a.action === "link.add" || a.action === "file.remove") && d.name) return <span className="text-[var(--muted)]">{CHANGE_LABEL[a.action]} <b className="text-[var(--text)]">{d.name}</b></span>;
@@ -451,7 +453,7 @@ function Body({ a, compact, taskView, names }: { a: any; compact?: boolean; task
         ) : (
           <li key={k}>
             <span className="text-[var(--muted)]">{FIELD[k] ?? k.replace(/_/g, " ")}:</span>{" "}
-            {k === "assignee" ? <b>{val(v[1])}</b> : long(v[0]) || long(v[1]) ? <span>updated</span> : <>{val(v[0])} → <b>{val(v[1])}</b></>}
+            {k === "assignee" ? <b>{val(v[1])}</b> : k === "minutes" ? <>{hrs(Number(v[0]))} → <b>{hrs(Number(v[1]))}</b></> : long(v[0]) || long(v[1]) ? <span>updated</span> : <>{val(v[0])} → <b>{val(v[1])}</b></>}
           </li>
         ))}
       </ul>
@@ -551,10 +553,17 @@ export function ProjectCommentsPanel({ project: p }: { project: any }) {
     const e = scoped.filter((a: any) => a.kind === "sheet").flatMap((a: any) => a.entries ?? []);
     return { minutes: e.reduce((m: number, x: any) => m + x.minutes, 0), entries: e.length, people: new Set(scoped.filter((a: any) => a.kind === "sheet").map((a: any) => a.user_id)).size };
   }, [scoped]);
-  // "Comments" also shows what people wrote on their sheets (with date and hours): those notes are how the team
-  // talks about the work, so they belong next to typed comments.
-  const wrote = (a: any) => a.kind === "sheet" && a.action === "submitted" && (a.entries ?? []).some((e: any) => e.description?.trim());
-  const items = useMemo(() => scoped.filter((a) => kind === "all" || (kind === "sheets" ? a.kind === "sheet" : kind === "comments" ? a.kind === "comment" || wrote(a) : a.kind === "change")), [scoped, kind]);
+  // Comments: only the conversation (comments, replies, @mentions). Sheets: the sheets people filled here, with each
+  // entry's hours and notes (for the picked task only, when one is picked). Changes: everything that happened, in one
+  // line each: who filled a sheet, who approved it or sent it back, entry edits, and changes to the project and tasks.
+  const items = useMemo(() => scoped.flatMap((a: any) => {
+    if (kind === "all") return [a];
+    if (kind === "comments") return a.kind === "comment" ? [a] : [];
+    if (kind === "sheets") return a.kind === "sheet" && a.action === "submitted" ? [a] : [];
+    if (a.kind === "change") return [a];
+    if (a.kind === "sheet") return [a.action === "submitted" ? { ...a, entries: undefined } : a];
+    return [];
+  }), [scoped, kind]);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["activity", p.id] }); qc.invalidateQueries({ queryKey: ["project", p.id] }); };
   const scroller = useStickToBottom([items.length, items[0]?.id, kind, about]);
   const send = async () => {
@@ -579,7 +588,10 @@ export function ProjectCommentsPanel({ project: p }: { project: any }) {
         </div>
       )}
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-3 scrollbar-thin">
-        {q.isLoading ? <Spinner /> : items.length ? <ActivityFeed chat items={items} projectId={p.id} onReply={startReply} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} /> : <p className="py-8 text-center text-[13px] text-[var(--muted)]">{task ? `No comments or sheet notes on "${task.title}" yet.` : "Nothing here yet."}</p>}
+        {q.isLoading ? <Spinner /> : items.length ? <ActivityFeed chat items={items} projectId={p.id} onReply={startReply} onChanged={refresh} onDelete={async (a) => { await del(`/comments/${a.id}`); refresh(); }} /> : <p className="py-8 text-center text-[13px] text-[var(--muted)]">{
+          kind === "comments" ? (task ? `No comments on "${task.title}" yet. Ask for an update below, or type @ to tag someone.` : "No comments yet. Ask for an update below, or type @ to tag someone.")
+            : kind === "sheets" ? (task ? `Nobody has logged hours on "${task.title}" yet.` : "No sheets filled on this project yet.")
+              : task ? `Nothing on "${task.title}" yet.` : "Nothing here yet."}</p>}
       </div>
       <div className="border-t border-[var(--line)] bg-[var(--bg)]/40 p-3">
         <div className="rounded-xl border border-[var(--line)] bg-[var(--card)] p-2 focus-within:border-[var(--brand)]/50">
