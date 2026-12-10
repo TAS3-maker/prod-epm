@@ -125,6 +125,15 @@ describe("reporting", () => {
     expect(off.people.find((p: any) => p.user_id === tl.id)).toBeUndefined();
     expect(off.teams.find((t: any) => t.team_name === "Web").people).toBe(1);
     await api("put", `/projects/${ids.internal}/members`, owner).send({ memberIds: [emp.id, tl.id] }).expect(200);
+    // An employee who isn't on any project doesn't fill sheets yet either.
+    const roles = (await api("get", "/roles", owner)).body as any[];
+    const nb = await api("post", "/users", owner).send({ name: "Nia New", email: "nia@r3.test", roleIds: [roles.find((x) => x.key === "employee").id], password: "password123", joinedOn: addDays(today, -30) });
+    expect(nb.status, JSON.stringify(nb.body)).toBe(200);
+    const nia = (await api("get", `/reporting/utilization?from=${d}&to=${d}`, owner)).body.people.map((p: any) => p.name);
+    expect(nia).not.toContain("Nia New");
+    await api("put", `/projects/${ids.internal}/members`, owner).send({ memberIds: [emp.id, tl.id, nb.body.user?.id ?? nb.body.id] }).expect(200);
+    expect((await api("get", `/reporting/utilization?from=${d}&to=${d}`, owner)).body.people.map((p: any) => p.name)).toContain("Nia New");
+    await api("put", `/projects/${ids.internal}/members`, owner).send({ memberIds: [emp.id, tl.id] }).expect(200);
   });
   it("lets a TL see only their people, and an employee only themself", async () => {
     const d = lastWorkday(-1);
