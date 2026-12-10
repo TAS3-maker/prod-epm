@@ -10,7 +10,7 @@ import { getSettings } from "../lib/settings.ts";
 import { todayIn } from "../lib/dates.ts";
 import { renderPdf } from "../lib/threads.ts";
 import { companySettingsSchema, type CompanySettings } from "../../../../packages/shared/src/index.ts";
-import { enqueueEmail } from "../lib/queue.ts";
+import { enqueueCompanyEmail } from "../lib/queue.ts";
 import { INVOICED } from "../lib/invoiceState.ts";
 import { cancelInvoice, correctInvoice, createInvoice, displayStatus, recordPayment, refundInvoice } from "../services/invoices.ts";
 
@@ -197,7 +197,7 @@ invoicesRouter.post("/invoices/:id/send", requirePerm("invoices.manage"), h(asyn
   if (!email) throw notFound("This client has no email address");
   const s = await getSettings(db);
   const pdf = await renderPdf("invoice", s, f.inv, f.lines, f.taxes, f.client, f.project, f.payments, await loadLogo(s));
-  await enqueueEmail({
+  await enqueueCompanyEmail(db, {
     to: email, fromName: s.branding.emailSenderName,
     subject: `Invoice ${f.inv.number} from ${s.branding.displayName}`,
     text: `Hi ${f.client.name},\n\nPlease find invoice ${f.inv.number} attached. It is due on ${f.inv.due_date}.\n\n${s.invoices.footer}`,

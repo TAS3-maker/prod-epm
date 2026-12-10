@@ -4,7 +4,7 @@ import { badRequest, conflict, notFound } from "../lib/errors.ts";
 import { computeTax, splitInclusive } from "../lib/tax.ts";
 import { addDays, addPeriod, daysBetween, periodBounds } from "../lib/dates.ts";
 import { notify, usersWithRole, usersWithPermission } from "../lib/audit.ts";
-import { enqueueEmail } from "../lib/queue.ts";
+import { enqueueCompanyEmail } from "../lib/queue.ts";
 import { fireAlerts } from "../lib/alerts.ts";
 
 export interface NewInvoice {
@@ -89,7 +89,7 @@ export async function createInvoice(db: Db, settings: CompanySettings, inv: NewI
   await notify(db, bms, { kind: "invoice.created", title: `Invoice ${number} created`, body: `${p.name}: ${formatMoney(row.total_minor, row.currency)}`, link: `/invoices/${row.id}` });
   await fireAlerts(db, "invoice.created", { key: row.id, title: `Invoice ${number} created for ${p.name}`, body: formatMoney(row.total_minor, row.currency), link: `/invoices/${row.id}`, ownerIds: [p.pm_user_id] });
   if (settings.invoices.emailInvoicesToClient && p.client_email) {
-    await enqueueEmail({
+    await enqueueCompanyEmail(db, {
       to: p.client_email,
       subject: `Invoice ${number} from ${settings.branding.displayName}`,
       text: `Hi ${p.client_name},\n\nInvoice ${number} for ${formatMoney(row.total_minor, row.currency)} is due on ${row.due_date}.\n\n${settings.invoices.footer}`,
