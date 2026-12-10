@@ -8,7 +8,7 @@ import { download, get, qs } from "../lib/api";
 import { useSession } from "../lib/session";
 import { pct, useDepartments, useTeams } from "../lib/hooks";
 import { BarChart, CATS, SplitBar } from "../components/Charts";
-import { AttendanceGrid, AttendanceLegend, HourCards, expectedHours } from "../components/Timesheets";
+import { AttendanceGrid, AttendanceLegend, HourCards, KIND_NOTE, expectedHours, tagTotals } from "../components/Timesheets";
 import {
   Button, Card, DataTable, DateRange, Input, PageHeader, Pill, Progress, Segmented, Select, Spinner, Stat, StatGrid, Tabs, useView, fmtDate, hrs, iso, useRange, type Column, type Range,
 } from "../components/ui";
@@ -148,9 +148,8 @@ function SheetReporting() {
         <>
           <StatGrid cols={5}>
             <Stat label="Total expected hours" value={hrs(expectedHours(d.totals))} sub={`${d.totals.people} people${d.totals.leave ? `, ${hrs(d.totals.leave)} on leave` : ""}`} />
-            <Stat label="Approved billable" value={hrs(d.totals.billable)} tone="brand" />
-            <Stat label="Approved in-house" value={hrs(d.totals.inhouse)} />
-            <Stat label="Approved no work" value={hrs(d.totals.no_work)} tone={d.totals.no_work ? "amber" : undefined} />
+            {/* One card per tag the approved hours were logged under, so a new tag like Product-Lab gets its own. */}
+            {tagTotals(d.tags ?? []).map((t) => <Stat key={t.tag} label={`Approved ${t.tag}`} value={hrs(t.minutes)} tone={t.kind === "billable" ? "brand" : t.kind === "no_work" && t.minutes ? "amber" : undefined} info={`Approved hours logged as ${t.tag}. ${[...t.kinds].map((k) => KIND_NOTE[k] ?? "").join(" ")}`} />)}
             <Stat label="Approved leaves" value={hrs(d.totals.leave)} sub={`${d.totals.leave_days} days`} />
             <Stat label="Sheets waiting for approval" value={hrs(d.totals.pending)} onClick={() => nav("/approvals")} />
             <Stat label="Unfilled sheets" value={d.totals.unfilled_sheets} sub={hrs(d.totals.unfilled)} tone={d.totals.unfilled_sheets ? "late" : undefined} onClick={() => nav("/reports?tab=unfilled")} />

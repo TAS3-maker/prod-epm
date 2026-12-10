@@ -6,7 +6,7 @@ import { forbidden, notFound } from "../lib/errors.ts";
 import { getSettings } from "../lib/settings.ts";
 import { addDays, periodBounds, todayIn } from "../lib/dates.ts";
 import ExcelJS from "exceljs";
-import { ENTRY_STATUS, entryStatus, byTeam, fillsSheets, sumStats, timesheetStats, type Scope } from "../services/reporting.ts";
+import { ENTRY_STATUS, KIND_SQL, TAG_SQL, entryStatus, byTeam, fillsSheets, sumStats, timesheetStats, type Scope } from "../services/reporting.ts";
 
 /** Timesheet reporting carried over from the old EPM: team and sheet reporting, attendance, the master report, unfilled sheets and per-person reports. */
 export const reportingRouter = Router();
@@ -48,7 +48,12 @@ async function window(req: any, db: any) {
 reportingRouter.get("/reporting/utilization", h(async (req, db) => {
   const { s, today, q, from, to } = await window(req, db);
   const people = await timesheetStats(db, s, from, to, today, scopeFor(req, q));
-  return { from, to, totals: sumStats(people), teams: byTeam(people), people };
+  // Approved hours by tag (Billable, In-House, Product-Lab, No Work…) for the same people, for one card per tag.
+  const tags = people.length ? (await db.query(
+    `SELECT ${TAG_SQL} AS tag, ${KIND_SQL} AS category, sum(e.minutes)::int AS minutes
+     FROM time_entries e JOIN sheets s ON s.id = e.sheet_id JOIN projects p ON p.id = e.project_id LEFT JOIN activity_types a ON a.id = e.activity_type_id
+     WHERE e.user_id = ANY($1) AND e.date BETWEEN $2 AND $3 AND ${ENTRY_STATUS} = 'approved' GROUP BY 1, 2`, [people.map((x) => x.user_id), from, to])).rows : [];
+  return { from, to, totals: sumStats(people), teams: byTeam(people), people, tags };
 }));
 
 /** Day-by-day utilization for charts (company or the scoped people). */
@@ -151,8 +156,7 @@ reportingRouter.get("/reporting/entries", h(async (req, db, res) => {
   const sums = (await db.query(
     `SELECT CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END AS category, ${ENTRY_STATUS} AS status,
        -- The tag the hours were logged under (work type, or the internal project's tag), so new tags like Product-Lab get their own card.
-       CASE WHEN a.name IS NOT NULL THEN a.name WHEN e.category = 'no_work' THEN 'No Work' WHEN p.is_internal THEN coalesce(nullif(p.internal_tag, ''), 'In-House')
-         WHEN e.category = 'inhouse' THEN 'In-House' ELSE 'Billable' END AS tag,
+       ${TAG_SQL} AS tag,
        sum(e.minutes)::int AS minutes, count(*)::int AS entries,
        coalesce(sum(e.minutes) FILTER (WHERE e.offline),0)::int AS offline,
        coalesce(sum(e.minutes) FILTER (WHERE ${REFUNDED}),0)::int AS refunded, coalesce(sum(e.minutes) FILTER (WHERE ${CANCELLED}),0)::int AS cancelled

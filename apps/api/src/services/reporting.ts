@@ -52,6 +52,11 @@ export const fillsSheets = (u = "u") =>
  */
 export const entryStatus = (sheet = "s", entry = "e") => `(CASE WHEN ${sheet}.status <> 'draft' AND ${entry}.review IN ('approved','rejected') THEN ${entry}.review ELSE ${sheet}.status END)`;
 export const ENTRY_STATUS = entryStatus();
+/** The tag hours were logged under (work type, else the internal project's tag), e.g. Billable, In-House, Product-Lab. Needs e, p, a. */
+export const TAG_SQL = `CASE WHEN a.name IS NOT NULL THEN a.name WHEN e.category = 'no_work' THEN 'No Work' WHEN p.is_internal THEN coalesce(nullif(p.internal_tag, ''), 'In-House')
+         WHEN e.category = 'inhouse' THEN 'In-House' ELSE 'Billable' END`;
+/** The kind of work an entry counts as (billable, in-house, no work). Needs e, p, a. */
+export const KIND_SQL = "CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END";
 
 export interface Scope { userIds?: string[]; teamId?: string | null; departmentId?: string | null; managerId?: string | null; includeInactive?: boolean }
 
