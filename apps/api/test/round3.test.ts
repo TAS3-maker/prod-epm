@@ -117,26 +117,31 @@ describe("reporting", () => {
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     const me = r.body.people.find((p: any) => p.user_id === emp.id);
     expect(me).toMatchObject({ expected: 510, billable: 300, no_work: 60, inhouse: 150, approved: 510, unfilled: 0 });
-    // Only plain employees fill sheets: Tom is a Team Lead (and leads the team), so he isn't counted.
-    expect(r.body.people.find((p: any) => p.user_id === tl.id)).toBeUndefined();
-    expect(r.body.teams.find((t: any) => t.team_name === "Web").people).toBe(1);
+    // Tom is a Team Lead, but he can log hours and is a member of the Internal project, so he fills sheets too.
+    expect(r.body.people.find((p: any) => p.user_id === tl.id)).toMatchObject({ expected: 510 });
+    // Taken off every project, a Team Lead no longer has expected hours.
+    await api("put", `/projects/${ids.internal}/members`, owner).send({ memberIds: [emp.id] }).expect(200);
+    const off = (await api("get", `/reporting/utilization?from=${d}&to=${d}`, owner)).body;
+    expect(off.people.find((p: any) => p.user_id === tl.id)).toBeUndefined();
+    expect(off.teams.find((t: any) => t.team_name === "Web").people).toBe(1);
+    await api("put", `/projects/${ids.internal}/members`, owner).send({ memberIds: [emp.id, tl.id] }).expect(200);
   });
   it("lets a TL see only their people, and an employee only themself", async () => {
     const d = lastWorkday(-1);
     const asEmp = (await api("get", `/reporting/utilization?from=${d}&to=${d}`, emp)).body.people;
     expect(asEmp.map((p: any) => p.user_id)).toEqual([emp.id]);
     const asTl = (await api("get", `/reporting/utilization?from=${d}&to=${d}`, tl)).body.people.map((p: any) => p.user_id).sort();
-    expect(asTl).toEqual([emp.id]);
+    expect(asTl).toEqual([emp.id, tl.id].sort());
     expect((await api("get", `/reporting/person/${tl.id}`, emp)).status).toBe(403);
   });
   it("returns attendance, unfilled sheets, the master report and a person report", async () => {
     const d = lastWorkday(-1);
     const att = (await api("get", `/reporting/attendance?from=${d}&to=${d}`, owner)).body;
     expect(att.people.find((p: any) => p.user_id === emp.id).days[0].status).toBe("present");
-    expect(att.people.find((p: any) => p.user_id === tl.id)).toBeUndefined();
-    // Unfilled sheets list employees only, never the Team Lead.
+    // The Team Lead is on a project, so he has attendance and shows as unfilled until he fills his sheet.
+    expect(att.people.find((p: any) => p.user_id === tl.id)).toBeDefined();
     const un = (await api("get", `/reporting/unfilled?from=${d}&to=${d}`, owner)).body;
-    expect(un.rows.map((r: any) => r.user_id)).not.toContain(tl.id);
+    expect(un.rows.map((r: any) => r.user_id)).toContain(tl.id);
     const m = (await api("get", `/reporting/entries?from=${d}&to=${d}&category=no_work`, owner)).body;
     expect(m.rows).toHaveLength(1);
     expect(m.rows[0].minutes).toBe(60);
@@ -152,11 +157,17 @@ describe("reporting", () => {
     const save = await api("put", "/sheets/day", tl).send({ date: d, entries: [{ projectId: ids.internal, minutes: 120, description: "Code review" }] });
     expect(save.status, JSON.stringify(save.body)).toBe(200);
     const who = async (extra: string) => new Set(((await api("get", `/reporting/entries?from=${d}&to=${d}${extra}`, owner)).body.rows as any[]).map((r) => r.user_id));
-    const employees = await who("");
-    expect(employees.has(emp.id)).toBe(true);
-    expect(employees.has(tl.id)).toBe(false);
-    expect((await who("&who=everyone")).has(tl.id)).toBe(true);
-    expect((await who(`&userId=${tl.id}`)).has(tl.id)).toBe(true);
+    // On a project, the Team Lead's sheets count like an employee's.
+    expect((await who("")).has(tl.id)).toBe(true);
+    // Off every project, they're left out unless Everyone is picked or he's picked by name.
+    await api("put", `/projects/${ids.internal}/members`, owner).send({ memberIds: [emp.id] }).expect(200);
+    try {
+      const employees = await who("");
+      expect(employees.has(emp.id)).toBe(true);
+      expect(employees.has(tl.id)).toBe(false);
+      expect((await who("&who=everyone")).has(tl.id)).toBe(true);
+      expect((await who(`&userId=${tl.id}`)).has(tl.id)).toBe(true);
+    } finally { await api("put", `/projects/${ids.internal}/members`, owner).send({ memberIds: [emp.id, tl.id] }).expect(200); }
   });
   it("counts a short leave as a few hours off the day", async () => {
     const types = (await api("get", "/leave/types", emp)).body as any[];
