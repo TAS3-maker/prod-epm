@@ -270,8 +270,10 @@ async function main() {
     // ---------- daily sheets ----------
     const sheetIds = new Map<string, { id: string; status: string }>();
     const statusMap = (s: string) => (/approv/i.test(s) ? "approved" : /reject/i.test(s) ? "rejected" : /pend|submit|backdat/i.test(s) ? "submitted" : "draft");
-    // Sheets are kept per person per day: the strictest status of that day's rows wins (rejected > submitted > approved).
-    const rank: Record<string, number> = { draft: 0, approved: 1, submitted: 2, rejected: 3 };
+    // Sheets are kept per person per day; the old EPM decided each entry, which stays on the entry (review). The day is
+    // approved when every entry is, waiting while any entry is, sent back when the rest were rejected.
+    const dayStatus = (st: string[]) => (st.every((x) => x === "approved") ? "approved" : st.some((x) => x === "submitted") ? "submitted" : st.some((x) => x === "rejected") ? "rejected" : st.some((x) => x === "approved") ? "submitted" : "draft");
+    const seen = new Map<string, string[]>();
     for (const s of await rows(my, "SELECT * FROM performa_sheets ORDER BY id")) {
       const uid = userMap.get(Number(s.user_id));
       if (!uid) continue;
@@ -284,8 +286,10 @@ async function main() {
         if (!pid || !minutes || !/^\d{4}-\d{2}-\d{2}$/.test(date)) { count("sheet entries skipped"); continue; }
         const key = `${uid}|${date}`;
         let sh = sheetIds.get(key);
+        const rowStatus = statusMap(String(s.status ?? e.status ?? ""));
+        seen.set(key, [...(seen.get(key) ?? []), rowStatus]);
         if (!sh) {
-          const st = statusMap(String(s.status ?? e.status ?? ""));
+          const st = rowStatus;
           const row = (await pgc.query(
             // Keep when it was filled and decided in the old EPM (its created/updated times), so the activity timeline is in order.
             `INSERT INTO sheets (tenant_id, user_id, date, status, submitted_at, decided_by, decided_at)
@@ -297,8 +301,8 @@ async function main() {
           sheetIds.set(key, sh);
           count("sheets");
         } else {
-          const st = statusMap(String(s.status ?? e.status ?? ""));
-          if (rank[st] > rank[sh.status]) { await pgc.query("UPDATE sheets SET status = $2 WHERE id = $1", [sh.id, st]); sh.status = st; }
+          const st = dayStatus(seen.get(key)!);
+          if (st !== sh.status) { await pgc.query("UPDATE sheets SET status = $2 WHERE id = $1", [sh.id, st]); sh.status = st; }
         }
         await pgc.query("INSERT INTO project_members (tenant_id, project_id, user_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [tid, pid, uid]);
         const tracked = String(e.is_tracking ?? "").toLowerCase() === "yes";
@@ -306,10 +310,10 @@ async function main() {
         const actName = String(e.activity_type ?? "").trim();
         const activity = actName ? await lookup("activity_types", actName, { category: catFor(actName) }) : null;
         await pgc.query(
-          "INSERT INTO time_entries (tenant_id, sheet_id, user_id, project_id, task_id, date, minutes, description, source, activity_type_id, offline, offline_reason, category) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
+          "INSERT INTO time_entries (tenant_id, sheet_id, user_id, project_id, task_id, date, minutes, description, source, activity_type_id, offline, offline_reason, category, review) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)",
           // "No Work" stays no work even on an internal project (which would otherwise make it in-house).
           [tid, sh.id, uid, pid, taskMap.get(Number(e.task_id)) ?? null, date, minutes, String(e.narration ?? ""), tracked ? "Upwork" : "eszy", activity, !!offlineReason, offlineReason,
-            actName && catFor(actName) === "no_work" ? "no_work" : null],
+            actName && catFor(actName) === "no_work" ? "no_work" : null, rowStatus === "approved" || rowStatus === "rejected" ? rowStatus : null],
         );
         count("sheet entries");
       }

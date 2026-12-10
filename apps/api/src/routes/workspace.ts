@@ -1,4 +1,5 @@
 import { Router, raw } from "express";
+import { ENTRY_STATUS } from "../services/reporting.ts";
 import { z } from "zod";
 import { can, h, userId } from "../lib/context.ts";
 import { requirePerm } from "../lib/auth.ts";
@@ -649,7 +650,7 @@ workspaceRouter.get("/charts", h(async (req, db) => {
   const out: Record<string, unknown> = {};
   // My hours per day (approved vs other), last 14 days
   out.myHours = (await db.query(
-    `SELECT d::date AS date, coalesce(sum(e.minutes) FILTER (WHERE s.status = 'approved'),0)::int AS approved, coalesce(sum(e.minutes) FILTER (WHERE s.status <> 'approved'),0)::int AS other
+    `SELECT d::date AS date, coalesce(sum(e.minutes) FILTER (WHERE ${ENTRY_STATUS} = 'approved'),0)::int AS approved, coalesce(sum(e.minutes) FILTER (WHERE ${ENTRY_STATUS} <> 'approved'),0)::int AS other
      FROM generate_series($1::date, $2::date, interval '1 day') d LEFT JOIN time_entries e ON e.date = d::date AND e.user_id = $3 LEFT JOIN sheets s ON s.id = e.sheet_id
      GROUP BY d ORDER BY d`, [from, today, uid],
   )).rows;

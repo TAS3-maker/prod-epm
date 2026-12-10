@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { ENTRY_STATUS } from "../services/reporting.ts";
 import { z } from "zod";
 import { ONBOARDING_KEYS, validateProjectSetup, projectSetupSchema, billingLineInputSchema, extraHoursSchema, projectCreateSchema, projectInputSchema, projectOnboardingSchema } from "../../../../packages/shared/src/index.ts";
 import { can, h, userId } from "../lib/context.ts";
@@ -41,7 +42,7 @@ projectsRouter.get("/projects", h(async (req, db) => {
      ), te AS (
        SELECT e.project_id, sum(e.minutes)::int AS logged, max(e.date) AS last_on,
          coalesce(sum(e.minutes) FILTER (WHERE e.date >= current_date - 6),0)::int AS week,
-         coalesce(sum(e.minutes) FILTER (WHERE s.status = 'approved'),0)::int AS approved
+         coalesce(sum(e.minutes) FILTER (WHERE ${ENTRY_STATUS} = 'approved'),0)::int AS approved
        FROM time_entries e JOIN base b ON b.id = e.project_id LEFT JOIN sheets s ON s.id = e.sheet_id GROUP BY e.project_id
      ), mem AS (
        SELECT m.project_id,
@@ -114,7 +115,7 @@ projectsRouter.get("/projects/:id", h(async (req, db) => {
     `SELECT to_char(date_trunc('week', e.date), 'YYYY-MM-DD') AS week, sum(e.minutes)::int AS minutes FROM time_entries e
      WHERE e.project_id = $1 AND e.date >= current_date - 7 * 12 GROUP BY 1 ORDER BY 1`, [p.id])).rows;
   const byPerson = (await db.query(
-    `SELECT u.name, sum(e.minutes)::int AS minutes, sum(e.minutes) FILTER (WHERE s.status = 'approved')::int AS approved_minutes
+    `SELECT u.name, sum(e.minutes)::int AS minutes, sum(e.minutes) FILTER (WHERE ${ENTRY_STATUS} = 'approved')::int AS approved_minutes
      FROM time_entries e JOIN users u ON u.id = e.user_id JOIN sheets s ON s.id = e.sheet_id WHERE e.project_id = $1 GROUP BY u.name ORDER BY 2 DESC`, [p.id])).rows;
   const tasks = (await db.query(
     `SELECT t.*, u.name AS assignee_name, cb.name AS created_by_name,
@@ -330,7 +331,7 @@ projectsRouter.get("/projects/:id/hours", h(async (req, db) => {
     `SELECT coalesce(a.name, CASE e.category WHEN 'billable' THEN 'Billable work' WHEN 'inhouse' THEN 'In-house work' WHEN 'no_work' THEN 'No work' END, 'No work type') AS name, coalesce(e.category, a.category, CASE WHEN $4 THEN 'inhouse' ELSE 'billable' END) AS category, sum(e.minutes)::int AS minutes
      FROM time_entries e LEFT JOIN activity_types a ON a.id = e.activity_type_id WHERE e.project_id = $1 AND ${inRange} GROUP BY 1, 2 ORDER BY 3 DESC`, [p.id, from, to, p.is_internal])).rows;
   const byPerson = (await db.query(
-    `SELECT u.id, u.name, sum(e.minutes)::int AS minutes, sum(e.minutes) FILTER (WHERE s.status = 'approved')::int AS approved_minutes
+    `SELECT u.id, u.name, sum(e.minutes)::int AS minutes, sum(e.minutes) FILTER (WHERE ${ENTRY_STATUS} = 'approved')::int AS approved_minutes
      FROM time_entries e JOIN users u ON u.id = e.user_id JOIN sheets s ON s.id = e.sheet_id WHERE e.project_id = $1 AND ${inRange} GROUP BY u.id, u.name ORDER BY 3 DESC`, [p.id, from, to])).rows;
   const long = from && to ? (new Date(to).getTime() - new Date(from).getTime()) / 86_400_000 > 190 : !from && !to ? false : true;
   const unit = long ? "month" : "week";

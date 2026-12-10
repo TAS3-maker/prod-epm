@@ -153,9 +153,10 @@ async function decide(req: any, db: any, id: string, action: "approve" | "reject
     if (sheet.status === "approved") {
       await assertCanReopen(db, req.user!, sheet, (await getSettings(db)).policies.approvedSheetEdit);
       await db.query("DELETE FROM time_allocations WHERE entry_id IN (SELECT id FROM time_entries WHERE sheet_id = $1)", [id]);
-      // Clear the old approvals so the fixed day comes back to the approver instead of approving itself.
-      await db.query("UPDATE time_entries SET review = NULL, review_note = '', reviewed_by = NULL WHERE sheet_id = $1", [id]);
     }
+    // The whole day goes back: entries approved one by one go back too (they'd otherwise still count as approved),
+    // and the fixed day comes back to the approver instead of approving itself.
+    await db.query("UPDATE time_entries SET review = NULL, review_note = '', reviewed_by = NULL WHERE sheet_id = $1", [id]);
     await rejectSheet(db, id, userId(req));
   }
   await notify(db, [sheet.user_id], {

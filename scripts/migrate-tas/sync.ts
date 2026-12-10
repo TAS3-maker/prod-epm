@@ -59,7 +59,11 @@ const ids = (v: unknown): number[] => { const x = json<unknown>(v, null); return
 const catFor = (name: string) => (/no[\s-]?work|idle/i.test(name) ? "no_work" : /non[\s-]?billable|in[\s-]?house|product|internal|meeting|training|learning/i.test(name) ? "inhouse" : "billable");
 const day = (d: unknown) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d ?? "").slice(0, 10));
 const sheetStatus = (s: string) => (/approv/i.test(s) ? "approved" : /reject/i.test(s) ? "rejected" : /pend|submit|backdat/i.test(s) ? "submitted" : "draft");
-const rank: Record<string, number> = { draft: 0, approved: 1, submitted: 2, rejected: 3 };
+/**
+ * The old EPM approves and rejects each entry; eszy keeps that on the entry (review) and gives the day one status:
+ * approved when every entry is, waiting while any entry is, sent back when the rest were rejected.
+ */
+const dayStatus = (st: string[]) => (st.every((x) => x === "approved") ? "approved" : st.some((x) => x === "submitted") ? "submitted" : st.some((x) => x === "rejected") ? "rejected" : st.some((x) => x === "approved") ? "submitted" : "draft");
 const leaveStatus = (s: string) => (/approv/i.test(s) ? "approved" : /reject|declin/i.test(s) ? "rejected" : /cancel/i.test(s) ? "cancelled" : "pending");
 const projStatus = (s: unknown) => { const st = String(s ?? "").toLowerCase(); return /complete|closed|done|ended/.test(st) ? "ended" : /hold|pause/.test(st) ? "paused" : "active"; };
 
@@ -263,7 +267,7 @@ async function main() {
     }
     const dates = [...new Set([...dayKeys].map((k) => k.split("|")[1]))].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
     const all = dates.length ? await rows(my, "SELECT * FROM performa_sheets WHERE work_date IN (?) ORDER BY id", [dates]) : [];
-    type Day = { uid: string; date: string; status: string; by: string | null; created: string | null; updated: string | null; items: any[] };
+    type Day = { uid: string; date: string; status: string; by: string | null; created: string | null; updated: string | null; items: any[]; statuses: string[] };
     const days = new Map<string, Day>();
     for (const s of all) {
       const uid = userMap.get(Number(s.user_id));
@@ -274,12 +278,13 @@ async function main() {
         if (!dayKeys.has(`${s.user_id}|${date}`)) continue;
         const key = `${uid}|${date}`;
         const st = sheetStatus(String(s.status ?? e.status ?? ""));
-        const d = days.get(key) ?? { uid, date, status: st, by: null, created: null, updated: null, items: [] };
-        if (rank[st] > rank[d.status]) d.status = st;
+        const d = days.get(key) ?? { uid, date, status: st, by: null, created: null, updated: null, items: [], statuses: [] };
         d.by = userMap.get(Number(s.approve_rejected_by)) ?? d.by;
         if (s.created_at && (!d.created || s.created_at < d.created)) d.created = s.created_at;
         if (s.updated_at && (!d.updated || s.updated_at > d.updated)) d.updated = s.updated_at;
-        d.items.push(e);
+        d.items.push({ ...e, __status: st });
+        d.statuses.push(st);
+        d.status = dayStatus(d.statuses);
         days.set(key, d);
       }
     }
@@ -321,7 +326,7 @@ async function main() {
         const activity = actName ? await lookup("activity_types", actName, { category: catFor(actName) }) : null;
         await q("INSERT INTO time_entries (tenant_id, sheet_id, user_id, project_id, task_id, date, minutes, description, source, activity_type_id, offline, offline_reason, category, review) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)",
           [tid, sheetId, d.uid, pid, taskMap.get(Number(e.task_id)) ?? null, d.date, minutes, String(e.narration ?? ""), tracked ? "Upwork" : "eszy", activity, !!offlineReason, offlineReason,
-            actName && catFor(actName) === "no_work" ? "no_work" : null, d.status === "approved" ? "approved" : null]);
+            actName && catFor(actName) === "no_work" ? "no_work" : null, e.__status === "approved" || e.__status === "rejected" ? e.__status : null]);
         count("sheet entries");
       }
       if (d.status === "approved") {
