@@ -150,6 +150,9 @@ describe("reporting", () => {
     expect(att.people.find((p: any) => p.user_id === tl.id)).toBeDefined();
     const un = (await api("get", `/reporting/unfilled?from=${d}&to=${d}`, owner)).body;
     expect(un.rows.map((r: any) => r.user_id)).toContain(tl.id);
+    // Top clients count client projects only, not the company's own in-house work.
+    const all = (await api("get", `/reporting/entries?from=${d}&to=${d}`, owner)).body;
+    expect(all.groups.client.map((c: any) => c.key)).toEqual([ids.client]);
     const m = (await api("get", `/reporting/entries?from=${d}&to=${d}&category=no_work`, owner)).body;
     expect(m.rows).toHaveLength(1);
     expect(m.rows[0].minutes).toBe(60);
