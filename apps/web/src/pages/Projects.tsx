@@ -1,5 +1,5 @@
 import { RateBadge } from "../components/ui";
-import { DeactivatedTag } from "../components/Deactivated";
+import { DeactivatedTag, useDeactivated } from "../components/Deactivated";
 import { describeSchedule } from "@eszy/shared";
 import { InvoiceScheduleFields, scheduleBody, scheduleFromProject, type ScheduleValue } from "../components/InvoiceSchedule";
 import { useEffect, useRef, useState } from "react";
@@ -871,18 +871,26 @@ function ProjectProperties({ p, money, moneyOn, amPm, canTeam, canStatus, pms, t
       <div className="min-w-0 text-[13px]">{children}</div>
     </div>
   );
-  const People = ({ list, empty }: { list: any[]; empty: string }) => (
-    <button type="button" onClick={canTeam ? onTeam : () => onTab("team")} className="flex max-w-full items-center gap-2 rounded-lg px-1 py-0.5 text-left hover:bg-[var(--bg)]" title={list.map((m) => m.name).join(", ")}>
-      {list.length ? <>
-        <span className="flex shrink-0 -space-x-1.5">{list.slice(0, 4).map((m: any) => <span key={m.id} className="rounded-full ring-2 ring-[var(--card)]"><Avatar id={m.id} name={m.name} hasPhoto={m.has_photo} size={24} /></span>)}</span>
-        <span className="truncate font-medium">{list.length === 1 ? list[0].name : `${list[0].name} +${list.length - 1}`}</span>
-      </> : <span className="text-[var(--muted)]">{canTeam ? `Add ${empty}` : "None"}</span>}
-    </button>
-  );
+  const left = useDeactivated();
+  // Deactivated people keep their place on the project (their history stays), tagged so it's clear they've left.
+  const People = ({ list, empty }: { list: any[]; empty: string }) => {
+    const gone = list.filter((m) => left.has(m.id)).length;
+    return (
+      <button type="button" onClick={canTeam ? onTeam : () => onTab("team")} className="flex max-w-full items-center gap-2 rounded-lg px-1 py-0.5 text-left hover:bg-[var(--bg)]" title={list.map((m) => `${m.name}${left.has(m.id) ? " (deactivated)" : ""}`).join(", ")}>
+        {list.length ? <>
+          <span className="flex shrink-0 -space-x-1.5">{list.slice(0, 4).map((m: any) => <span key={m.id} className={cx("rounded-full ring-2 ring-[var(--card)]", left.has(m.id) && "opacity-50 grayscale")}><Avatar id={m.id} name={m.name} hasPhoto={m.has_photo} size={24} /></span>)}</span>
+          <span className="truncate font-medium">{list.length === 1 ? list[0].name : `${list[0].name} +${list.length - 1}`}</span>
+          {list.length === 1 ? <DeactivatedTag id={list[0].id} /> : gone > 0 && <span className="shrink-0 rounded-md bg-[#f6e3dc] px-1.5 py-px text-[11px] font-semibold text-[#a03c17] dark:bg-[#a03c17]/30 dark:text-[#f2b9a3]">{gone} deactivated</span>}
+        </> : <span className="text-[var(--muted)]">{canTeam ? `Add ${empty}` : "None"}</span>}
+      </button>
+    );
+  };
   const chips = [p.is_internal ? "internal" : p.type, p.source_name, p.account_name, ...(p.tags ?? [])].filter(Boolean) as string[];
   const capPct = r.projectCap ? Math.min(100, (r.projectUsed / r.projectCap) * 100) : null;
   const fieldRows: [string, React.ReactNode][] = [
-    ["Sales person", p.people.sales_name ?? "—"], ["Estimated by", p.people.estimator_name ?? "—"], ["Call by", p.people.caller_name ?? "—"],
+    ["Sales person", p.people.sales_name ? <>{p.people.sales_name}<DeactivatedTag id={p.sales_user_id} /></> : "—"],
+    ["Estimated by", p.people.estimator_name ? <>{p.people.estimator_name}<DeactivatedTag id={p.estimator_user_id} /></> : "—"],
+    ["Call by", p.people.caller_name ? <>{p.people.caller_name}<DeactivatedTag id={p.caller_user_id} /></> : "—"],
     ...(!p.is_internal && p.currency ? [
       ["Billing", p.billing_channel === "marketplace" ? `${p.marketplace || "Marketplace"}${p.contract_ref ? ` · ${p.contract_ref}` : ""}` : "Direct client"],
       ["Invoices", `${p.invoice_mode === "manual" ? "Manual" : "Automatic"}${p.type === "hourly" && p.invoicing === "recurring" && p.invoice_frequency ? `, ${describeSchedule({ frequency: p.invoice_frequency, weekday: p.invoice_weekday, monthDay: p.invoice_month_day }).toLowerCase()}` : ""}`],
