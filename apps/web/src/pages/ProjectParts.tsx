@@ -361,7 +361,7 @@ export function ActivityFeed({ items: everything, compact, onDelete, taskView, p
           {replies.get(a.id)!.map((r) => (
             <div key={r.id} className="group/item relative rounded-lg px-1 py-0.5 hover:bg-[var(--bg)]/60">
               <div className="flex items-start justify-between gap-2 text-[12.5px]">
-                <span className="flex items-center gap-1.5"><Avatar id={r.created_by ?? r.id} name={r.who ?? "?"} size={18} /><b>{r.who}</b></span>
+                <span className="flex items-center gap-1.5"><Avatar id={r.created_by ?? r.id} name={r.who ?? "?"} size={18} /><b>{r.who}</b><DeactivatedTag id={r.created_by} /></span>
                 <span className="flex shrink-0 items-center gap-2 text-[11.5px] text-[var(--muted)]">{time(r.at)}
                   {canDel(r) && <button aria-label="Delete reply" onClick={() => onDelete!(r)} className="opacity-0 hover:text-[#9c3a19] group-hover/item:opacity-100"><Trash2 className="size-3" /></button>}
                 </span>
@@ -390,7 +390,7 @@ export function ActivityFeed({ items: everything, compact, onDelete, taskView, p
               <Icon a={a} />
               <div className="group/item relative min-w-0 flex-1 rounded-xl px-2 py-1.5 text-[13px] transition hover:bg-[var(--bg)]/70">
                 <div className="flex items-start justify-between gap-3">
-                  <span className="min-w-0 leading-snug"><b>{a.who ?? "eszy"}</b> <Headline a={a} taskView={taskView} /></span>
+                  <span className="min-w-0 leading-snug"><b>{a.who ?? "eszy"}</b><DeactivatedTag id={a.who_id ?? a.created_by} /> <Headline a={a} taskView={taskView} /></span>
                   <span className="flex shrink-0 items-center gap-2 pt-0.5 text-[12px] text-[var(--muted)] tabnum">{time(a.at)}
                     {a.kind === "comment" && canDel(a) && <button aria-label="Delete comment" onClick={() => onDelete!(a)} className="hover:text-[#9c3a19]"><Trash2 className="size-3.5" /></button>}
                   </span>
@@ -419,7 +419,7 @@ function Icon({ a }: { a: any }) {
 function Headline({ a, taskView }: { a: any; taskView?: boolean }) {
   if (a.kind === "sheet") {
     if (a.action === "submitted") return <span className="text-[var(--muted)]">filled the sheet for {fmtDate(a.date)} with <b className="text-[var(--text)] tabnum">{hrs(a.minutes)}</b> {taskView ? "on this task" : "here"}</span>;
-    return <span className="text-[var(--muted)]">{a.action === "approved" ? "approved" : "sent back"} <b className="text-[var(--text)]">{a.for}</b>’s sheet for {fmtDate(a.date)} ({hrs(a.minutes)})</span>;
+    return <span className="text-[var(--muted)]">{a.action === "approved" ? "approved" : "sent back"} <b className="text-[var(--text)]">{a.for}</b><DeactivatedTag id={a.user_id} />’s sheet for {fmtDate(a.date)} ({hrs(a.minutes)})</span>;
   }
   if (a.kind === "event") return (
     <span className="text-[var(--muted)]">{a.verb} <Link to={a.link} className="font-semibold text-[var(--text)] hover:text-[var(--brand)] hover:underline">{a.target}</Link>

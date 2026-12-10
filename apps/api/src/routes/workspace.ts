@@ -297,7 +297,7 @@ workspaceRouter.get("/projects/:id/activity", h(async (req, db) => {
      ORDER BY c.created_at DESC LIMIT $3`, [p.id, q.taskId ?? null, limit, ...extra],
   )).rows : [];
   const events = want("changes") ? (await db.query(
-    `SELECT a.id::text, 'change' AS kind, a.action, a.data, a.at, u.name AS who FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
+    `SELECT a.id::text, 'change' AS kind, a.action, a.data, a.at, u.name AS who, a.user_id AS who_id FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
      WHERE ((a.entity = 'project' AND a.entity_id = $1) OR a.data->>'projectId' = $1::text OR (a.entity IN ('invoice') AND a.entity_id IN (SELECT id::text FROM invoices WHERE project_id = $1::uuid)))
        AND ($2::text IS NULL OR a.data->>'taskId' = $2) AND ${when("a.at")} AND ($6::uuid IS NULL OR a.user_id = $6)
        AND a.action NOT IN ('project.comments', 'comment.create')  -- comments are listed on their own
@@ -307,7 +307,7 @@ workspaceRouter.get("/projects/:id/activity", h(async (req, db) => {
   let sheets: any[] = [];
   if (want("sheets")) {
     const rows = (await db.query(
-      `SELECT s.id, s.date, s.status, s.submitted_at, s.decided_at, u.name AS who, u.id AS user_id, d.name AS decided_by_name,
+      `SELECT s.id, s.date, s.status, s.submitted_at, s.decided_at, u.name AS who, u.id AS user_id, d.name AS decided_by_name, s.decided_by,
          json_agg(json_build_object('id', e.id, 'minutes', e.minutes, 'description', e.description, 'task', tk.title, 'task_id', e.task_id,
            'activity', a.name, 'category', e.category, 'offline', e.offline, 'source', e.source) ORDER BY e.created_at) AS entries,
          sum(e.minutes)::int AS minutes
@@ -317,9 +317,9 @@ workspaceRouter.get("/projects/:id/activity", h(async (req, db) => {
          AND ($6::uuid IS NULL OR s.user_id = $6 OR s.decided_by = $6)
        GROUP BY s.id, u.id, d.name ORDER BY s.submitted_at DESC LIMIT $3`, [p.id, q.taskId ?? null, limit, ...extra])).rows;
     for (const r of rows) {
-      sheets.push({ id: `${r.id}:s`, kind: "sheet", action: "submitted", at: r.submitted_at, who: r.who, user_id: r.user_id, date: r.date, minutes: r.minutes, entries: r.entries, status: r.status });
+      sheets.push({ id: `${r.id}:s`, kind: "sheet", action: "submitted", at: r.submitted_at, who: r.who, who_id: r.user_id, user_id: r.user_id, date: r.date, minutes: r.minutes, entries: r.entries, status: r.status });
       if (r.decided_at && (r.status === "approved" || r.status === "rejected")) {
-        sheets.push({ id: `${r.id}:d`, kind: "sheet", action: r.status, at: r.decided_at, who: r.decided_by_name ?? "System", for: r.who, user_id: r.user_id, date: r.date, minutes: r.minutes });
+        sheets.push({ id: `${r.id}:d`, kind: "sheet", action: r.status, at: r.decided_at, who: r.decided_by_name ?? "System", who_id: r.decided_by, for: r.who, user_id: r.user_id, date: r.date, minutes: r.minutes });
       }
     }
   }
