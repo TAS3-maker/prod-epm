@@ -105,7 +105,7 @@ export function HourCards({ s, extra }: { s: any; extra?: ReactNode }) {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Expected hours" value={hrs(s.expected)} sub="After holidays and leave" />
         <Stat label="Logged hours" value={hrs(s.logged)} sub={`${hrs(s.approved)} approved, ${hrs(s.pending)} waiting`} />
-        <Stat label="Utilization" value={s.utilization == null ? "—" : `${s.utilization}%`} tone={s.utilization == null ? "brand" : s.utilization >= 75 ? "paid" : s.utilization >= 50 ? "amber" : "late"} sub="Approved billable ÷ expected" />
+        <Stat label="Utilization" value={s.utilization == null ? "—" : `${s.utilization}%`} tone={s.utilization == null ? "brand" : s.utilization >= 75 ? "paid" : s.utilization >= 50 ? "amber" : "late"} sub="Approved billable + in-house ÷ logged" />
         <Stat label="Unfilled" value={hrs(s.unfilled)} tone={s.unfilled > 0 ? "late" : "paid"} sub={`${s.unfilled_days?.length ?? s.unfilled_sheets ?? 0} day(s) without a sheet`} />
       </div>
       <div className="mt-5">

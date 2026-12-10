@@ -13,7 +13,8 @@ import { leaveOffMinutes } from "./time.ts";
  *      in-house  = internal projects, or work types marked in-house (meetings, research)
  *      no work   = work types marked "no work" (idle, waiting for the client)
  *  - leave and holiday hours, offline (not tracked) hours, and unfilled hours for past days with no submitted sheet
- *  - utilization = approved billable hours ÷ expected hours
+ *  - utilization = approved productive hours (billable + in-house, which takes in tags like Product-Lab) ÷ hours logged,
+ *    as the old EPM worked it out
  */
 export type Category = "billable" | "inhouse" | "no_work";
 export interface DayCell {
@@ -161,7 +162,7 @@ export async function timesheetStats(db: Db, s: CompanySettings, from: string, t
       } else if (cell.logged > 0) st.present_days++;
       withDays && st.days!.push(cell);
     }
-    st.utilization = st.expected ? Math.round((st.billable / st.expected) * 1000) / 10 : null;
+    st.utilization = st.logged ? Math.round(((st.billable + st.inhouse) / st.logged) * 1000) / 10 : null;
     st.fill_rate = st.expected ? Math.round((Math.min(st.expected, st.approved + st.pending) / st.expected) * 1000) / 10 : null;
     return st;
   });
@@ -173,7 +174,7 @@ export function sumStats(rows: PersonStats[]) {
   for (const r of rows) for (const k of SUM_KEYS) t[k] += Number(r[k]) || 0;
   return {
     ...t, people: rows.length, unfilled_sheets: rows.reduce((a, r) => a + r.unfilled_days.length, 0),
-    utilization: t.expected ? Math.round((t.billable / t.expected) * 1000) / 10 : null,
+    utilization: t.logged ? Math.round(((t.billable + t.inhouse) / t.logged) * 1000) / 10 : null,
     fill_rate: t.expected ? Math.round((Math.min(t.expected, t.approved + t.pending) / t.expected) * 1000) / 10 : null,
   };
 }

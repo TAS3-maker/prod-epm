@@ -144,10 +144,14 @@ reportingRouter.get("/reporting/entries", h(async (req, db, res) => {
   }
   const total = (await db.query(`SELECT count(*)::int AS n ${FROM} WHERE ${where}`, args)).rows[0].n as number;
   const sums = (await db.query(
-    `SELECT CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END AS category, s.status, sum(e.minutes)::int AS minutes, count(*)::int AS entries,
+    `SELECT CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END AS category, s.status,
+       -- The tag the hours were logged under (work type, or the internal project's tag), so new tags like Product-Lab get their own card.
+       CASE WHEN a.name IS NOT NULL THEN a.name WHEN e.category = 'no_work' THEN 'No Work' WHEN p.is_internal THEN coalesce(nullif(p.internal_tag, ''), 'In-House')
+         WHEN e.category = 'inhouse' THEN 'In-House' ELSE 'Billable' END AS tag,
+       sum(e.minutes)::int AS minutes, count(*)::int AS entries,
        coalesce(sum(e.minutes) FILTER (WHERE e.offline),0)::int AS offline,
        coalesce(sum(e.minutes) FILTER (WHERE ${REFUNDED}),0)::int AS refunded, coalesce(sum(e.minutes) FILTER (WHERE ${CANCELLED}),0)::int AS cancelled
-     ${FROM} WHERE ${where} GROUP BY 1, 2`, args)).rows;
+     ${FROM} WHERE ${where} GROUP BY 1, 2, 3`, args)).rows;
   if (xlsx) {
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet("Timesheets");
