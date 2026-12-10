@@ -184,10 +184,15 @@ reportingRouter.get("/reporting/entries", h(async (req, db, res) => {
        coalesce(u.name, p.name, c.name, CASE WHEN GROUPING(t.id) = 0 THEN coalesce(t.name, 'No team') END,
          CASE WHEN GROUPING(a.id) = 0 THEN coalesce(a.name, 'No work type') END) AS label,
        e.date, sum(e.minutes)::int AS minutes,
-       sum(e.minutes) FILTER (WHERE s.status = 'approved' AND ${KIND} = 'billable')::int AS billable
+       sum(e.minutes) FILTER (WHERE s.status = 'approved' AND ${KIND} = 'billable')::int AS billable,
+       coalesce(sum(e.minutes) FILTER (WHERE NOT p.is_internal), 0)::int AS client_minutes,
+       sum(e.minutes) FILTER (WHERE NOT p.is_internal AND s.status = 'approved' AND ${KIND} = 'billable')::int AS client_billable
      ${FROM} WHERE ${where}
      GROUP BY GROUPING SETS ((u.id, u.name), (p.id, p.name), (c.id, c.name), (t.id, t.name), (a.id, a.name), (e.date))`, args)).rows;
-  const top = (g: string) => grouped.filter((r: any) => r.g === g).sort((x: any, y: any) => y.minutes - x.minutes).slice(0, 25)
+  // Clients count only client projects: in-house, Product-Lab and no-work projects are the company's own work.
+  const top = (g: string) => grouped.filter((r: any) => r.g === g)
+    .map((r: any) => g === "client" ? { ...r, minutes: r.client_minutes, billable: r.client_billable } : r)
+    .filter((r: any) => r.minutes > 0).sort((x: any, y: any) => y.minutes - x.minutes).slice(0, 25)
     .map((r: any) => ({ key: r.key, label: r.label, minutes: r.minutes, billable: r.billable }));
   return {
     from, to, rows, total, page, size, truncated: false, sums, days, day_total: dayTotal,
