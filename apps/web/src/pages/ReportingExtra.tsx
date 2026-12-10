@@ -9,6 +9,7 @@ import { useSession } from "../lib/session";
 import { opts, pct, useAction, useClients, useDepartments, useList, useProjects, useTeams, useUsers, userOpts } from "../lib/hooks";
 import { BarChart, CATS, RankList, SplitBar } from "../components/Charts";
 import { Person } from "../components/Avatar";
+import { DeactivatedTag } from "../components/Deactivated";
 import {
   AddFilter, Button, Card, ListSkeleton, Skeleton, Combobox, DataTable, DateRange, Pager, ErrorNote, cx, Pill, SearchInput, Segmented, Select, Spinner, Stat, StatGrid, fmtDate, hrs, useRange,
 } from "../components/ui";
@@ -240,7 +241,7 @@ export function LeaveReporting() {
           ) : (
             <DataTable dateFilter={false} rows={d.requests} rowKey={(r: any) => r.id} exportName="leave-requests" searchPlaceholder="Search people, type or reason" pageSize={50}
               columns={[
-                { key: "n", header: "Employee", cell: (r: any) => <Link to={`/people/${r.user_id}?tab=leave`} className="font-semibold hover:underline">{r.user_name}</Link>, sort: (r: any) => r.user_name, text: (r: any) => `${r.user_name} ${r.team_name ?? ""}` },
+                { key: "n", header: "Employee", cell: (r: any) => <><Link to={`/people/${r.user_id}?tab=leave`} className="font-semibold hover:underline">{r.user_name}</Link><DeactivatedTag id={r.user_id} /></>, sort: (r: any) => r.user_name, text: (r: any) => `${r.user_name} ${r.team_name ?? ""}` },
                 { key: "t", header: "Type", cell: (r: any) => <>{r.type_name}{!r.paid && <span className="ml-1 text-[12px] text-[var(--muted)]">unpaid</span>}</>, sort: (r: any) => r.type_name, text: (r: any) => r.type_name },
                 { key: "k", header: "Kind", cell: (r: any) => <>{KIND_LABEL[r.kind]}{r.kind === "half" && r.part !== "full" && <div className="text-[12px] text-[var(--muted)]">{r.part === "first_half" ? "First half" : r.part === "second_half" ? "Second half" : ""}</div>}{r.kind === "short" && <div className="text-[12px] text-[var(--muted)]">{hrs(r.short_minutes)}</div>}</>, sort: (r: any) => r.kind, text: (r: any) => KIND_LABEL[r.kind] },
                 { key: "d", header: "Dates", cell: (r: any) => <span className="whitespace-nowrap">{fmtDate(r.start_date)}{r.end_date !== r.start_date && <> – {fmtDate(r.end_date)}</>}</span>, sort: (r: any) => r.start_date, text: (r: any) => r.start_date },

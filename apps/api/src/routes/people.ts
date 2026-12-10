@@ -97,6 +97,10 @@ peopleRouter.get("/users", h(async (req, db) => {
   }).filter(Boolean);
 }));
 
+/** People who have been deactivated, with the day they left, so reports can tag their name. Names only. */
+peopleRouter.get("/users/deactivated", h(async (_req, db) =>
+  (await db.query("SELECT id, name, coalesce(last_working_day, inactive_from, deactivated_at::date) AS since FROM users WHERE status = 'disabled' ORDER BY name")).rows));
+
 peopleRouter.get("/users/:id", requirePerm("users.view"), h(async (req, db) => {
   if (teamOnly(req) && req.params.id !== userId(req) && !(await db.query("SELECT 1 FROM reports_under($1) x WHERE x = $2", [userId(req), req.params.id])).rowCount) throw forbidden("You can see the profiles of your own team");
   const r = (await db.query(`SELECT ${USER_COLS}, u.cost_per_hour_minor FROM users u LEFT JOIN teams t ON t.id = u.team_id LEFT JOIN departments d ON d.id = u.department_id WHERE u.id = $1`, [uuid.parse(req.params.id)])).rows[0];

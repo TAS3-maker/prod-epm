@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DeactivatedTag } from "../components/Deactivated";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarPlus, Home, Plus, Trash2 } from "lucide-react";
@@ -31,7 +32,7 @@ export function Leave() {
   const pendingFor = (rows?: any[]) => (rows ?? []).filter((r) => r.status === "pending").length;
 
   const leaveCols: Column<any>[] = [
-    { key: "u", header: "Employee", cell: (r) => <Link to={`/people/${r.user_id}?tab=leave`} className="font-semibold hover:underline">{r.user_name}</Link>, sort: (r) => r.user_name, text: (r) => r.user_name, hide: scope === "mine" },
+    { key: "u", header: "Employee", cell: (r) => <><Link to={`/people/${r.user_id}?tab=leave`} className="font-semibold hover:underline">{r.user_name}</Link><DeactivatedTag id={r.user_id} /></>, sort: (r) => r.user_name, text: (r) => r.user_name, hide: scope === "mine" },
     { key: "d", header: "Dates", cell: (r) => <span className="whitespace-nowrap">{fmtDate(r.start_date)}{r.end_date !== r.start_date && <> – {fmtDate(r.end_date)}</>}</span>, sort: (r) => r.start_date, text: (r) => `${r.start_date} ${r.end_date}` },
     { key: "t", header: "Type", cell: (r) => <>{r.leave_type}<div className="text-[12.5px] text-[var(--muted)]">{partLabel(r)}</div></>, sort: (r) => r.leave_type, text: (r) => `${r.leave_type} ${partLabel(r)}` },
     { key: "n", header: "Days", cell: (r) => <>{Number(r.days)}{Number(r.unpaid_days) > 0 && <div className="text-[12px] text-[#9c3a19]">{Number(r.unpaid_days)} unpaid</div>}{Number(r.sandwich_days) > 0 && <div className="text-[12px] text-[var(--muted)]">incl. {Number(r.sandwich_days)} sandwich</div>}</>, sort: (r) => Number(r.days), align: "right" },
@@ -44,7 +45,7 @@ export function Leave() {
     </div> },
   ];
   const wfhCols: Column<any>[] = [
-    { key: "u", header: "Employee", cell: (r) => <span className="font-semibold">{r.user_name}</span>, sort: (r) => r.user_name, text: (r) => r.user_name, hide: scope === "mine" },
+    { key: "u", header: "Employee", cell: (r) => <span className="font-semibold">{r.user_name}<DeactivatedTag id={r.user_id} /></span>, sort: (r) => r.user_name, text: (r) => r.user_name, hide: scope === "mine" },
     { key: "d", header: "Date", cell: (r) => fmtDate(r.date, { weekday: "short", day: "numeric", month: "short" }), sort: (r) => r.date, text: (r) => r.date },
     { key: "k", header: "Mode", cell: (r) => (r.kind === "full" ? "Full day" : r.kind === "half" ? "Half day" : `${formatMinutes(r.minutes ?? 0)} from home`), text: (r) => r.kind },
     { key: "r", header: "Reason", cell: (r) => <span className="text-[13px]">{r.reason || "—"}</span>, text: (r) => r.reason },

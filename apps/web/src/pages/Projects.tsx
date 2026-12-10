@@ -1,4 +1,5 @@
 import { RateBadge } from "../components/ui";
+import { DeactivatedTag } from "../components/Deactivated";
 import { describeSchedule } from "@eszy/shared";
 import { InvoiceScheduleFields, scheduleBody, scheduleFromProject, type ScheduleValue } from "../components/InvoiceSchedule";
 import { useEffect, useRef, useState } from "react";
@@ -943,7 +944,7 @@ function RoleHistory({ projectId }: { projectId: string }) {
     <Card title="PMs and Team Leads over time" sub="Everyone who has led this project. Their approvals, comments and activity stay on the project after they hand over.">
       <DataTable rows={rows} loading={q.isLoading} rowKey={(r: any) => r.id} rowHref={(r: any) => `/people/${r.user_id}`} search={false} pageSize={50} empty="No PM or Team Lead yet."
         columns={[
-          { key: "n", header: "Person", cell: (r: any) => <span className="font-semibold">{r.user_name}</span>, sort: (r: any) => r.user_name },
+          { key: "n", header: "Person", cell: (r: any) => <span className="font-semibold">{r.user_name}<DeactivatedTag id={r.user_id} /></span>, sort: (r: any) => r.user_name },
           { key: "r", header: "Role", cell: (r: any) => <Pill status={r.role === "pm" ? "brand" : "wfh"}>{r.role === "pm" ? "Project Manager" : "Team Lead"}</Pill>, text: (r: any) => (r.role === "pm" ? "Project Manager" : "Team Lead") },
           { key: "s", header: "From", cell: (r: any) => fmtDate(r.started_at), sort: (r: any) => r.started_at },
           { key: "e", header: "Until", cell: (r: any) => (r.ended_at ? fmtDate(r.ended_at) : <Pill status="active">Now</Pill>), sort: (r: any) => r.ended_at ?? "9999" },
