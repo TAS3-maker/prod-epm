@@ -436,6 +436,7 @@ function Body({ a, compact, taskView, names }: { a: any; compact?: boolean; task
   if (a.action === "project.team") {
     return (
       <ul className="mt-1 grid gap-0.5 text-[13px]">
+        {d.lead && <li>{d.lead[1] ? <><b>{d.lead[1]}</b> is now the Project Lead{d.lead[0] ? <span className="text-[var(--muted)]"> (was {d.lead[0]})</span> : null}</> : <>Removed <b>{d.lead[0]}</b> as Project Lead</>}</li>}
         {(d.added ?? []).map((x: any) => <li key={`a${x.name}`}>Added <b>{x.name}</b> as {x.role}</li>)}
         {(d.changed ?? []).map((x: any) => <li key={`c${x.name}`}><b>{x.name}</b> is now {x.role}</li>)}
         {(d.removed ?? []).map((x: string) => <li key={`r${x}`} className="text-[var(--muted)]">Removed <b className="text-[var(--text)]">{x}</b></li>)}

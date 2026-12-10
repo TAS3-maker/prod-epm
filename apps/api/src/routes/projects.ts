@@ -318,7 +318,7 @@ projectsRouter.post("/projects/:id/status", requirePerm("projects.manage"), h(as
  */
 projectsRouter.put("/projects/:id/members", h(async (req, db) => {
   const p = await loadProject(req, db, uuid.parse(req.params.id));
-  const b = z.object({ memberIds: z.array(uuid), tlIds: z.array(uuid).optional(), pmUserId: uuid.nullable().optional(), pmIds: z.array(uuid).optional() }).parse(req.body);
+  const b = z.object({ memberIds: z.array(uuid), tlIds: z.array(uuid).optional(), pmUserId: uuid.nullable().optional(), pmIds: z.array(uuid).optional(), leadUserId: uuid.nullable().optional() }).parse(req.body);
   // Admin, Billing Manager and the sales team (projects.assign) set the PMs and Team Leads.
   // The project's PMs and TLs add and remove employees; a Team Lead only from their own team.
   const assigner = can(req, "projects.assign");
@@ -337,7 +337,10 @@ projectsRouter.put("/projects/:id/members", h(async (req, db) => {
   const mainPm = pmIds.includes(p.pm_user_id) ? p.pm_user_id : pmIds[0] ?? null;
   if (mainPm !== p.pm_user_id) await db.query("UPDATE projects SET pm_user_id = $2 WHERE id = $1", [p.id, mainPm]);
   const tlIds = (b.tlIds ?? current.filter((r) => r.role === "tl").map((r) => r.user_id)).filter((x) => !pmIds.includes(x));
-  const memberIds = [...new Set([...b.memberIds, ...tlIds, ...pmIds])];
+  // The Project Lead is on the project (so they can log hours on it), whoever they are.
+  if (b.leadUserId !== undefined && b.leadUserId !== p.lead_user_id && !assigner && !isPm && !can(req, "projects.manage")) throw forbidden("Only Admin, Billing, Sales or the project's PMs can choose the Project Lead");
+  const leadId = b.leadUserId !== undefined ? b.leadUserId : p.lead_user_id ?? null;
+  const memberIds = [...new Set([...b.memberIds, ...tlIds, ...pmIds, ...(leadId ? [leadId] : [])])];
   const before = current.map((r) => r.user_id);
   if (!assigner && !isPm && !can(req, "projects.manage")) {
     // A Team Lead can only add or remove people from their own team (people in teams they lead or who report to them).
@@ -361,20 +364,28 @@ projectsRouter.put("/projects/:id/members", h(async (req, db) => {
        ON CONFLICT (project_id, user_id) DO UPDATE SET role = EXCLUDED.role`,
       [req.tenant!.id, p.id, m, role, userId(req)]);
   }
+  let leadChange: [string | null, string | null] | null = null;
+  if (b.leadUserId !== undefined && b.leadUserId !== (p.lead_user_id ?? null)) {
+    await db.query("UPDATE projects SET lead_user_id = $2 WHERE id = $1", [p.id, b.leadUserId]);
+    const nm = async (id: string | null) => (id ? (await db.query("SELECT name FROM users WHERE id = $1", [id])).rows[0]?.name ?? null : null);
+    leadChange = [await nm(p.lead_user_id ?? null), await nm(b.leadUserId)];
+  }
   await syncRoleHistory(db, req.tenant!.id, p.id, current, new Map(memberIds.map((m) => [m, pmIds.includes(m) ? "pm" : tlIds.includes(m) ? "tl" : "member"] as [string, string])));
   const added = memberIds.filter((m) => !before.includes(m));
   const removed = before.filter((m) => !memberIds.includes(m));
   const names = async (ids: string[]) => ids.length ? (await db.query("SELECT id, name FROM users WHERE id = ANY($1)", [ids])).rows : [];
   const roleOf = (id: string) => (pmIds.includes(id) ? "Project Manager" : tlIds.includes(id) ? "Team Lead" : "Member");
   const changedRole = current.filter((r) => memberIds.includes(r.user_id) && r.role !== (pmIds.includes(r.user_id) ? "pm" : tlIds.includes(r.user_id) ? "tl" : "member")).map((r) => r.user_id);
-  if (added.length || removed.length || changedRole.length) {
+  if (added.length || removed.length || changedRole.length || leadChange) {
     await audit(db, req, "project.team", "project", p.id, {
+      ...(leadChange ? { lead: leadChange } : {}),
       added: (await names(added)).map((u: any) => ({ name: u.name, role: roleOf(u.id) })),
       removed: (await names(removed)).map((u: any) => u.name),
       changed: (await names(changedRole)).map((u: any) => ({ name: u.name, role: roleOf(u.id) })),
     });
   }
   await notify(db, added.filter((m) => m !== userId(req)), { kind: "project.member", title: `You were added to ${p.name}`, link: `/projects/${p.id}` });
+  if (leadChange && b.leadUserId && b.leadUserId !== userId(req)) await notify(db, [b.leadUserId], { kind: "project.lead", title: `You're now the Project Lead of ${p.name}`, link: `/projects/${p.id}` });
   return { ok: true };
 }));
 
