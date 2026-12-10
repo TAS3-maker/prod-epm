@@ -921,8 +921,13 @@ function ProjectProperties({ p, money, moneyOn, amPm, canTeam, canStatus, pms, t
         </Prop>
         <Prop icon={<ListTodo />} color="#4f46e5" label="Open tasks"><button type="button" onClick={() => onTab("tasks")} className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-[#4f46e5]/10 px-2 font-bold text-[#4f46e5] hover:bg-[#4f46e5]/20 dark:text-[#a5b4fc]">{openTasks}</button></Prop>
         {moneyOn && <Prop icon={<Wallet />} color="#16a34a" label={p.type === "retainer" ? "Fee" : p.type === "fixed" ? "Price" : "Rate"}>
-          <span className="font-medium">{p.type === "retainer" ? `${money(p.price_minor)} / ${p.invoice_frequency ?? "period"}` : p.type === "fixed" ? money(p.price_minor) : `${money(p.hourly_rate_minor)}/h`}</span>
-          <span className="ml-2 inline-flex items-center gap-1 text-[12px] text-[var(--muted)]">avg <RateBadge value={p.rate?.rate_minor != null ? `${money(p.rate.rate_minor)}/h` : null} /></span>
+          {p.is_internal ? <span className="text-[var(--muted)]">Internal work, not billed</span> : <>
+            <span className="font-medium">{p.type === "retainer" ? `${money(p.price_minor)} / ${p.invoice_frequency ?? "period"}` : p.type === "fixed" ? money(p.price_minor) : `${money(p.hourly_rate_minor)}/h`}</span>
+            {/* The average earned per approved hour, only when it says something the set rate doesn't. */}
+            {p.rate?.rate_minor != null && !(p.type === "hourly" && p.rate.rate_minor === p.hourly_rate_minor) && (
+              <span className="ml-2 inline-flex items-center gap-1 text-[12px] text-[var(--muted)]">avg <RateBadge value={`${money(p.rate.rate_minor)}/h`} /></span>
+            )}
+          </>}
         </Prop>}
         <Prop icon={<Tag />} color="#db2777" label="Tags"><span className="flex flex-wrap gap-1">{chips.map((t) => <Chip key={t} text={t} big />)}</span></Prop>
       </div>
