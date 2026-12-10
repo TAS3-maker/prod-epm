@@ -50,7 +50,8 @@ export const fillsSheets = (u = "u") =>
  * An entry's own status: approved or sent back one by one (entry review, and how the old EPM kept every entry), else
  * its day's. A day can be partly approved; reports count each entry by this, the way the old EPM did.
  */
-export const ENTRY_STATUS = "(CASE WHEN s.status <> 'draft' AND e.review IN ('approved','rejected') THEN e.review ELSE s.status END)";
+export const entryStatus = (sheet = "s", entry = "e") => `(CASE WHEN ${sheet}.status <> 'draft' AND ${entry}.review IN ('approved','rejected') THEN ${entry}.review ELSE ${sheet}.status END)`;
+export const ENTRY_STATUS = entryStatus();
 
 export interface Scope { userIds?: string[]; teamId?: string | null; departmentId?: string | null; managerId?: string | null; includeInactive?: boolean }
 

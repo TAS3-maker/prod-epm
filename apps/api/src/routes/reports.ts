@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { ENTRY_STATUS } from "../services/reporting.ts";
 import { z } from "zod";
 import { can, h, userId } from "../lib/context.ts";
 import { requirePerm } from "../lib/auth.ts";
@@ -89,7 +90,7 @@ reportsRouter.get("/reports/hours", requirePerm("money.view"), h(async (req, db)
     `SELECT e.date, u.id AS user_id, u.name AS user_name, p.name AS project_name, e.description, e.source, s.status AS sheet_status,
        coalesce(a.minutes, e.minutes)::int AS minutes, bl.label AS billing_line,
        CASE
-         WHEN s.status <> 'approved' THEN 'Not approved'
+         WHEN ${ENTRY_STATUS} <> 'approved' THEN 'Not approved'
          WHEN bl.id IS NOT NULL AND bl.amount_minor = 0 THEN 'Non-billable'
          WHEN coalesce(i.status, ie.status) = 'refunded' THEN 'Refunded'
          WHEN coalesce(i.status, ie.status) = 'paid' THEN 'Paid'
