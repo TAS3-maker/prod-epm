@@ -33,6 +33,8 @@ export function TimesheetManager() {
   const [f, setF] = useState<Partial<Record<FilterKey, string | null>>>({});
   const [shown, setShown] = useState<FilterKey[]>([]);
   const [view, setView] = useState<"sheets" | "analytics">("sheets");
+  // Employees only by default, matching Expected hours and Unfilled sheets; Everyone adds TLs, PMs and the rest.
+  const [who, setWho] = useState<"employees" | "everyone">("employees");
   const [group, setGroup] = useState<"person" | "project" | "client" | "team" | "activity">("project");
   const users = useUsers();
   const projects = useProjects("");
@@ -44,7 +46,7 @@ export function TimesheetManager() {
   const act = useAction();
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(25);
-  const params = { from: range.from, to: range.to, userId, search: q2 || undefined, ...f };
+  const params = { from: range.from, to: range.to, userId, search: q2 || undefined, who: who === "everyone" ? "everyone" : undefined, ...f };
   useEffect(() => setPage(0), [JSON.stringify(params)]); // eslint-disable-line react-hooks/exhaustive-deps
   const q = useQuery({ queryKey: ["rep-master", params, page, size, view], queryFn: () => get(`/reporting/entries${qs({ ...params, page, size, group: view === "sheets" ? "day" : undefined })}`), placeholderData: (prev: any) => prev });
   // While new filters or dates load, the old numbers would still be on screen: show skeletons instead. Turning a page
@@ -81,6 +83,7 @@ export function TimesheetManager() {
         <AddFilter options={FILTERS.filter((x) => !shown.includes(x.key))} onPick={(k) => setShown((s) => [...s, k as FilterKey])} />
         <div className="w-56"><Combobox value={userId} onChange={setUserId} options={userOpts(users.data, false)} placeholder="Employee" /></div>
         <DateRange value={range} onChange={setRange} />
+        <Segmented<"employees" | "everyone"> value={who} onChange={setWho} options={[{ id: "employees", label: "Employees" }, { id: "everyone", label: "Everyone" }]} />
         {anyFilter && <Button variant="ghost" onClick={reset}><RotateCcw />Reset</Button>}
         <div className="ml-auto flex items-center gap-2">
           <Button variant="secondary" onClick={() => download(`/reporting/entries${qs({ ...params, format: "xlsx" })}`, `timesheets-${range.from}-to-${range.to}.xlsx`)}><Download />Export to Excel</Button>
@@ -104,7 +107,7 @@ export function TimesheetManager() {
           <div className="mb-5 grid gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
             <Stat icon={false} label="Expected hours" value={hrs(st?.expected ?? 0)} info="Working hours for the people in this filter after holidays, leave and half days." sub={`${st?.people ?? 0} people`} />
             <Stat icon={false} label="Approved billable" value={hrs(approvedOf("billable"))} tone="paid" info="Approved hours on client work types." />
-            <Stat icon={false} label="Actual hours" value={hrs(sum(() => true))} sub={`${(d.total ?? d.rows.length).toLocaleString()} entries`} info="Everything logged, whatever its status." />
+            <Stat icon={false} label="Actual hours" value={hrs(sum(() => true))} sub={`${(d.total ?? d.rows.length).toLocaleString()} entries`} info={who === "employees" ? "Everything employees logged, whatever its status. Switch to Everyone to add TLs, PMs and others." : "Everything logged, whatever its status."} />
             <Stat icon={false} label="Approved in-house" value={hrs(approvedOf("inhouse"))} info="Approved hours on internal projects or in-house work types (meetings, research, training)." />
             <Stat icon={false} label="Approved no work" value={hrs(approvedOf("no_work"))} info="Approved hours with no work to do, such as waiting for the client." />
             <Stat icon={false} label="Pending hours" value={hrs(sum((s) => s.status === "submitted"))} tone="amber" info="Submitted and waiting for the Team Lead." />
