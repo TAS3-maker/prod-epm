@@ -83,6 +83,21 @@ describe("clients and projects", () => {
     const internal = await api("post", "/projects", owner).send({ clientId: ids.internalClient, name: "Internal", type: "hourly", billingType: "postpaid", hourlyRateMinor: 0, isInternal: true, memberIds: [emp.id, tl.id] });
     ids.internal = internal.body.project.id;
   });
+  it("sets a Project Lead, who joins the project and shows on its activity", async () => {
+    const r = await api("put", `/projects/${ids.project}/members`, owner).send({ memberIds: [emp.id], leadUserId: emp.id });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const p = (await api("get", `/projects/${ids.project}`, owner)).body;
+    expect(p.lead_user_id ?? p.project?.lead_user_id).toBe(emp.id);
+    const act = (await api("get", `/projects/${ids.project}/activity`, owner)).body as any[];
+    expect(act.find((a) => a.action === "project.team" && a.data?.lead)?.data.lead).toEqual([null, "Ema Emp"]);
+    // A Team Lead can't choose the Project Lead.
+    expect((await api("put", `/projects/${ids.project}/members`, tl).send({ memberIds: [emp.id], leadUserId: null })).status).toBe(403);
+    // A new lead who wasn't on the project is added to it.
+    await api("put", `/projects/${ids.project}/members`, owner).send({ memberIds: [emp.id], leadUserId: tl.id }).expect(200);
+    const m = (await api("get", `/projects/${ids.project}`, owner)).body;
+    expect((m.members ?? m.project?.members).map((x: any) => x.id)).toContain(tl.id);
+    await api("put", `/projects/${ids.project}/members`, owner).send({ memberIds: [emp.id], leadUserId: null }).expect(200);
+  });
   it("transfers a project's TL to someone else", async () => {
     const r = await api("post", "/assignments/transfer", owner).send({ fromUserId: tl.id, toUserId: owner.id, role: "tl", projectIds: [ids.project] });
     expect(r.body.moved).toBe(1);

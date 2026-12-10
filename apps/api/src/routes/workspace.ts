@@ -331,6 +331,7 @@ function safeActivityData(d: any) {
   const out: any = {};
   if (d?.taskId) { out.taskId = d.taskId; out.title = d.title; }
   if (d?.added) { out.added = d.added; out.removed = d.removed; out.changed = d.changed; }
+  if (d?.lead) out.lead = d.lead;
   if (d?.name) out.name = d.name;
   if (d?.changes) {
     const keep = ["stage", "status", "assignee", "name", "delivery_date", "start_date", "description", "pm_user_id", "tags"];

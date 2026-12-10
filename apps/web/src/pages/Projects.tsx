@@ -475,19 +475,25 @@ export function TeamDrawer({ open, onClose, project: p, onDone, canSetTl }: { op
   const canSetPm = can("projects.assign");
   // From the project page members carry a role; from the assignments page they come as separate pms/tls/members lists.
   const v = f ?? (p.tls ? {
-    pmIds: (p.pms?.length ? p.pms.map((x: any) => x.id) : p.pm_user_id ? [p.pm_user_id] : []), tlIds: p.tls.map((t: any) => t.id), memberIds: p.members.map((m: any) => m.id),
+    pmIds: (p.pms?.length ? p.pms.map((x: any) => x.id) : p.pm_user_id ? [p.pm_user_id] : []), tlIds: p.tls.map((t: any) => t.id), memberIds: p.members.map((m: any) => m.id), leadUserId: p.lead_user_id ?? null,
   } : {
     pmIds: p.members.filter((m: any) => m.role === "pm" || m.id === p.pm_user_id).map((m: any) => m.id),
     tlIds: p.members.filter((m: any) => m.role === "tl").map((m: any) => m.id),
-    memberIds: p.members.filter((m: any) => m.role === "member" && m.id !== p.pm_user_id).map((m: any) => m.id),
+    memberIds: p.members.filter((m: any) => m.role === "member" && m.id !== p.pm_user_id && m.id !== p.lead_user_id).map((m: any) => m.id),
+    leadUserId: p.lead_user_id ?? null,
   });
+  const lead: string | null = v.leadUserId ?? null;
   const close = () => { setF(null); act.setErr(null); onClose(); };
-  const people = userOpts(users.data);
+  // Pickers list active people, plus anyone already on the project who has since been deactivated (shown as such),
+  // so a deactivated PM or TL doesn't look like an empty field.
+  const onProject = new Set<string>([...v.pmIds, ...v.tlIds, ...v.memberIds, ...(lead ? [lead] : [])]);
+  const people = [...userOpts(users.data), ...(users.data ?? []).filter((u: any) => u.status === "disabled" && onProject.has(u.id)).map((u: any) => ({ value: u.id, label: `${u.name} (deactivated)` }))];
   const name = (i: string) => people.find((o) => o.value === i)?.label;
   return (
     <Drawer open={open} onClose={close} title={`Team for ${p.name}`}
       footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button busy={!!act.busy} onClick={async () => {
         const body: any = { memberIds: v.memberIds };
+        if (canSetPm && lead !== (p.lead_user_id ?? null)) body.leadUserId = lead;
         if (canSetTl) body.tlIds = v.tlIds;
         if (canSetPm) body.pmIds = v.pmIds;
         if (await act.run(() => put(`/projects/${p.id}/members`, body), "Team saved")) { onDone(); close(); }
@@ -500,6 +506,12 @@ export function TeamDrawer({ open, onClose, project: p, onDone, canSetTl }: { op
         <Field label="Team Leads" info="Assign members and approve their sheets for this project." hint={!canSetTl ? "Admin, Billing Manager or Sales assign Team Leads." : undefined}>
           {canSetTl ? <MultiSelect value={v.tlIds} onChange={(x) => setF({ ...v, tlIds: x, memberIds: v.memberIds.filter((t: string) => !x.includes(t)) })} options={people.filter((o) => !v.pmIds.includes(o.value))} placeholder="Add a Team Lead" />
             : <div className="text-[13.5px]">{v.tlIds.map(name).join(", ") || "None"}</div>}
+        </Field>
+        <Field label="Project Lead" info="The person who leads the work on this project day to day. Anyone can be it, often an employee who also logs hours here." hint={!canSetPm ? "Admin, Billing Manager, Sales or the project's PMs choose the Project Lead." : "They're added to the project, so they can log hours on it."}>
+          {canSetPm ? <Combobox value={lead} onChange={(x) => setF({ ...v, leadUserId: x ?? null,
+            // The previous lead stays on the project as an employee; the new one moves out of the employee list.
+            memberIds: [...new Set([...v.memberIds, ...(lead && lead !== x && !v.pmIds.includes(lead) && !v.tlIds.includes(lead) ? [lead] : [])])].filter((m: string) => m !== x) })} options={people} placeholder="Choose a Project Lead" clearable />
+            : <div className="text-[13.5px]">{lead ? name(lead) : "None"}</div>}
         </Field>
         <Field label="Employees" hint="They can log hours on this project."><MultiSelect value={v.memberIds} onChange={(x) => setF({ ...v, memberIds: x })} options={people.filter((o) => !v.tlIds.includes(o.value) && !v.pmIds.includes(o.value))} placeholder="Search and add people" /></Field>
         <ErrorNote error={act.err} />
@@ -911,7 +923,8 @@ function ProjectProperties({ p, money, moneyOn, amPm, canTeam, canStatus, pms, t
         <Prop icon={<Columns3 />} color="#7c3aed" label="Stage"><StageSelect project={p} onChange={refresh} disabled={!amPm} /></Prop>
         <Prop icon={<UserCog />} color="#2563eb" label="Project Manager"><People list={pms} empty="a PM" /></Prop>
         <Prop icon={<Users />} color="#0891b2" label="Team Leads"><People list={tls} empty="a TL" /></Prop>
-        <Prop icon={<Users />} color="#db2777" label="Employees"><People list={emps} empty="people" /></Prop>
+        <Prop icon={<UserCheck />} color="#9333ea" label="Project Lead"><People list={p.members.filter((m: any) => m.id === p.lead_user_id)} empty="a Project Lead" /></Prop>
+        <Prop icon={<Users />} color="#db2777" label="Employees"><People list={emps.filter((m: any) => m.id !== p.lead_user_id)} empty="people" /></Prop>
         <Prop icon={<CalendarDays />} color="#ea580c" label="Dates"><span className="font-medium">{fmtDate(p.start_date)}</span><span className="mx-1.5 text-[var(--muted)]">→</span><span className={cx("font-medium", !p.delivery_date && "text-[var(--muted)]")}>{p.delivery_date ? fmtDate(p.delivery_date) : "Due"}</span></Prop>
         <Prop icon={<Clock3 />} color="#0d9488" label="Hours">
           <span className="flex items-center gap-2"><b className="tabnum">{hrs(r.projectUsed)}</b>
