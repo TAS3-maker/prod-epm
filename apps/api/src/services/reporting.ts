@@ -35,16 +35,16 @@ export interface PersonStats {
 }
 
 /**
- * SQL test for "this person fills a daily sheet": plain employees only. That means every role they have logs hours
- * (time.own), so an Employee who is also a Team Lead, PM, manager, HR, sales or admin doesn't count, and they don't
- * lead or manage a team. Their access can still switch it off ("hidden"/"view"), or on ("edit", e.g. a TL who logs
- * hours). Only these people have expected hours, unfilled sheets and sheet reminders.
+ * SQL test for "this person fills a daily sheet", for any role (Employee, TL, PM, sales…): they have the timesheet page
+ * (a role that logs their own hours, time.own, or their access switched to "edit") and they are assigned to an active
+ * project in any way (member, TL or PM of it). Their access can switch it off ("hidden"/"view"). Only these people have expected hours, unfilled sheets
+ * and sheet reminders, and their sheets are the ones counted in sheet reporting.
  */
 export const fillsSheets = (u = "u") =>
   `((EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ${u}.id AND 'time.own' = ANY(r.permissions))
-     AND NOT EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ${u}.id AND NOT ('time.own' = ANY(r.permissions)))
-     AND NOT EXISTS (SELECT 1 FROM teams lt WHERE lt.lead_user_id = ${u}.id OR lt.manager_user_id = ${u}.id)
-     AND coalesce(${u}.permission_overrides->>'own_timesheet', '') NOT IN ('hidden','view')) OR ${u}.permission_overrides->>'own_timesheet' = 'edit')`;
+      OR ${u}.permission_overrides->>'own_timesheet' = 'edit')
+    AND coalesce(${u}.permission_overrides->>'own_timesheet', '') NOT IN ('hidden','view')
+    AND EXISTS (SELECT 1 FROM project_members pm JOIN projects pp ON pp.id = pm.project_id WHERE pm.user_id = ${u}.id AND pp.status = 'active'))`;
 
 export interface Scope { userIds?: string[]; teamId?: string | null; departmentId?: string | null; managerId?: string | null; includeInactive?: boolean }
 
