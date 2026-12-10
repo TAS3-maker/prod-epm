@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, RotateCcw, X } from "lucide-react";
+import { Download, Info, RotateCcw, X } from "lucide-react";
 import { SheetDays, type SheetDay } from "../components/SheetDays";
 import { formatMinutes } from "@eszy/shared";
 import { download, get, post, qs } from "../lib/api";
@@ -115,6 +115,21 @@ export function TimesheetManager() {
 
       {q.isLoading || !d || refiltering ? <ReportSkeleton /> : (
         <>
+          {!!d.left?.length && (() => {
+            const total = d.left.reduce((a: number, x: any) => a + x.minutes, 0);
+            const shown = d.left.slice(0, 5);
+            return (
+              <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-[#f2d3c6] bg-[#fdf3ef] px-4 py-3 text-[13px] dark:border-[#a03c17]/40 dark:bg-[#a03c17]/15">
+                <Info className="mt-0.5 size-4 shrink-0 text-[#a03c17]" />
+                <p>
+                  These totals include <b className="tabnum">{hrs(total)}</b> logged by {d.left.length === 1 ? "someone who has" : `${d.left.length} people who have`} since been deactivated:{" "}
+                  {shown.map((x: any, i: number) => <span key={x.user_id}>{i ? ", " : ""}<Link to={`/people/${x.user_id}?tab=timesheet`} className="font-semibold hover:underline">{x.name}</Link> <span className="tabnum">{hrs(x.minutes)}</span>{x.since ? <span className="text-[var(--muted)]"> (left {fmtDate(x.since)})</span> : null}</span>)}
+                  {d.left.length > shown.length ? ` and ${d.left.length - shown.length} more` : ""}.{" "}
+                  <span className="text-[var(--muted)]">They count because the work was done before they left. The old EPM leaves them out, so its totals are lower by this much.</span>
+                </p>
+              </div>
+            );
+          })()}
           <div className="mb-5 grid gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
             <Stat icon={false} label="Expected hours" value={hrs((st?.expected ?? 0) + (st?.leave ?? 0))} info="Working hours for the people in this filter after holidays, including days on leave (the old EPM's figure). Leave hours shows how much of it was approved leave." sub={`${st?.people ?? 0} people${st?.leave ? `, ${hrs(st.leave)} on leave` : ""}`} />
             <Stat icon={false} label="Actual hours" value={hrs(sum(() => true))} sub={`${(d.total ?? d.rows.length).toLocaleString()} entries`} info={who === "employees" ? "Everything employees logged, whatever its status. Switch to Everyone to add TLs, PMs and others." : "Everything logged, whatever its status."} />

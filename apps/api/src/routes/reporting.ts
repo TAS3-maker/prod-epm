@@ -143,6 +143,11 @@ reportingRouter.get("/reporting/entries", h(async (req, db, res) => {
     rows = (await db.query(`${SELECT} ${FROM} WHERE ${where} ORDER BY e.date DESC, u.name, e.id LIMIT ${xlsx ? 100000 : size} OFFSET ${xlsx ? 0 : page * size}`, args)).rows;
   }
   const total = (await db.query(`SELECT count(*)::int AS n ${FROM} WHERE ${where}`, args)).rows[0].n as number;
+  // Hours in these results by people who have since been deactivated: they count (they worked them), and the page
+  // says so, because other tools (like the old EPM) leave them out and their totals come out lower.
+  const left = (await db.query(
+    `SELECT u.id AS user_id, u.name, coalesce(u.last_working_day, u.inactive_from, u.deactivated_at::date) AS since, sum(e.minutes)::int AS minutes
+     ${FROM} WHERE ${where} AND u.status = 'disabled' GROUP BY u.id, u.name ORDER BY 4 DESC`, args)).rows;
   const sums = (await db.query(
     `SELECT CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END AS category, ${ENTRY_STATUS} AS status,
        -- The tag the hours were logged under (work type, or the internal project's tag), so new tags like Product-Lab get their own card.
@@ -195,7 +200,7 @@ reportingRouter.get("/reporting/entries", h(async (req, db, res) => {
     .filter((r: any) => r.minutes > 0).sort((x: any, y: any) => y.minutes - x.minutes).slice(0, 25)
     .map((r: any) => ({ key: r.key, label: r.label, minutes: r.minutes, billable: r.billable }));
   return {
-    from, to, rows, total, page, size, truncated: false, sums, days, day_total: dayTotal,
+    from, to, rows, total, page, size, truncated: false, sums, days, day_total: dayTotal, left,
     stats: { expected: (totals as any).expected ?? 0, unfilled_minutes: (totals as any).unfilled ?? 0, unfilled_sheets: totals.unfilled_sheets, leave: (totals as any).leave ?? 0, people: people.length, utilization: totals.utilization },
     groups: {
       person: top("person"), project: top("project"), client: top("client"), team: top("team"), activity: top("activity"),

@@ -259,9 +259,13 @@ describe("reporting", () => {
     try {
       const people = (await api("get", `/reporting/utilization?from=${d}&to=${d}`, owner)).body.people;
       expect(people.find((p: any) => p.user_id === emp.id)).toMatchObject({ expected: 510 });
+      // All timesheets says how much of its total is by people who have since left.
+      const y = lastWorkday(-1);
+      const left = (await api("get", `/reporting/entries?from=${y}&to=${y}&who=everyone`, owner)).body.left;
+      expect(left).toEqual([expect.objectContaining({ user_id: emp.id, name: "Ema Emp", since: lastWorkday(-1) })]);
       // Reports tag their name: anyone signed in can see who was deactivated and since when.
-      const left = (await api("get", "/users/deactivated", tl)).body;
-      expect(left).toEqual([expect.objectContaining({ id: emp.id, since: lastWorkday(-1) })]);
+      const gone = (await api("get", "/users/deactivated", tl)).body;
+      expect(gone).toEqual([expect.objectContaining({ id: emp.id, since: lastWorkday(-1) })]);
       await set("disabled", addDays(d, -1));
       const later = (await api("get", `/reporting/utilization?from=${d}&to=${d}`, owner)).body.people;
       expect(later.find((p: any) => p.user_id === emp.id)?.expected ?? 0).toBe(0);
