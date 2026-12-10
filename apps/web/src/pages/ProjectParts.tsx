@@ -51,46 +51,74 @@ export function ProjectPeople({ project: p, onChange }: { project: any; onChange
   const ids = (r: Role) => lists[r].map((m: any) => m.id);
   const current = (): Record<Role, string[]> => ({ pm: ids("pm"), tl: ids("tl"), member: ids("member") });
 
+  const users = useUsers();
+  const lead = p.lead_user_id ? p.members.find((m: any) => m.id === p.lead_user_id) ?? null : null;
+  const leadOpts = userOpts(users.data);
+  // One person per row, so a long name and the Deactivated tag both fit.
+  const personRow = (m: any, r: Role | "lead") => (
+    <div key={m.id} className="group relative flex min-w-0 items-center gap-2.5 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-2 py-1.5 hover:border-[var(--brand)]/50">
+      <Avatar id={m.id} name={m.name} hasPhoto={m.has_photo} size={30} />
+      {/* The name gets the whole width; the Deactivated tag sits under it. */}
+      <span className="min-w-0 flex-1">
+        <Link to={`/people/${m.id}`} title={m.name} className="block truncate text-[13px] font-semibold hover:underline">{m.name}</Link>
+        <span className="-ml-1.5 block leading-none empty:hidden"><DeactivatedTag id={m.id} /></span>
+      </span>
+      {m.id === p.pm_user_id && r === "pm" && pms.length > 1 && <span className="shrink-0 rounded bg-[var(--brand-soft)] px-1 text-[10.5px] font-bold text-[var(--brand)]">Main</span>}
+      {r !== "lead" && canEdit[r] && (
+        <button aria-label={`Remove ${m.name}`} onClick={async () => {
+          if (await confirm({ title: `Remove ${m.name} from ${ROLE[r].title.toLowerCase()}?`, body: r === "member" ? "They won't be able to log hours on this project." : "They stay on the project as an employee.", confirm: "Remove", danger: true }) === false) return;
+          const next = current();
+          next[r] = next[r].filter((x) => x !== m.id);
+          if (r !== "member") next.member = [...next.member, m.id];
+          await save(next, `${m.name} removed`);
+        }} className="grid size-6 shrink-0 place-items-center rounded-full text-[var(--muted)] opacity-0 hover:bg-[var(--card)] hover:text-[#9c3a19] group-hover:opacity-100 focus:opacity-100">
+          <X className="size-3.5" />
+        </button>
+      )}
+    </div>
+  );
+  const section = (r: Role, wide = false) => {
+    const list = r === "member" ? lists.member.filter((m: any) => m.id !== p.lead_user_id) : lists[r];
+    return (
+      <section key={r} className="min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--card)]">
+        <header className="flex items-center justify-between border-b border-[var(--line)] px-5 py-3.5">
+          <div>
+            <h3 className="text-[13.5px] font-bold">{ROLE[r].title}</h3>
+            <p className="text-[12.5px] text-[var(--muted)]">{list.length ? `${list.length} ${list.length === 1 ? "person" : "people"}` : ROLE[r].empty}</p>
+          </div>
+          {canEdit[r] && (
+            <button aria-label={ROLE[r].add} title={ROLE[r].add} onClick={() => setAdding(r)}
+              className="grid size-9 place-items-center rounded-full text-[var(--brand)] hover:bg-[var(--brand-soft)]"><Plus className="size-5" /></button>
+          )}
+        </header>
+        <div className={cx("grid gap-2 p-3", wide && "max-h-[520px] overflow-y-auto scrollbar-thin sm:grid-cols-2")}>
+          {list.map((m: any) => personRow(m, r))}
+          {!list.length && (canEdit[r] ? <button onClick={() => setAdding(r)} className="justify-self-start px-2 py-1 text-[13px] font-semibold text-[var(--brand)] hover:underline">{ROLE[r].add}</button> : <p className="px-2 py-1 text-[13px] text-[var(--muted)]">None yet</p>)}
+        </div>
+      </section>
+    );
+  };
+
   return (
     <>
-      <div className="grid items-start gap-4 md:grid-cols-3 [&>*]:min-w-0">
-        {(["pm", "tl", "member"] as Role[]).map((r) => (
-          <section key={r} className="min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--card)]">
-            <header className="flex items-center justify-between border-b border-[var(--line)] px-5 py-3.5">
-              <div>
-                <h3 className="text-[13.5px] font-bold">{ROLE[r].title}</h3>
-                <p className="text-[12.5px] text-[var(--muted)]">{lists[r].length ? `${lists[r].length} ${lists[r].length === 1 ? "person" : "people"}` : ROLE[r].empty}</p>
-              </div>
-              {canEdit[r] && (
-                <button aria-label={ROLE[r].add} title={ROLE[r].add} onClick={() => setAdding(r)}
-                  className="grid size-9 place-items-center rounded-full text-[var(--brand)] hover:bg-[var(--brand-soft)]"><Plus className="size-5" /></button>
-              )}
+      {/* PMs, Team Leads and the Project Lead stacked on the left; employees, usually many, get the wide column. */}
+      <div className="grid items-start gap-4 lg:grid-cols-3 [&>*]:min-w-0">
+        <div className="grid gap-4">
+          {(["pm", "tl"] as Role[]).map((r) => section(r))}
+          <section className="min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--card)]">
+            <header className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-5 py-3.5">
+              <div><h3 className="text-[13.5px] font-bold">Project Lead</h3><p className="text-[12.5px] text-[var(--muted)]">Leads the work day to day</p></div>
             </header>
-            <div className="scrollbar-thin flex max-h-[320px] min-h-[88px] flex-wrap content-start gap-2 overflow-y-auto p-4">
-              {lists[r].map((m: any) => (
-                <span key={m.id} className="group relative">
-                  <Link to={`/people/${m.id}`} title={`${m.name}${m.id === p.pm_user_id && r === "pm" ? " (main PM)" : ""}`} className="flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--bg)] py-1 pl-1 pr-3 text-[13px] font-semibold hover:border-[var(--brand)]/50">
-                    <Avatar id={m.id} name={m.name} hasPhoto={m.has_photo} size={30} />
-                    <span className="max-w-36 truncate">{m.name}</span><DeactivatedTag id={m.id} />
-                    {m.id === p.pm_user_id && r === "pm" && pms.length > 1 && <span className="rounded bg-[var(--brand-soft)] px-1 text-[10.5px] font-bold text-[var(--brand)]">Main</span>}
-                  </Link>
-                  {canEdit[r] && (
-                    <button aria-label={`Remove ${m.name}`} onClick={async () => {
-                      if (await confirm({ title: `Remove ${m.name} from ${ROLE[r].title.toLowerCase()}?`, body: r === "member" ? "They won't be able to log hours on this project." : "They stay on the project as an employee.", confirm: "Remove", danger: true }) === false) return;
-                      const next = current();
-                      next[r] = next[r].filter((x) => x !== m.id);
-                      if (r !== "member") next.member = [...next.member, m.id];
-                      await save(next, `${m.name} removed`);
-                    }} className="absolute -right-1 -top-1 hidden size-5 place-items-center rounded-full border border-[var(--line)] bg-[var(--card)] text-[var(--muted)] shadow-sm hover:text-[#9c3a19] group-hover:grid group-focus-within:grid">
-                      <X className="size-3" />
-                    </button>
-                  )}
-                </span>
-              ))}
-              {!lists[r].length && canEdit[r] && <button onClick={() => setAdding(r)} className="text-[13px] font-semibold text-[var(--brand)] hover:underline">{ROLE[r].add}</button>}
+            <div className="p-3">
+              {canEdit.pm
+                ? <Combobox value={p.lead_user_id ?? null} onChange={async (x) => { if (await act.run(() => put(`/projects/${p.id}/members`, { memberIds: ids("member").filter((m) => m !== x), leadUserId: x ?? null }), x ? "Project Lead set" : "Project Lead removed")) onChange(); }}
+                    options={leadOpts} placeholder="Choose a Project Lead" />
+                : lead ? personRow(lead, "lead") : <p className="px-2 py-1 text-[13px] text-[var(--muted)]">None yet</p>}
+              {canEdit.pm && lead && <div className="mt-2">{personRow(lead, "lead")}</div>}
             </div>
           </section>
-        ))}
+        </div>
+        <div className="lg:col-span-2">{section("member", true)}</div>
       </div>
       <ErrorNote error={act.err} />
       <AddPeopleModal role={adding} project={p} taken={current()} teamOnly={tlOnly ? meId : null} onClose={() => setAdding(null)} onSave={async (picked) => {
@@ -534,7 +562,9 @@ export function ProjectCommentsPanel({ project: p }: { project: any }) {
   // Replying to a sheet or change tags the person it's about, so it reaches their Inbox.
   const startReply = (a: any) => { setReplyTo(a); if (a.tag) { setComment(`@${a.tag.name} `); setMentionIds([a.tag.id]); } };
   const act = useAction();
-  const q = useQuery({ queryKey: ["activity", p.id, about || null, about ? 500 : 200], queryFn: () => get<any[]>(`/projects/${p.id}/activity?limit=${about ? 500 : 200}${about ? `&taskId=${about}` : ""}`), placeholderData: (prev: any) => prev });
+  const [range, setRange] = useState<Range>(ANY_RANGE);
+  const dates = range.from ? `&from=${range.from}&to=${range.to}` : "";
+  const q = useQuery({ queryKey: ["activity", p.id, about || null, about || range.from ? 500 : 200, range.from, range.to], queryFn: () => get<any[]>(`/projects/${p.id}/activity?limit=${about || range.from ? 500 : 200}${about ? `&taskId=${about}` : ""}${dates}`), placeholderData: (prev: any) => prev });
   // Picking a task in "About" narrows the panel to that task: its comments, and the sheet entries people logged on
   // it (hours, date and what they wrote), so the task's whole story is in one place.
   const task = about ? p.tasks.find((t: any) => t.id === about) : null;
@@ -581,6 +611,10 @@ export function ProjectCommentsPanel({ project: p }: { project: any }) {
       </header>
       <div className="border-b border-[var(--line)] px-3 py-2">
         <Segmented<"all" | "comments" | "sheets" | "changes"> value={kind} onChange={setKind} options={[{ id: "all", label: "All" }, { id: "comments", label: "Comments" }, { id: "sheets", label: "Sheets" }, { id: "changes", label: "Changes" }]} />
+        <div className="mt-2 flex items-center gap-2">
+          <DateRange value={range} onChange={setRange} allowAll />
+          {range.from && <button type="button" onClick={() => setRange(ANY_RANGE)} className="text-[12px] font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]">Clear</button>}
+        </div>
       </div>
       {task && (
         <div className="flex items-center gap-2 border-b border-[var(--line)] bg-[var(--brand-soft)]/50 px-4 py-2 text-[12.5px]">
