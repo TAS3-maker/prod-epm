@@ -287,9 +287,11 @@ async function main() {
         if (!sh) {
           const st = statusMap(String(s.status ?? e.status ?? ""));
           const row = (await pgc.query(
-            `INSERT INTO sheets (tenant_id, user_id, date, status, submitted_at, decided_by, decided_at) VALUES ($1,$2,$3,$4, CASE WHEN $4 <> 'draft' THEN now() END, $5, CASE WHEN $4 IN ('approved','rejected') THEN now() END)
+            // Keep when it was filled and decided in the old EPM (its created/updated times), so the activity timeline is in order.
+            `INSERT INTO sheets (tenant_id, user_id, date, status, submitted_at, decided_by, decided_at)
+             VALUES ($1,$2,$3,$4, CASE WHEN $4 <> 'draft' THEN coalesce($6::timestamptz, now()) END, $5, CASE WHEN $4 IN ('approved','rejected') THEN coalesce($7::timestamptz, $6::timestamptz, now()) END)
              ON CONFLICT (user_id, date) DO UPDATE SET status = EXCLUDED.status RETURNING id, status`,
-            [tid, uid, date, st, userMap.get(Number(s.approve_rejected_by)) ?? null],
+            [tid, uid, date, st, userMap.get(Number(s.approve_rejected_by)) ?? null, s.created_at ?? null, s.updated_at ?? null],
           )).rows[0];
           sh = { id: row.id, status: row.status };
           sheetIds.set(key, sh);

@@ -221,7 +221,9 @@ timeRouter.patch("/approvals/entries/:id", h(async (req, db) => {
     await db.query("DELETE FROM time_allocations WHERE entry_id = $1", [id]);
     await allocateEntry(db, row);
   }
-  await auditChange(db, req, "entry.update", "time_entries", id, before);
+  // projectId and taskId put the change on the project's (and task's) activity timeline.
+  const person = (await db.query("SELECT name FROM users WHERE id = $1", [e.owner])).rows[0]?.name;
+  await auditChange(db, req, "entry.update", "time_entries", id, before, { projectId: e.project_id, taskId: e.task_id, date: sheet.date, person });
   await notify(db, [e.owner], { kind: "sheet.edited", title: `An entry on your sheet for ${sheet.date} was changed by your approver`, link: `/sheet?date=${sheet.date}` });
   return row;
 }));
