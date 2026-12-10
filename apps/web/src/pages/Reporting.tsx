@@ -8,7 +8,7 @@ import { download, get, qs } from "../lib/api";
 import { useSession } from "../lib/session";
 import { pct, useDepartments, useTeams } from "../lib/hooks";
 import { BarChart, CATS, SplitBar } from "../components/Charts";
-import { AttendanceGrid, AttendanceLegend, HourCards, KIND_NOTE, expectedHours, tagTotals } from "../components/Timesheets";
+import { AttendanceGrid, AttendanceLegend, HourCards, KIND_NOTE, LeftNote, expectedHours, tagTotals } from "../components/Timesheets";
 import {
   Button, Card, DataTable, DateRange, Input, PageHeader, Pill, Progress, Segmented, Select, Spinner, Stat, StatGrid, Tabs, useView, fmtDate, hrs, iso, useRange, type Column, type Range,
 } from "../components/ui";
@@ -100,6 +100,7 @@ function TeamReporting() {
       <ScopeFilters range={range} setRange={setRange} team={team} setTeam={setTeam} dept={dept} setDept={setDept} />
       {q.isLoading || !d ? <Spinner /> : (
         <>
+          <LeftNote left={d.left} />
           <HourCards s={d.totals} />
           <Card title="Working hours per day" sub="Expected vs logged, approved and waiting" className="mb-6">
             {trend.data && <BarChart title="" data={trend.data.days.filter((x: any) => x.expected || x.logged)} x={(x) => fmtDate(x.date, { day: "numeric", month: "short" })} height={210}
@@ -146,6 +147,7 @@ function SheetReporting() {
       <ScopeFilters range={range} setRange={setRange} team={team} setTeam={setTeam} dept={dept} setDept={setDept} />
       {q.isLoading || !d ? <Spinner /> : (
         <>
+          <LeftNote left={d.left} />
           <StatGrid cols={5}>
             <Stat label="Total expected hours" value={hrs(expectedHours(d.totals))} sub={`${d.totals.people} people${d.totals.leave ? `, ${hrs(d.totals.leave)} on leave` : ""}`} />
             {/* One card per tag the approved hours were logged under, so a new tag like Product-Lab gets its own. */}
