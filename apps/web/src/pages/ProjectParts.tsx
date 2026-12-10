@@ -1,4 +1,5 @@
 import { RichEditor, htmlToMd, plainText } from "../components/RichEditor";
+import { DeactivatedTag } from "../components/Deactivated";
 import { phrase } from "../components/ActivityLog";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -70,7 +71,7 @@ export function ProjectPeople({ project: p, onChange }: { project: any; onChange
                 <span key={m.id} className="group relative">
                   <Link to={`/people/${m.id}`} title={`${m.name}${m.id === p.pm_user_id && r === "pm" ? " (main PM)" : ""}`} className="flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--bg)] py-1 pl-1 pr-3 text-[13px] font-semibold hover:border-[var(--brand)]/50">
                     <Avatar id={m.id} name={m.name} hasPhoto={m.has_photo} size={30} />
-                    <span className="max-w-36 truncate">{m.name}</span>
+                    <span className="max-w-36 truncate">{m.name}</span><DeactivatedTag id={m.id} />
                     {m.id === p.pm_user_id && r === "pm" && pms.length > 1 && <span className="rounded bg-[var(--brand-soft)] px-1 text-[10.5px] font-bold text-[var(--brand)]">Main</span>}
                   </Link>
                   {canEdit[r] && (
