@@ -23,6 +23,23 @@ rand() { openssl rand -base64 64 | tr -dc 'A-Za-z0-9' | cut -c1-"${1:-48}"; }
 envget() { grep -E "^$1=" .env | head -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'; }
 compose() { docker compose "$@"; }
 
+# Start the new containers. Docker sometimes trips over a half-replaced container from an earlier run
+# ("The container name ... is already in use"): then remove the app containers (never the database) and start again.
+# Database changes. The migrate container sits in the "tools" profile, so "up --build" never rebuilds it: build it
+# from the current code first, or it keeps running the migrations it was built with and reports "up to date".
+migrate() {
+  compose build migrate
+  compose run --rm migrate
+}
+
+up() {
+  compose up -d --build && return 0
+  say "Clearing old app containers and starting again"
+  compose rm -sf api worker web >/dev/null 2>&1 || true
+  docker ps -a --format '{{.Names}}' | grep -E '_eszy-(api|worker|web)-[0-9]+$' | xargs -r docker rm -f >/dev/null 2>&1 || true
+  compose up -d --build
+}
+
 health() {
   for _ in $(seq 1 40); do
     if curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then echo "eszy answers on 127.0.0.1:$PORT"; return 0; fi
@@ -160,9 +177,9 @@ services:
     ports: !override ["127.0.0.1:$PORT:80"]
 YML
   say "3/5 Building and starting (first time takes a few minutes)"
-  compose up -d --build
+  up
   say "4/5 Database"
-  compose run --rm migrate
+  migrate
   health
   say "5/5 Apache site for $domain"
   apache_site "$domain" || true
@@ -175,8 +192,8 @@ cmd_update() {
   [ -f .env ] || die "Not installed yet. Run: $0 install <domain>"
   say "Backup first"; backup
   say "Pulling"; git pull --ff-only
-  say "Rebuilding"; compose up -d --build
-  say "Database"; compose run --rm migrate
+  say "Rebuilding"; up
+  say "Database"; migrate
   health
   docker image prune -f >/dev/null
   echo "Updated to $(git log --oneline -1)"

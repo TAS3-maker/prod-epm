@@ -330,7 +330,7 @@ The default target is AWS Mumbai (`ap-south-1`): RDS PostgreSQL 16, ElastiCache 
 
 1. **DNS:** point `eszy.com`, `www.eszy.com` and `*.eszy.com` at the load balancer.
 2. **Environment:** `cp .env.example .env`. Fill in the secrets (`openssl rand -base64 48` for `JWT_SECRET` and `APP_ENCRYPTION_KEY`), the database URLs, and set `POSTGRES_OWNER_PASSWORD` / `POSTGRES_APP_PASSWORD` for compose.
-3. **Start:** `docker compose up -d --build`, then `docker compose run --rm migrate` (applies migrations and seeds plans and the console login).
+3. **Start:** `docker compose up -d --build`, then `docker compose run --rm --build migrate` (applies migrations and seeds plans and the console login).
 4. **Payments:** in the console under Payment keys, paste the Razorpay and Stripe keys. Add the webhook URLs it shows in each provider's dashboard:
    - Razorpay events: `subscription.*`
    - Stripe events: `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.deleted`
