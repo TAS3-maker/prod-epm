@@ -46,6 +46,12 @@ export const fillsSheets = (u = "u") =>
     AND coalesce(${u}.permission_overrides->>'own_timesheet', '') NOT IN ('hidden','view')
     AND EXISTS (SELECT 1 FROM project_members pm JOIN projects pp ON pp.id = pm.project_id WHERE pm.user_id = ${u}.id AND pp.status = 'active'))`;
 
+/**
+ * An entry's own status: approved or sent back one by one (entry review, and how the old EPM kept every entry), else
+ * its day's. A day can be partly approved; reports count each entry by this, the way the old EPM did.
+ */
+export const ENTRY_STATUS = "(CASE WHEN s.status <> 'draft' AND e.review IN ('approved','rejected') THEN e.review ELSE s.status END)";
+
 export interface Scope { userIds?: string[]; teamId?: string | null; departmentId?: string | null; managerId?: string | null; includeInactive?: boolean }
 
 export async function peopleInScope(db: Db, scope: Scope) {
@@ -77,7 +83,7 @@ export async function timesheetStats(db: Db, s: CompanySettings, from: string, t
   const wfh = new Map((await db.query("SELECT user_id, date, kind, minutes FROM wfh_requests WHERE status = 'approved' AND user_id = ANY($1) AND date BETWEEN $2 AND $3", [ids, from, to])).rows.map((w: any) => [`${w.user_id}|${w.date}`, w]));
   const sheets = new Map((await db.query("SELECT id, user_id, date, status FROM sheets WHERE user_id = ANY($1) AND date BETWEEN $2 AND $3", [ids, from, to])).rows.map((r: any) => [`${r.user_id}|${r.date}`, r]));
   const entries = (await db.query(
-    `SELECT e.user_id, e.date, s.status, CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END AS category,
+    `SELECT e.user_id, e.date, ${ENTRY_STATUS} AS status, CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END AS category,
        sum(e.minutes)::int AS minutes, coalesce(sum(e.minutes) FILTER (WHERE e.offline), 0)::int AS offline,
        coalesce(sum(e.minutes) FILTER (WHERE ${REFUNDED}), 0)::int AS refunded, coalesce(sum(e.minutes) FILTER (WHERE ${CANCELLED}), 0)::int AS cancelled
      FROM time_entries e JOIN sheets s ON s.id = e.sheet_id JOIN projects p ON p.id = e.project_id LEFT JOIN activity_types a ON a.id = e.activity_type_id

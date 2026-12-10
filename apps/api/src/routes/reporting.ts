@@ -6,7 +6,7 @@ import { forbidden, notFound } from "../lib/errors.ts";
 import { getSettings } from "../lib/settings.ts";
 import { addDays, periodBounds, todayIn } from "../lib/dates.ts";
 import ExcelJS from "exceljs";
-import { byTeam, fillsSheets, sumStats, timesheetStats, type Scope } from "../services/reporting.ts";
+import { ENTRY_STATUS, byTeam, fillsSheets, sumStats, timesheetStats, type Scope } from "../services/reporting.ts";
 
 /** Timesheet reporting carried over from the old EPM: team and sheet reporting, attendance, the master report, unfilled sheets and per-person reports. */
 export const reportingRouter = Router();
@@ -104,7 +104,7 @@ reportingRouter.get("/reporting/entries", h(async (req, db, res) => {
     "e.date BETWEEN $1 AND $2",
     "($3::uuid[] IS NULL OR e.user_id = ANY($3))", "($4::uuid IS NULL OR u.team_id = $4)", "($5::uuid IS NULL OR u.department_id = $5)",
     "($6::uuid IS NULL OR u.id IN (SELECT reports_under($6)) OR u.id = $6)",
-    "($7::uuid IS NULL OR e.project_id = $7)", "($8::uuid IS NULL OR p.client_id = $8)", "($9::text IS NULL OR s.status = $9)",
+    "($7::uuid IS NULL OR e.project_id = $7)", "($8::uuid IS NULL OR p.client_id = $8)", `($9::text IS NULL OR ${ENTRY_STATUS} = $9)`,
     "($10::uuid IS NULL OR e.activity_type_id = $10)",
     "($11::text IS NULL OR (CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END) = $11)",
     "($12::text IS NULL OR e.description ILIKE $12 OR p.name ILIKE $12 OR u.name ILIKE $12 OR c.name ILIKE $12)",
@@ -144,7 +144,7 @@ reportingRouter.get("/reporting/entries", h(async (req, db, res) => {
   }
   const total = (await db.query(`SELECT count(*)::int AS n ${FROM} WHERE ${where}`, args)).rows[0].n as number;
   const sums = (await db.query(
-    `SELECT CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END AS category, s.status,
+    `SELECT CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END AS category, ${ENTRY_STATUS} AS status,
        -- The tag the hours were logged under (work type, or the internal project's tag), so new tags like Product-Lab get their own card.
        CASE WHEN a.name IS NOT NULL THEN a.name WHEN e.category = 'no_work' THEN 'No Work' WHEN p.is_internal THEN coalesce(nullif(p.internal_tag, ''), 'In-House')
          WHEN e.category = 'inhouse' THEN 'In-House' ELSE 'Billable' END AS tag,
@@ -184,9 +184,9 @@ reportingRouter.get("/reporting/entries", h(async (req, db, res) => {
        coalesce(u.name, p.name, c.name, CASE WHEN GROUPING(t.id) = 0 THEN coalesce(t.name, 'No team') END,
          CASE WHEN GROUPING(a.id) = 0 THEN coalesce(a.name, 'No work type') END) AS label,
        e.date, sum(e.minutes)::int AS minutes,
-       sum(e.minutes) FILTER (WHERE s.status = 'approved' AND ${KIND} = 'billable')::int AS billable,
+       sum(e.minutes) FILTER (WHERE ${ENTRY_STATUS} = 'approved' AND ${KIND} = 'billable')::int AS billable,
        coalesce(sum(e.minutes) FILTER (WHERE NOT p.is_internal), 0)::int AS client_minutes,
-       sum(e.minutes) FILTER (WHERE NOT p.is_internal AND s.status = 'approved' AND ${KIND} = 'billable')::int AS client_billable
+       sum(e.minutes) FILTER (WHERE NOT p.is_internal AND ${ENTRY_STATUS} = 'approved' AND ${KIND} = 'billable')::int AS client_billable
      ${FROM} WHERE ${where}
      GROUP BY GROUPING SETS ((u.id, u.name), (p.id, p.name), (c.id, c.name), (t.id, t.name), (a.id, a.name), (e.date))`, args)).rows;
   // Clients count only client projects: in-house, Product-Lab and no-work projects are the company's own work.
