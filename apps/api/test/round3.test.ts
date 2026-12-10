@@ -10,7 +10,7 @@ const app = createApp();
 const today = todayIn("Asia/Kolkata");
 const T = "round3";
 type Who = { token: string; id: string };
-const api = (m: "get" | "post" | "put" | "delete", path: string, who?: Who) => {
+const api = (m: "get" | "post" | "put" | "patch" | "delete", path: string, who?: Who) => {
   const r = request(app)[m](`/api/v1${path}`).set("X-Tenant", T);
   return who ? r.set("Authorization", `Bearer ${who.token}`) : r;
 };
@@ -178,6 +178,31 @@ describe("reporting", () => {
       expect((await who("&who=everyone")).has(tl.id)).toBe(true);
       expect((await who(`&userId=${tl.id}`)).has(tl.id)).toBe(true);
     } finally { await sw(null); }
+  });
+  it("lets an approver change an entry and send an approved sheet back", async () => {
+    const d = lastWorkday(-1);
+    const sheet = (await api("get", `/approvals/sheets?status=approved&from=${d}&to=${d}`, owner)).body.find((s: any) => s.user_id === emp.id);
+    const e = sheet.entries.find((x: any) => x.minutes === 60);
+    // The company default lets only an Admin change approved sheets: the TL can't.
+    expect((await api("patch", `/approvals/entries/${e.id}`, tl).send({ minutes: 90 })).status).toBe(403);
+    const ch = await api("patch", `/approvals/entries/${e.id}`, owner).send({ minutes: 90, description: "Waited for the client's reply" });
+    expect(ch.status, JSON.stringify(ch.body)).toBe(200);
+    expect(ch.body).toMatchObject({ minutes: 90, description: "Waited for the client's reply" });
+    const me = (await api("get", `/reporting/utilization?from=${d}&to=${d}`, owner)).body.people.find((p: any) => p.user_id === emp.id);
+    expect(me).toMatchObject({ approved: 540, no_work: 90 });
+    // Sending the approved day back takes its hours out of the approved totals until it's approved again.
+    await api("post", "/approvals/sheets/bulk", owner).send({ ids: [sheet.id], action: "reject", note: "Split the waiting time by project" }).expect(200);
+    const back = (await api("get", `/reporting/utilization?from=${d}&to=${d}`, owner)).body.people.find((p: any) => p.user_id === emp.id);
+    expect(back).toMatchObject({ approved: 0 });
+    expect((await api("get", `/sheets/day?date=${d}`, emp)).body.sheet.status).toBe("rejected");
+    // Back as it was for the tests below.
+    await api("patch", `/approvals/entries/${e.id}`, owner).send({ minutes: 60 }).expect(409);
+    const re = await api("post", "/sheets/day/submit", emp).send({ date: d });
+    expect(re.status, JSON.stringify(re.body)).toBe(200);
+    await api("patch", `/approvals/entries/${e.id}`, owner).send({ minutes: 60 }).expect(200);
+    // Submitted again, the day waits for the approver (it doesn't approve itself from the old approvals).
+    expect((await api("get", `/sheets/day?date=${d}`, emp)).body.sheet.status).toBe("submitted");
+    await api("post", `/approvals/sheets/${sheet.id}/approve`, owner).expect(200);
   });
   it("counts a short leave as a few hours off the day", async () => {
     const types = (await api("get", "/leave/types", emp)).body as any[];
