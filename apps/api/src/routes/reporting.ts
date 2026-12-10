@@ -6,7 +6,7 @@ import { forbidden, notFound } from "../lib/errors.ts";
 import { getSettings } from "../lib/settings.ts";
 import { addDays, periodBounds, todayIn } from "../lib/dates.ts";
 import ExcelJS from "exceljs";
-import { ENTRY_STATUS, byTeam, fillsSheets, sumStats, timesheetStats, type Scope } from "../services/reporting.ts";
+import { ENTRY_STATUS, entryStatus, byTeam, fillsSheets, sumStats, timesheetStats, type Scope } from "../services/reporting.ts";
 
 /** Timesheet reporting carried over from the old EPM: team and sheet reporting, attendance, the master report, unfilled sheets and per-person reports. */
 export const reportingRouter = Router();
@@ -421,9 +421,9 @@ reportingRouter.get("/reporting/person/:id/role", h(async (req, db) => {
        WHERE p.status <> 'ended' AND (p.pm_user_id = $1 OR m.user_id IS NOT NULL) GROUP BY p.id),
      hrs AS (
        SELECT e.project_id, sum(e.minutes)::int AS minutes,
-         coalesce(sum(e.minutes) FILTER (WHERE sh.status = 'approved'),0)::int AS approved,
-         coalesce(sum(e.minutes) FILTER (WHERE sh.status = 'submitted'),0)::int AS waiting,
-         coalesce(sum(e.minutes) FILTER (WHERE sh.status = 'approved' AND ${CAT} = 'billable'),0)::int AS billable,
+         coalesce(sum(e.minutes) FILTER (WHERE ${entryStatus("sh")} = 'approved'),0)::int AS approved,
+         coalesce(sum(e.minutes) FILTER (WHERE ${entryStatus("sh")} = 'submitted'),0)::int AS waiting,
+         coalesce(sum(e.minutes) FILTER (WHERE ${entryStatus("sh")} = 'approved' AND ${CAT} = 'billable'),0)::int AS billable,
          count(DISTINCT e.user_id)::int AS people_logged
        FROM time_entries e JOIN sheets sh ON sh.id = e.sheet_id JOIN projects p ON p.id = e.project_id LEFT JOIN activity_types a ON a.id = e.activity_type_id
        WHERE e.project_id IN (SELECT id FROM mine) AND e.date BETWEEN $2 AND $3 GROUP BY 1),
@@ -444,7 +444,7 @@ reportingRouter.get("/reporting/person/:id/role", h(async (req, db) => {
     const worked = projects.filter((p: any) => p.minutes > 0);
     // Who logged the hours on their projects in these dates.
     const people = (await db.query(
-      `SELECT u.id AS user_id, u.name, u.designation, sum(e.minutes)::int AS minutes, coalesce(sum(e.minutes) FILTER (WHERE sh.status = 'approved'),0)::int AS approved,
+      `SELECT u.id AS user_id, u.name, u.designation, sum(e.minutes)::int AS minutes, coalesce(sum(e.minutes) FILTER (WHERE ${entryStatus("sh")} = 'approved'),0)::int AS approved,
          count(DISTINCT e.project_id)::int AS projects
        FROM time_entries e JOIN sheets sh ON sh.id = e.sheet_id JOIN users u ON u.id = e.user_id
        WHERE e.project_id = ANY($1) AND e.date BETWEEN $2 AND $3 GROUP BY u.id ORDER BY minutes DESC LIMIT 50`, [worked.map((p: any) => p.id), from, to])).rows;

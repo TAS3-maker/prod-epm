@@ -1,4 +1,5 @@
 import type { Db } from "../../../../packages/db/src/index.ts";
+import { ENTRY_STATUS } from "./reporting.ts";
 
 /**
  * Rate rules:
@@ -12,10 +13,10 @@ export const PROJECT_RATES_SQL = `
   WITH rev AS (
     SELECT project_id, sum(subtotal_minor) AS revenue FROM invoices WHERE status IN ('unpaid','partially_paid','paid') GROUP BY project_id
   ), hrs AS (
-    SELECT e.project_id, sum(e.minutes) AS minutes FROM time_entries e JOIN sheets s ON s.id = e.sheet_id AND s.status = 'approved' GROUP BY e.project_id
+    SELECT e.project_id, sum(e.minutes) AS minutes FROM time_entries e JOIN sheets s ON s.id = e.sheet_id AND ${ENTRY_STATUS} = 'approved' GROUP BY e.project_id
   ), cost AS (
     SELECT e.project_id, sum(e.minutes * coalesce(u.cost_per_hour_minor,0) / 60.0) AS labour FROM time_entries e
-      JOIN sheets s ON s.id = e.sheet_id AND s.status = 'approved' JOIN users u ON u.id = e.user_id GROUP BY e.project_id
+      JOIN sheets s ON s.id = e.sheet_id AND ${ENTRY_STATUS} = 'approved' JOIN users u ON u.id = e.user_id GROUP BY e.project_id
   ), exp AS (SELECT project_id, sum(amount_minor) AS expenses FROM expenses WHERE project_id IS NOT NULL GROUP BY project_id)
   SELECT p.id AS project_id, p.name, p.client_id, p.type, p.billing_type, p.status,
     coalesce(rev.revenue,0)::bigint AS revenue_minor, coalesce(hrs.minutes,0)::int AS minutes,
@@ -47,7 +48,7 @@ export async function peopleStats(db: Db, from: string, to: string, userIds?: st
      ent AS (
        SELECT e.user_id, e.project_id, e.minutes, e.date,
          coalesce((SELECT sum(a.minutes) FROM time_allocations a JOIN billing_lines bl ON bl.id = a.billing_line_id WHERE a.entry_id = e.id AND bl.amount_minor = 0),0) AS free_minutes
-       FROM time_entries e JOIN sheets s ON s.id = e.sheet_id AND s.status = 'approved'
+       FROM time_entries e JOIN sheets s ON s.id = e.sheet_id AND ${ENTRY_STATUS} = 'approved'
        WHERE e.date BETWEEN $1 AND $2 AND ($3::uuid[] IS NULL OR e.user_id = ANY($3))
      )
      SELECT u.id AS user_id, u.name, u.team_id,
