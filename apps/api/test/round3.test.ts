@@ -147,6 +147,17 @@ describe("reporting", () => {
     expect(o.projects.map((x: any) => x.name).sort()).toEqual(["Internal", "Store"]);
     expect(o.stats.billable).toBe(300);
   });
+  it("lists employees' timesheets only, unless Everyone is picked or the person is picked by name", async () => {
+    const d = lastWorkday(-1);
+    const save = await api("put", "/sheets/day", tl).send({ date: d, entries: [{ projectId: ids.internal, minutes: 120, description: "Code review" }] });
+    expect(save.status, JSON.stringify(save.body)).toBe(200);
+    const who = async (extra: string) => new Set(((await api("get", `/reporting/entries?from=${d}&to=${d}${extra}`, owner)).body.rows as any[]).map((r) => r.user_id));
+    const employees = await who("");
+    expect(employees.has(emp.id)).toBe(true);
+    expect(employees.has(tl.id)).toBe(false);
+    expect((await who("&who=everyone")).has(tl.id)).toBe(true);
+    expect((await who(`&userId=${tl.id}`)).has(tl.id)).toBe(true);
+  });
   it("counts a short leave as a few hours off the day", async () => {
     const types = (await api("get", "/leave/types", emp)).body as any[];
     const d = lastWorkday(-2);

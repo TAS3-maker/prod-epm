@@ -6,7 +6,7 @@ import { forbidden, notFound } from "../lib/errors.ts";
 import { getSettings } from "../lib/settings.ts";
 import { addDays, periodBounds, todayIn } from "../lib/dates.ts";
 import ExcelJS from "exceljs";
-import { byTeam, sumStats, timesheetStats, type Scope } from "../services/reporting.ts";
+import { byTeam, fillsSheets, sumStats, timesheetStats, type Scope } from "../services/reporting.ts";
 
 /** Timesheet reporting carried over from the old EPM: team and sheet reporting, attendance, the master report, unfilled sheets and per-person reports. */
 export const reportingRouter = Router();
@@ -21,6 +21,8 @@ const filters = z.object({
   invoiceState: z.enum(["refunded", "cancelled", "invoiced", "not_invoiced"]).optional(),
   page: z.coerce.number().int().min(0).optional(), size: z.coerce.number().int().min(10).max(500).optional(),
   group: z.enum(["day"]).optional(),
+  // Timesheet lists count plain employees' sheets by default (the people with expected hours); "everyone" adds TLs, PMs and others.
+  who: z.enum(["employees", "everyone"]).optional(),
 });
 
 /** Who the signed-in person may report on: everyone (reports.view or approve_all), the people who report to them (TLs), or only themselves. */
@@ -108,6 +110,8 @@ reportingRouter.get("/reporting/entries", h(async (req, db, res) => {
     "($12::text IS NULL OR e.description ILIKE $12 OR p.name ILIKE $12 OR u.name ILIKE $12 OR c.name ILIKE $12)",
     "($13::boolean IS NULL OR e.offline = $13)",
     `($14::text IS NULL OR ${INVOICE_STATE} = $14)`,
+    // Employees only unless "everyone" is picked, or one person is picked by name (then show that person, whatever their role).
+    ...(q.who !== "everyone" && !q.userId ? [fillsSheets("u")] : []),
   ].join(" AND ");
   const args = [from, to, sc.userIds ?? null, sc.teamId ?? null, sc.departmentId ?? null, sc.managerId ?? null, q.projectId ?? null, q.clientId ?? null, q.status ?? null,
     q.activityTypeId ?? null, q.category ?? null, q.search ? `%${q.search}%` : null, q.offline ? q.offline === "1" : null, q.invoiceState ?? null];
