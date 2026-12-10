@@ -62,7 +62,7 @@ export function EmployeeDetail() {
           {can("users.manage") && <DeactivateButton user={u} />}
           {can("users.manage") && <Button size="sm" onClick={() => setEdit(true)}><Pencil />Edit</Button>}
         </>} />
-      {u.status === "disabled" && <div className="mb-5 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-4 py-3 text-[13px] text-[var(--muted)]"><b className="text-[var(--text)]">Deactivated</b>{u.last_working_day ? ` · last working day ${fmtDate(u.last_working_day)}` : ""}{u.deactivated_reason ? ` · ${u.deactivated_reason}` : ""}. They can't sign in. Their history is kept.</div>}
+      {u.status === "disabled" && <div className="mb-5 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-4 py-3 text-[13px] text-[var(--muted)]"><b className="text-[var(--text)]">Deactivated</b>{u.last_working_day ?? u.inactive_from ? ` since ${fmtDate(u.last_working_day ?? u.inactive_from)}` : ""}{u.deactivated_reason ? ` · ${u.deactivated_reason}` : ""}. They can't sign in. Their timesheets, leave and hours up to that day are kept and still count in every report; they show with a Deactivated tag.</div>}
       <AccessEditor userId={u.id} open={access} onClose={() => setAccess(false)} />
 
       <Tabs value={tab} onChange={(t) => setParams({ tab: t })} tabs={[

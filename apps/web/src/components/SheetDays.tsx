@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { DeactivatedTag } from "./Deactivated";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "./magic";
 import { Check, CheckCheck, ChevronDown, ChevronRight, Download, Undo2 } from "lucide-react";
@@ -144,7 +145,7 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
                     <span className="flex w-[220px] min-w-0 shrink-0 items-center gap-2.5">
                       <Avatar id={x.user_id} name={x.user_name ?? ""} size={30} />
                       <span className="min-w-0">
-                        <Link to={`/people/${x.user_id}?tab=timesheet`} onClick={(e) => e.stopPropagation()} className="inline-block max-w-full truncate align-top text-[13.5px] font-semibold hover:text-[var(--brand)] hover:underline">{x.user_name}</Link>
+                        <Link to={`/people/${x.user_id}?tab=timesheet`} onClick={(e) => e.stopPropagation()} className="inline-block max-w-full truncate align-top text-[13.5px] font-semibold hover:text-[var(--brand)] hover:underline">{x.user_name}</Link><DeactivatedTag id={x.user_id} />
                         {x.team_name && <span className="block truncate text-[12.5px] text-[var(--muted)]">{x.team_name}</span>}
                       </span>
                     </span>

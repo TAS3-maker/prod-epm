@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { DeactivatedTag } from "../components/Deactivated";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
@@ -70,7 +71,7 @@ const Util = ({ v }: { v: number | null }) => (
   <div className="flex min-w-28 items-center gap-2"><span className="w-12 text-right font-semibold tabnum">{pct(v)}</span><div className="flex-1"><Progress pct={v ?? 0} tone={utilTone(v) as any} /></div></div>
 );
 const personCols = (nav: (s: string) => void): Column<any>[] => [
-  { key: "n", header: "Employee", cell: (p) => <><Link to={`/people/${p.user_id}?tab=timesheet`} className="font-semibold hover:underline" onClick={(e) => e.stopPropagation()}>{p.name}</Link><div className="text-[12px] text-[var(--muted)]">{[p.employee_code, p.team_name].filter(Boolean).join(" · ")}</div></>, sort: (p) => p.name, text: (p) => `${p.name} ${p.team_name ?? ""} ${p.employee_code}` },
+  { key: "n", header: "Employee", cell: (p) => <><Link to={`/people/${p.user_id}?tab=timesheet`} className="font-semibold hover:underline" onClick={(e) => e.stopPropagation()}>{p.name}</Link><DeactivatedTag id={p.user_id} /><div className="text-[12px] text-[var(--muted)]">{[p.employee_code, p.team_name].filter(Boolean).join(" · ")}</div></>, sort: (p) => p.name, text: (p) => `${p.name} ${p.team_name ?? ""} ${p.employee_code}` },
   { key: "e", header: "Expected", cell: (p) => hrs(p.expected), sort: (p) => p.expected, align: "right", text: (p) => String(p.expected / 60) },
   { key: "l", header: "Logged", cell: (p) => hrs(p.logged), sort: (p) => p.logged, align: "right", text: (p) => String(p.logged / 60) },
   { key: "b", header: "Billable", cell: (p) => hrs(p.billable), sort: (p) => p.billable, align: "right", text: (p) => String(p.billable / 60) },
@@ -256,7 +257,7 @@ function Unfilled() {
             <DataTable dateFilter={false} rows={q.data.rows} rowKey={(r: any) => `${r.user_id}${r.date}`} exportName="unfilled-sheets" searchPlaceholder="Search employee, TL, team" empty="Everyone has submitted their sheets."
               columns={[
                 { key: "d", header: "Date", cell: (r: any) => fmtDate(r.date, { weekday: "short", day: "numeric", month: "short" }), sort: (r: any) => r.date, text: (r: any) => r.date },
-                { key: "n", header: "Employee", cell: (r: any) => <Link to={`/people/${r.user_id}?tab=attendance`} className="font-semibold hover:underline">{r.name}</Link>, sort: (r: any) => r.name, text: (r: any) => r.name },
+                { key: "n", header: "Employee", cell: (r: any) => <><Link to={`/people/${r.user_id}?tab=attendance`} className="font-semibold hover:underline">{r.name}</Link><DeactivatedTag id={r.user_id} /></>, sort: (r: any) => r.name, text: (r: any) => r.name },
                 { key: "tl", header: "TL / reporting manager", cell: (r: any) => r.lead_name ?? "—", sort: (r: any) => r.lead_name ?? "", text: (r: any) => r.lead_name ?? "" },
                 { key: "t", header: "Team", cell: (r: any) => r.team_name ?? "—", sort: (r: any) => r.team_name ?? "", text: (r: any) => r.team_name ?? "" },
                 { key: "dp", header: "Department", cell: (r: any) => r.department_name ?? "—", text: (r: any) => r.department_name ?? "" },
@@ -266,7 +267,7 @@ function Unfilled() {
           ) : (
             <DataTable dateFilter={false} rows={q.data.people} rowKey={(r: any) => r.user_id} exportName="unfilled-by-person" empty="Everyone has submitted their sheets."
               columns={[
-                { key: "n", header: "Employee", cell: (r: any) => <Link to={`/people/${r.user_id}?tab=attendance`} className="font-semibold hover:underline">{r.name}</Link>, sort: (r: any) => r.name, text: (r: any) => r.name },
+                { key: "n", header: "Employee", cell: (r: any) => <><Link to={`/people/${r.user_id}?tab=attendance`} className="font-semibold hover:underline">{r.name}</Link><DeactivatedTag id={r.user_id} /></>, sort: (r: any) => r.name, text: (r: any) => r.name },
                 { key: "tl", header: "TL / reporting manager", cell: (r: any) => r.lead_name ?? "—", text: (r: any) => r.lead_name ?? "" },
                 { key: "t", header: "Team", cell: (r: any) => r.team_name ?? "—", text: (r: any) => r.team_name ?? "" },
                 { key: "d", header: "Days", cell: (r: any) => r.days, align: "right", sort: (r: any) => r.days, text: (r: any) => String(r.days) },
@@ -297,7 +298,7 @@ function HoursPayments() {
       <DataTable dateFilter={false} rows={q.data} loading={q.isLoading} rowKey={(h: any) => `${h.date}${h.user_name}${h.project_name}${h.minutes}${h.billing_line}${h.description}`} exportName="hours-payment-status" searchPlaceholder="Search person, project, invoice" pageSize={50}
         columns={[
           { key: "d", header: "Date", cell: (h: any) => fmtDate(h.date), sort: (h: any) => h.date, text: (h: any) => h.date },
-          { key: "u", header: "Person", cell: (h: any) => h.user_name, sort: (h: any) => h.user_name, text: (h: any) => h.user_name },
+          { key: "u", header: "Person", cell: (h: any) => <>{h.user_name}<DeactivatedTag id={h.user_id} /></>, sort: (h: any) => h.user_name, text: (h: any) => h.user_name },
           { key: "p", header: "Project", cell: (h: any) => h.project_name, sort: (h: any) => h.project_name, text: (h: any) => h.project_name },
           { key: "h", header: "Hours", cell: (h: any) => hrs(h.minutes), align: "right", sort: (h: any) => h.minutes, text: (h: any) => String(h.minutes / 60) },
           { key: "l", header: "Billing line", cell: (h: any) => h.billing_line ?? "—", text: (h: any) => h.billing_line ?? "" },

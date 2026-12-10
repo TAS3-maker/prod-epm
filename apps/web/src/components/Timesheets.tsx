@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { DeactivatedTag } from "./Deactivated";
 import { Link } from "react-router-dom";
 import { formatMinutes } from "@eszy/shared";
 import { CATS, SplitBar } from "./Charts";
@@ -48,7 +49,7 @@ export function AttendanceGrid({ days, people }: { days: string[]; people: any[]
           {pg.rows.map((p) => (
             <tr key={p.user_id} className="hover:bg-[var(--bg)]/50">
               <td className="sticky left-0 z-10 border-b border-r border-[var(--line)] bg-[var(--card)] px-3 py-1.5">
-                <Link to={`/people/${p.user_id}?tab=attendance`} className="font-semibold hover:underline">{p.name}</Link>
+                <Link to={`/people/${p.user_id}?tab=attendance`} className="font-semibold hover:underline">{p.name}</Link><DeactivatedTag id={p.user_id} />
                 <div className="text-[11.5px] text-[var(--muted)]">{[p.employee_code, p.team_name].filter(Boolean).join(" · ")}</div>
               </td>
               {p.days.map((c: any) => (

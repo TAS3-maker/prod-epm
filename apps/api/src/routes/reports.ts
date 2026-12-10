@@ -86,7 +86,7 @@ reportsRouter.get("/reports/hours", requirePerm("money.view"), h(async (req, db)
   const { from, to } = await range(req, db);
   const q = z.object({ projectId: z.string().uuid().optional(), userId: z.string().uuid().optional() }).parse(req.query);
   return (await db.query(
-    `SELECT e.date, u.name AS user_name, p.name AS project_name, e.description, e.source, s.status AS sheet_status,
+    `SELECT e.date, u.id AS user_id, u.name AS user_name, p.name AS project_name, e.description, e.source, s.status AS sheet_status,
        coalesce(a.minutes, e.minutes)::int AS minutes, bl.label AS billing_line,
        CASE
          WHEN s.status <> 'approved' THEN 'Not approved'

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { DeactivatedTag } from "../components/Deactivated";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, Check, CheckCheck, ChevronDown, ClipboardCheck, Clock3, Undo2, Users } from "lucide-react";
@@ -181,7 +182,7 @@ function SheetCard({ s, showName, open, late, onToggle, selected, onSelect, onAp
         </span>
         <button onClick={onToggle} className="min-w-[12rem] flex-1 text-left" aria-expanded={open}>
           <span className="flex flex-wrap items-center gap-2">
-            <span className="text-[14px] font-bold">{showName ? s.user_name : fmtDate(s.date, { weekday: "long", day: "numeric", month: "long" })}</span>
+            <span className="text-[14px] font-bold">{showName ? <>{s.user_name}<DeactivatedTag id={s.user_id} /></> : fmtDate(s.date, { weekday: "long", day: "numeric", month: "long" })}</span>
             {s.wfh && <Pill status="wfh">WFH {s.wfh === "full" ? "full day" : s.wfh === "half" ? "half day" : "hours"}</Pill>}
             {late && <Pill status="amber">From an earlier week</Pill>}
           </span>
@@ -250,7 +251,7 @@ function Offline({ rows }: { rows: any[] }) {
       <ErrorNote error={err} />
       <DataTable dateFilter={false} rows={rows} rowKey={(r: any) => r.id} exportName="not-tracked-hours" empty="No offline hours waiting."
         columns={[
-          { key: "u", header: "Employee", cell: (r: any) => <span className="font-semibold">{r.sheet.user_name}</span>, sort: (r: any) => r.sheet.user_name, text: (r: any) => r.sheet.user_name },
+          { key: "u", header: "Employee", cell: (r: any) => <span className="font-semibold">{r.sheet.user_name}<DeactivatedTag id={r.sheet.user_id} /></span>, sort: (r: any) => r.sheet.user_name, text: (r: any) => r.sheet.user_name },
           { key: "d", header: "Date", cell: (r: any) => fmtDate(r.sheet.date), sort: (r: any) => r.sheet.date, text: (r: any) => r.sheet.date },
           { key: "p", header: "Project", cell: (r: any) => r.project_name, sort: (r: any) => r.project_name, text: (r: any) => r.project_name },
           { key: "r", header: "Why it wasn't tracked", cell: (r: any) => r.offline_reason, text: (r: any) => r.offline_reason },
@@ -272,7 +273,7 @@ function Requests({ rows, loading }: { rows?: any[]; loading: boolean }) {
       <ErrorNote error={act.err} />
       <DataTable dateFilter={false} rows={rows} loading={loading} rowKey={(r: any) => r.id} empty="No requests waiting."
         columns={[
-          { key: "u", header: "Employee", cell: (r: any) => <span className="font-semibold">{r.user_name}</span>, sort: (r: any) => r.user_name, text: (r: any) => r.user_name },
+          { key: "u", header: "Employee", cell: (r: any) => <span className="font-semibold">{r.user_name}<DeactivatedTag id={r.user_id} /></span>, sort: (r: any) => r.user_name, text: (r: any) => r.user_name },
           { key: "d", header: "Day to fill", cell: (r: any) => fmtDate(r.date, { weekday: "short", day: "numeric", month: "short" }), sort: (r: any) => r.date, text: (r: any) => r.date },
           { key: "r", header: "Reason", cell: (r: any) => r.reason, text: (r: any) => r.reason },
           { key: "a", header: "Asked", cell: (r: any) => fmtDateTime(r.created_at), sort: (r: any) => r.created_at },

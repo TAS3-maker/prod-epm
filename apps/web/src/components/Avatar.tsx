@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getToken } from "../lib/api";
 import { toneFor } from "../lib/colors";
+import { DeactivatedTag } from "./Deactivated";
 
 /** A person's photo, or their initials. Photos load with the sign-in token, so they're never public. */
 export function Avatar({ id, name, hasPhoto, size = 32, version = 0 }: { id: string; name: string; hasPhoto?: boolean; size?: number; version?: number }) {
@@ -25,7 +26,7 @@ export function Person({ id, name, sub, hasPhoto, size = 30 }: { id: string; nam
   return (
     <span className="flex min-w-0 items-center gap-2.5">
       <Avatar id={id} name={name} hasPhoto={hasPhoto} size={size} />
-      <span className="min-w-0"><span className="block truncate font-semibold">{name}</span>{sub && <span className="block truncate text-[12.5px] text-[var(--muted)]">{sub}</span>}</span>
+      <span className="min-w-0"><span className="flex min-w-0 items-center"><span className="truncate font-semibold">{name}</span><DeactivatedTag id={id} /></span>{sub && <span className="block truncate text-[12.5px] text-[var(--muted)]">{sub}</span>}</span>
     </span>
   );
 }
