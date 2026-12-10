@@ -100,6 +100,19 @@ export function MonthCalendar({ days, weekStartsOn = 1 }: { days: any[]; weekSta
  */
 export const expectedHours = (x: { expected?: number | null; leave?: number | null }) => (x.expected ?? 0) + (x.leave ?? 0);
 
+/** Approved hours as one entry per tag (Billable, In-House, Product-Lab, No Work…): billable first, then in-house, then no work. */
+export function tagTotals(rows: { tag?: string | null; category: string; minutes: number }[]) {
+  const order: Record<string, number> = { billable: 0, inhouse: 1, no_work: 2 };
+  const m = new Map<string, { tag: string; minutes: number; kind: string; kinds: Set<string> }>();
+  for (const r of rows) {
+    const t = r.tag ?? r.category;
+    const x = m.get(t) ?? { tag: t, minutes: 0, kind: r.category, kinds: new Set<string>() };
+    x.minutes += r.minutes; x.kinds.add(r.category); m.set(t, x);
+  }
+  return [...m.values()].sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9) || b.minutes - a.minutes);
+}
+export const KIND_NOTE: Record<string, string> = { billable: "Counts as billable client work.", inhouse: "Counts as in-house work and in utilization.", no_work: "Counts as no work, such as waiting for the client." };
+
 /** The standard hour cards for a person or team (expected, logged, billable, in-house, no work, leave, unfilled, utilization). */
 export function HourCards({ s, extra }: { s: any; extra?: ReactNode }) {
   if (!s) return null;

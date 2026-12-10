@@ -327,5 +327,8 @@ describe("client and project set-up as in the guide", () => {
     expect(r.sums).toEqual([expect.objectContaining({ tag: "Product-Lab", category: "inhouse", status: "approved", minutes: 510 })]);
     const me = (await api("get", `/reporting/utilization?from=${day}&to=${day}`, owner)).body.people.find((x: any) => x.user_id === emp.id);
     expect(me.utilization).toBe(100);
+    // Reports → Sheets gets a card per tag too.
+    const tags = (await api("get", `/reporting/utilization?from=${day}&to=${day}`, owner)).body.tags;
+    expect(tags).toContainEqual(expect.objectContaining({ tag: "Product-Lab", category: "inhouse", minutes: 510 }));
   });
 });
