@@ -183,6 +183,20 @@ describe("reporting", () => {
     const me = (await api("get", `/reporting/utilization?from=${d}&to=${d}`, owner)).body.people.find((p: any) => p.user_id === emp.id);
     expect(me).toMatchObject({ expected: 0, leave: 510, leave_days: 1, unfilled: 0 });
   });
+  it("still counts someone who has since left for the days before they left", async () => {
+    // The old EPM drops a deactivated person's past hours from its totals; eszy keeps the days they worked.
+    const d = lastWorkday(-5);
+    const tid = (await withPlatform(pool, (db) => db.query("SELECT id FROM tenants WHERE slug = $1", [T]))).rows[0].id;
+    const set = (status: string, from: string | null) => withTenant(pool, tid, (db) => db.query("UPDATE users SET status = $2, inactive_from = $3 WHERE id = $1", [emp.id, status, from]));
+    await set("disabled", lastWorkday(-1));
+    try {
+      const people = (await api("get", `/reporting/utilization?from=${d}&to=${d}`, owner)).body.people;
+      expect(people.find((p: any) => p.user_id === emp.id)).toMatchObject({ expected: 510 });
+      await set("disabled", addDays(d, -1));
+      const later = (await api("get", `/reporting/utilization?from=${d}&to=${d}`, owner)).body.people;
+      expect(later.find((p: any) => p.user_id === emp.id)?.expected ?? 0).toBe(0);
+    } finally { await set("active", null); }
+  });
 });
 
 describe("notes and accessory requests", () => {

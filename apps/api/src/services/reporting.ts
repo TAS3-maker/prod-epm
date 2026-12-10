@@ -53,7 +53,7 @@ export async function peopleInScope(db: Db, scope: Scope) {
        coalesce(u.reporting_manager_id, t.lead_user_id) AS lead_id, (SELECT name FROM users x WHERE x.id = coalesce(u.reporting_manager_id, t.lead_user_id)) AS lead_name,
        u.employment_status, u.employee_code, u.status
      FROM users u LEFT JOIN teams t ON t.id = u.team_id LEFT JOIN departments d ON d.id = u.department_id
-     WHERE u.status <> 'invited' AND ($5 OR u.status = 'active' OR u.last_working_day IS NOT NULL)
+     WHERE u.status <> 'invited' AND ($5 OR u.status = 'active' OR u.last_working_day IS NOT NULL OR u.inactive_from IS NOT NULL)
        AND ${fillsSheets("u")}
        AND ($1::uuid[] IS NULL OR u.id = ANY($1)) AND ($2::uuid IS NULL OR u.team_id = $2) AND ($3::uuid IS NULL OR u.department_id = $3)
        AND ($4::uuid IS NULL OR u.id IN (SELECT reports_under($4)) OR u.id = $4)
@@ -63,7 +63,8 @@ export async function peopleInScope(db: Db, scope: Scope) {
 }
 
 export async function timesheetStats(db: Db, s: CompanySettings, from: string, to: string, today: string, scope: Scope, withDays = false): Promise<PersonStats[]> {
-  const people = await peopleInScope(db, scope);
+  // People who left still count for the days they worked; drop only those who had left before the period starts.
+  const people = (await peopleInScope(db, scope)).filter((u: any) => scope.includeInactive || u.status === "active" || !(u.last_working_day ?? u.inactive_from) || (u.last_working_day ?? u.inactive_from) >= from);
   if (!people.length) return [];
   const ids = people.map((p: any) => p.id);
   const pol = s.policies;
