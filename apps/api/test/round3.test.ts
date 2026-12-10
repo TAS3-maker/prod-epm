@@ -197,6 +197,23 @@ describe("reporting", () => {
       expect((await who(`&userId=${tl.id}`)).has(tl.id)).toBe(true);
     } finally { await sw(null); }
   });
+  it("counts someone made inactive without a leaving date up to their last day with hours", async () => {
+    const d = lastWorkday(-1);
+    const tid = (await withPlatform(pool, (db) => db.query("SELECT id FROM tenants WHERE slug = $1", [T]))).rows[0].id;
+    const set = (status: string) => withTenant(pool, tid, (db) => db.query("UPDATE users SET status = $2, inactive_from = NULL, last_working_day = NULL, deactivated_at = NULL WHERE id = $1", [emp.id, status]));
+    await set("disabled");
+    try {
+      const r = (await api("get", `/reporting/utilization?from=${d}&to=${d}`, owner)).body;
+      const me = r.people.find((p: any) => p.user_id === emp.id);
+      // Same hours as All timesheets shows for that day.
+      const sums = (await api("get", `/reporting/entries?from=${d}&to=${d}&who=everyone&userId=${emp.id}`, owner)).body.sums;
+      expect(me?.logged).toBe(sums.reduce((a: number, x: any) => a + x.minutes, 0));
+      expect(me.logged).toBeGreaterThan(0);
+      // A later day (after their last hours) has nothing expected of them.
+      const later = (await api("get", `/reporting/utilization?from=${today}&to=${today}`, owner)).body.people.find((p: any) => p.user_id === emp.id);
+      expect(later?.expected ?? 0).toBe(0);
+    } finally { await set("active"); }
+  });
   it("lets an approver change an entry and send an approved sheet back", async () => {
     const d = lastWorkday(-1);
     const sheet = (await api("get", `/approvals/sheets?status=approved&from=${d}&to=${d}`, owner)).body.find((s: any) => s.user_id === emp.id);

@@ -57,7 +57,7 @@ export interface Scope { userIds?: string[]; teamId?: string | null; departmentI
 
 export async function peopleInScope(db: Db, scope: Scope) {
   return (await db.query(
-    `SELECT u.id, u.name, u.email, u.team_id, t.name AS team_name, u.department_id, d.name AS department_name, u.joined_on, u.last_working_day, u.inactive_from,
+    `SELECT u.id, u.name, u.email, u.team_id, t.name AS team_name, u.department_id, d.name AS department_name, u.joined_on, u.last_working_day, u.inactive_from, u.deactivated_at::date AS deactivated_on,
        coalesce(u.reporting_manager_id, t.lead_user_id) AS lead_id, (SELECT name FROM users x WHERE x.id = coalesce(u.reporting_manager_id, t.lead_user_id)) AS lead_name,
        u.employment_status, u.employee_code, u.status
      FROM users u LEFT JOIN teams t ON t.id = u.team_id LEFT JOIN departments d ON d.id = u.department_id
@@ -72,7 +72,16 @@ export async function peopleInScope(db: Db, scope: Scope) {
 
 export async function timesheetStats(db: Db, s: CompanySettings, from: string, to: string, today: string, scope: Scope, withDays = false): Promise<PersonStats[]> {
   // People who left still count for the days they worked; drop only those who had left before the period starts.
-  const people = (await peopleInScope(db, scope)).filter((u: any) => scope.includeInactive || u.status === "active" || !(u.last_working_day ?? u.inactive_from) || (u.last_working_day ?? u.inactive_from) >= from);
+  // Inactive people count up to the day they left. That day is their last working day, else when they were marked
+  // inactive or deactivated, else (made inactive without a date) their last day with hours. People who left before
+  // these dates drop out, unless they have hours in them: those hours count everywhere else (All timesheets,
+  // projects), so they count here too.
+  const all = await peopleInScope(db, { ...scope, includeInactive: true });
+  const inactive = all.filter((u: any) => u.status !== "active").map((u: any) => u.id);
+  const lastHours = new Map<string, string>(inactive.length ? (await db.query("SELECT user_id, max(date) AS last FROM time_entries WHERE user_id = ANY($1) GROUP BY user_id", [inactive])).rows.map((r: any) => [r.user_id, r.last]) : []);
+  const worked = new Set<string>(inactive.length ? (await db.query("SELECT DISTINCT user_id FROM time_entries WHERE user_id = ANY($1) AND date BETWEEN $2 AND $3", [inactive, from, to])).rows.map((r: any) => r.user_id) : []);
+  for (const u of all as any[]) if (u.status !== "active") u.left_on = u.last_working_day ?? u.inactive_from ?? u.deactivated_on ?? lastHours.get(u.id) ?? null;
+  const people = (all as any[]).filter((u) => u.status === "active" || worked.has(u.id) || (scope.includeInactive ? true : !!u.left_on && u.left_on >= from));
   if (!people.length) return [];
   const ids = people.map((p: any) => p.id);
   const pol = s.policies;
@@ -103,7 +112,7 @@ export async function timesheetStats(db: Db, s: CompanySettings, from: string, t
       backdated: backdated.get(u.id) ?? 0, leave: 0, holiday: 0, unfilled: 0, unfilled_days: [], leave_days: 0, present_days: 0, absent_days: 0, wfh_days: 0,
       utilization: null, fill_rate: null, days: withDays ? [] : undefined,
     };
-    const end = u.last_working_day ?? u.inactive_from ?? null;
+    const end = u.status === "active" ? u.last_working_day ?? null : u.left_on ?? null;
     for (const d of days) {
       const cell: DayCell = { date: d, status: "present", expected: 0, logged: 0, approved: 0, pending: 0, sheet: null, wfh: null, leave: null, holiday: null };
       const employed = (!u.joined_on || d >= u.joined_on) && (!end || d <= end);
