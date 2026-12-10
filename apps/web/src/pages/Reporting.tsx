@@ -147,7 +147,7 @@ function SheetReporting() {
       {q.isLoading || !d ? <Spinner /> : (
         <>
           <StatGrid cols={5}>
-            <Stat label="Total expected hours" value={hrs(d.totals.expected)} sub={`${d.totals.people} people`} />
+            <Stat label="Total expected hours" value={hrs((d.totals.expected ?? 0) + (d.totals.leave ?? 0))} sub={`${d.totals.people} people${d.totals.leave ? `, ${hrs(d.totals.leave)} on leave` : ""}`} />
             <Stat label="Approved billable" value={hrs(d.totals.billable)} tone="brand" />
             <Stat label="Approved in-house" value={hrs(d.totals.inhouse)} />
             <Stat label="Approved no work" value={hrs(d.totals.no_work)} tone={d.totals.no_work ? "amber" : undefined} />

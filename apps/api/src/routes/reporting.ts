@@ -146,7 +146,7 @@ reportingRouter.get("/reporting/entries", h(async (req, db, res) => {
   // Hours in these results by people who have since been deactivated: they count (they worked them), and the page
   // says so, because other tools (like the old EPM) leave them out and their totals come out lower.
   const left = (await db.query(
-    `SELECT u.id AS user_id, u.name, coalesce(u.last_working_day, u.inactive_from, u.deactivated_at::date) AS since, sum(e.minutes)::int AS minutes
+    `SELECT u.id AS user_id, u.name, coalesce(u.last_working_day, u.inactive_from, u.deactivated_at::date, (SELECT max(x.date) FROM time_entries x WHERE x.user_id = u.id)) AS since, sum(e.minutes)::int AS minutes
      ${FROM} WHERE ${where} AND u.status = 'disabled' GROUP BY u.id, u.name ORDER BY 4 DESC`, args)).rows;
   const sums = (await db.query(
     `SELECT CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END AS category, ${ENTRY_STATUS} AS status,

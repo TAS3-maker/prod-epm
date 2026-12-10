@@ -99,7 +99,7 @@ peopleRouter.get("/users", h(async (req, db) => {
 
 /** People who have been deactivated, with the day they left, so reports can tag their name. Names only. */
 peopleRouter.get("/users/deactivated", h(async (_req, db) =>
-  (await db.query("SELECT id, name, coalesce(last_working_day, inactive_from, deactivated_at::date) AS since FROM users WHERE status = 'disabled' ORDER BY name")).rows));
+  (await db.query("SELECT id, name, coalesce(last_working_day, inactive_from, deactivated_at::date, (SELECT max(date) FROM time_entries e WHERE e.user_id = users.id)) AS since FROM users WHERE status = 'disabled' ORDER BY name")).rows));
 
 peopleRouter.get("/users/:id", requirePerm("users.view"), h(async (req, db) => {
   if (teamOnly(req) && req.params.id !== userId(req) && !(await db.query("SELECT 1 FROM reports_under($1) x WHERE x = $2", [userId(req), req.params.id])).rowCount) throw forbidden("You can see the profiles of your own team");
