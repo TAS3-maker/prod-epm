@@ -97,6 +97,8 @@ export const leadCallSchema = z.object({
   outcome: z.enum(["no_answer", "interested", "not_interested", "follow_up", "converted"]),
   notes: z.string().default(""),
   nextFollowUpAt: z.string().nullable().optional(),
+  /** Who makes the next call. Left out: the lead keeps its caller. */
+  callerId: id.nullable().optional(),
 });
 
 export const clientInputSchema = z.object({

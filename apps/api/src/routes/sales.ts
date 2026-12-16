@@ -18,6 +18,20 @@ import { commentRows, saveComment, withItemReactions } from "../services/comment
 export const salesRouter = Router();
 const uuid = z.string().uuid();
 
+// ---------- who sees phone numbers and emails ----------
+/** Sales roles ("leads.contacts"), and for their own lead the person who brought it and its caller, who has to ring them. */
+const seesContact = (req: any, l: any) => can(req, "leads.contacts") || l.bringer_id === userId(req) || l.caller_id === userId(req);
+const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
+const PHONE = /(?<![\w-])(?!\d{4}-\d{2}-\d{2})\+?\(?\d[\d\s().-]{7,}\d(?![\w-])/g;
+/** Notes and history can have a number or email typed into them. */
+const masked = <T,>(v: T): T => {
+  if (typeof v === "string") return v.replace(EMAIL, "[hidden]").replace(PHONE, (m) => (m.replace(/\D/g, "").length >= 8 ? "[hidden]" : m)) as T;
+  if (Array.isArray(v)) return v.map(masked) as T;
+  if (v && typeof v === "object" && !(v instanceof Date)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, /^(email|phone)$/.test(k) && x ? "[hidden]" : /(^|_)id$|Id$|At$|_at$/.test(k) ? x : masked(x)])) as T;
+  return v;
+};
+const withoutContact = (l: any) => ({ ...l, email: "", phone: "", notes: masked(l.notes), contact_hidden: true });
+
 // ---------- leads ----------
 // A lead keeps the person who brought it (locked) and the person who converted it (whoever logs the successful call).
 // A new lead starts in New and can be worked on straight away. (Rejected is only on old leads, from when new leads were approved.)
@@ -42,17 +56,18 @@ salesRouter.get("/leads", requireFeature("sales_crm"), h(async (req, db) => {
   const q = z.object({ status: z.string().optional(), mine: z.string().optional(), search: z.string().optional() }).parse(req.query);
   const uid = userId(req);
   const scope = leadScope(req).replaceAll("$U", "$1");
-  return (await db.query(
+  const rows = (await db.query(
     `SELECT ${LEAD_COLS},
        (SELECT name FROM clients cl WHERE cl.id = l.client_id) AS client_name, (SELECT name FROM projects pr WHERE pr.id = l.project_id) AS project_name,
        (SELECT count(*)::int FROM lead_calls lc WHERE lc.lead_id = l.id) AS call_count,
        (SELECT max(called_at) FROM lead_calls lc WHERE lc.lead_id = l.id) AS last_call_at
      ${LEAD_JOINS}
      WHERE ${scope} AND ($2::text IS NULL OR l.status = $2) AND ($3::text IS NULL OR l.bringer_id = $1 OR l.caller_id = $1)
-       AND ($4::text IS NULL OR l.title ILIKE '%'||$4||'%' OR l.company ILIKE '%'||$4||'%' OR l.contact_name ILIKE '%'||$4||'%' OR l.email ILIKE '%'||$4||'%')
+       AND ($4::text IS NULL OR l.title ILIKE '%'||$4||'%' OR l.company ILIKE '%'||$4||'%' OR l.contact_name ILIKE '%'||$4||'%' OR (($5 OR $1 IN (l.bringer_id, l.caller_id)) AND l.email ILIKE '%'||$4||'%'))
      ORDER BY l.updated_at DESC LIMIT 500`,
-    [uid, q.status || null, q.mine || null, q.search || null],
+    [uid, q.status || null, q.mine || null, q.search || null, can(req, "leads.contacts")],
   )).rows;
+  return rows.map((l) => (seesContact(req, l) ? l : withoutContact(l)));
 }));
 
 /**
@@ -118,7 +133,7 @@ salesRouter.get("/leads/:id", requireFeature("sales_crm"), h(async (req, db) => 
      FROM projects p WHERE p.lead_id = $1 OR p.id = $2 OR ($3::uuid IS NOT NULL AND p.client_id = $3) ORDER BY p.created_at DESC LIMIT 20`,
     [l.id, l.project_id, l.client_id])).rows;
   const suggestedClient = !l.client_id && ["converted", "onboarded"].includes(l.status) ? await suggestClient(db, l) : null;
-  return { ...l, calls, people, client, projects, suggestedClient };
+  return seesContact(req, l) ? { ...l, calls, people, client, projects, suggestedClient } : { ...withoutContact(l), calls: masked(calls), people, client, projects, suggestedClient };
 }));
 
 /** Resolves the lead's source: a picked list item (its name is kept as text too) or old free text matched to the list. */
@@ -177,7 +192,9 @@ salesRouter.put("/leads/:id", requireFeature("sales_crm"), h(async (req, db) => 
   const uid = userId(req);
   if (l.bringer_id !== uid && !can(req, "leads.manage")) throw forbidden("Only the person who brought this lead or the Sales TL can edit it");
   if (l.status === "rejected") throw badRequest("A rejected lead can't be changed");
-  const raw = req.body ?? {};
+  const raw = { ...(req.body ?? {}) };
+  // Someone who doesn't see the phone and email can't change them, nor save the notes with the hidden parts in them.
+  if (!seesContact(req, l)) { delete raw.email; delete raw.phone; if (typeof raw.notes === "string" && raw.notes.includes("[hidden]")) delete raw.notes; }
   if (raw.status === "lost") throw badRequest("Use Mark as lost and pick a reason");
   const b = leadInputSchema.partial().extend({ status: z.enum(LEAD_MANUAL_STAGES).optional() }).parse(raw);
   // The lead as it would be after this change, checked only on the fields being changed.
@@ -234,26 +251,36 @@ salesRouter.post("/leads/:id/calls", requireFeature("sales_crm"), h(async (req, 
   if (l.caller_id !== uid && l.bringer_id !== uid && !can(req, "leads.manage")) throw forbidden("Only the assigned caller or the bringer can log calls");
   notRejected(l);
   if (["converted", "onboarded"].includes(l.status)) throw badRequest("This lead is already converted");
-  await db.query("INSERT INTO lead_calls (tenant_id, lead_id, caller_id, outcome, notes, next_follow_up_at) VALUES ($1,$2,$3,$4,$5,$6)", [
-    req.tenant!.id, l.id, uid, b.outcome, b.notes, b.nextFollowUpAt ?? null,
+  // Whoever logs a call picks who makes the next one; that person then sees the lead. A won or lost lead has no next call.
+  const ends = b.outcome === "converted" || b.outcome === "not_interested";
+  const next: string | null = ends || b.callerId === undefined ? l.caller_id : b.callerId;
+  if (next && next !== l.caller_id && !(await db.query("SELECT 1 FROM users WHERE id = $1 AND status <> 'disabled'", [next])).rowCount) throw badRequest("Pick a caller who still works here");
+  await db.query("INSERT INTO lead_calls (tenant_id, lead_id, caller_id, outcome, notes, next_follow_up_at, next_caller_id) VALUES ($1,$2,$3,$4,$5,$6,$7)", [
+    req.tenant!.id, l.id, uid, b.outcome, b.notes, b.nextFollowUpAt ?? null, !ends && (b.nextFollowUpAt || next !== l.caller_id) ? next : null,
   ]);
   const early = LEAD_EARLY_STAGES.includes(l.status) || l.status === "lost";
   const status = b.outcome === "converted" ? "converted" : b.outcome === "not_interested" ? "lost"
     : !early ? l.status : b.outcome === "follow_up" ? "follow_up" : "contacted";
   await db.query(
-    `UPDATE leads SET status = $2, next_follow_up_at = $3, updated_at = now(),
+    `UPDATE leads SET status = $2, next_follow_up_at = $3, caller_id = $6, updated_at = now(),
        converter_id = CASE WHEN $2 = 'converted' THEN $4::uuid ELSE converter_id END,
        converted_at = CASE WHEN $2 = 'converted' THEN now() ELSE converted_at END,
        lost_at = CASE WHEN $2 = 'lost' AND status <> 'lost' THEN now() WHEN $2 <> 'lost' THEN NULL ELSE lost_at END,
        lost_note = CASE WHEN $2 = 'lost' AND status <> 'lost' THEN $5 WHEN $2 <> 'lost' THEN '' ELSE lost_note END,
        lost_reason_id = CASE WHEN $2 = 'lost' THEN lost_reason_id ELSE NULL END WHERE id = $1`,
-    [l.id, status, b.nextFollowUpAt ?? null, uid, b.notes],
+    [l.id, status, b.nextFollowUpAt ?? null, uid, b.notes, next],
   );
+  if (!ends && next && next !== uid && (next !== l.caller_id || b.nextFollowUpAt)) {
+    const tz = (await getSettings(db)).locale.timezone;
+    const when = b.nextFollowUpAt ? new Date(b.nextFollowUpAt).toLocaleString("en-GB", { timeZone: tz, day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }) : null;
+    await notify(db, [next], { kind: "lead.assigned", title: `Lead to call: ${l.title}`, body: when ? `Follow up on ${when}.` : "", link: `/leads/${l.id}`, email: true });
+  }
   if (status === "converted") {
     const tls = await usersWithRole(db, ["sales_tl"]);
     await notify(db, [l.bringer_id, ...tls].filter((x) => x !== uid), { kind: "lead.converted", title: `Lead converted: ${l.title}`, body: "Ready to onboard as a client and project.", link: `/leads/${l.id}` });
   }
-  return { ok: true, status };
+  // Handed to someone else, the lead is no longer on this person's list (unless they brought it or see every lead).
+  return { ok: true, status, stillYours: can(req, "leads.view_all") || l.bringer_id === uid || next === uid };
 }));
 
 /** Lost, with a reason from the company's list (for reports) and an optional note. */
@@ -285,7 +312,7 @@ salesRouter.get("/leads/:id/prefill", requireFeature("sales_crm"), requirePerm("
   const who = l.company || l.contact_name || l.title;
   return {
     id: l.id, title: l.title, client_id: l.client_id, name: l.service_names[0] ? `${who} · ${l.service_names[0]}` : l.title,
-    source_id: l.source_id, service_ids: l.service_ids, notes: l.notes, estimated_value_minor: l.estimated_value_minor, budget_currency: l.budget_currency,
+    source_id: l.source_id, service_ids: l.service_ids, notes: seesContact(req, l) ? l.notes : masked(l.notes), estimated_value_minor: l.estimated_value_minor, budget_currency: l.budget_currency,
     bringer_id: l.bringer_id, caller_id: l.caller_id, converter_id: l.converter_id,
   };
 }));
@@ -488,9 +515,10 @@ salesRouter.get("/clients/:id/activity", requirePerm("clients.view", "projects.v
 salesRouter.get("/leads/:id/activity", requireFeature("sales_crm"), h(async (req, db) => {
   const l = await loadLead(req, db, uuid.parse(req.params.id));
   const calls = (await db.query(
-    `SELECT lc.id, 'call' AS kind, lc.outcome AS action, lc.notes AS body, lc.called_at AS at, u.name AS who, lc.next_follow_up_at
-     FROM lead_calls lc JOIN users u ON u.id = lc.caller_id WHERE lc.lead_id = $1`, [l.id])).rows;
-  return withItemReactions(db, [...(await commentRows(db, "lead_id", l.id)), ...calls, ...(await changeRows(db, "lead", l.id))].sort((a, b) => +new Date(b.at) - +new Date(a.at)));
+    `SELECT lc.id, 'call' AS kind, lc.outcome AS action, lc.notes AS body, lc.called_at AS at, u.name AS who, lc.next_follow_up_at, nc.name AS next_caller_name
+     FROM lead_calls lc JOIN users u ON u.id = lc.caller_id LEFT JOIN users nc ON nc.id = lc.next_caller_id WHERE lc.lead_id = $1`, [l.id])).rows;
+  const rows = await withItemReactions(db, [...(await commentRows(db, "lead_id", l.id)), ...calls, ...(await changeRows(db, "lead", l.id))].sort((a, b) => +new Date(b.at) - +new Date(a.at)));
+  return seesContact(req, l) ? rows : masked(rows);
 }));
 async function linkLead(db: any, leadId: string, clientId: string) {
   const l = (await db.query("SELECT id, status FROM leads WHERE id = $1", [leadId])).rows[0];

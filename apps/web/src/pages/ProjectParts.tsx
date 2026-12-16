@@ -427,7 +427,7 @@ function Headline({ a, taskView }: { a: any; taskView?: boolean }) {
       {a.amount_minor != null && <> · <b className="text-[var(--text)] tabnum">{formatMoney(Number(a.amount_minor), a.currency)}</b></>}
       {a.state && a.icon === "invoice" && a.state !== "unpaid" && <> · {a.state.replace(/_/g, " ")}</>}</span>
   );
-  if (a.kind === "call") return <span className="text-[var(--muted)]">logged a call: <b className="text-[var(--text)]">{CALL_WORD[a.action] ?? String(a.action).replace(/_/g, " ")}</b>{a.next_follow_up_at ? <> · follow up {fmtDate(a.next_follow_up_at)}</> : null}</span>;
+  if (a.kind === "call") return <span className="text-[var(--muted)]">logged a call: <b className="text-[var(--text)]">{CALL_WORD[a.action] ?? String(a.action).replace(/_/g, " ")}</b>{a.next_caller_name ? <> · next caller <b className="text-[var(--text)]">{a.next_caller_name}</b></> : null}{a.next_follow_up_at ? <> · follow up {fmtDate(a.next_follow_up_at)}</> : null}</span>;
   if (a.kind === "comment") return <span className="text-[var(--muted)]">{a.task && !taskView ? <>commented on <b className="text-[var(--text)]">{a.task}</b></> : "commented"}</span>;
   const d = a.data ?? {};
   if (a.action === "project.stage" && d.changes?.stage) return <span className="text-[var(--muted)]">moved the project from <b className="text-[var(--text)]">{val(d.changes.stage[0])}</b> to <b className="text-[var(--text)]">{val(d.changes.stage[1])}</b></span>;
