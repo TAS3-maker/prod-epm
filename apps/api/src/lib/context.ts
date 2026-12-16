@@ -1,4 +1,5 @@
 import { autoAudit } from "./audit.ts";
+import { limitToAccounts } from "./accounts.ts";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { createPool, withTenant, withPlatform, type Db } from "../../../../packages/db/src/index.ts";
 import type { Permission, Feature } from "../../../../packages/shared/src/index.ts";
@@ -31,6 +32,10 @@ export interface UserCtx {
   leadsTeamIds: string[]; // teams this person leads
   /** Sees people only because people report to them (no company-wide "See people"): people lists and pages show only their team. */
   teamOnly: boolean;
+  /** An Account Manager limited to their own accounts (see lib/accounts.ts). */
+  accountLimited: boolean;
+  /** Set on each request of such a person: the people on their projects, and themselves. */
+  accountPeople?: string[];
 }
 
 declare global {
@@ -52,6 +57,8 @@ export function h(fn: (req: Request, db: Db, res: Response) => Promise<unknown>)
     try {
       if (!req.tenant) throw unauthorized("Company not found");
       const out = await withTenant(pool, req.tenant.id, async (db) => {
+        // Approving the sheets of people who report to them needs the whole sheet, whichever projects it is on (no money there).
+        if (req.user?.accountLimited) await limitToAccounts(db, req.user, !/^\/api\/v\d+\/approvals\//.test(req.originalUrl.split("?")[0]));
         const r = await fn(req, db, res);
         await autoAudit(db, req);
         return r;

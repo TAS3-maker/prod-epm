@@ -42,7 +42,8 @@ export async function loadUserCtx(db: Db, userId: string): Promise<UserCtx | nul
               coalesce(array_agg(DISTINCT p) FILTER (WHERE p IS NOT NULL), '{}') AS perms,
               coalesce((SELECT array_agg(t.id) FROM teams t WHERE t.lead_user_id = u.id), '{}') AS leads_teams,
               EXISTS (SELECT 1 FROM users r LEFT JOIN teams rt ON rt.id = r.team_id
-                      WHERE r.status = 'active' AND r.id <> u.id AND coalesce(r.reporting_manager_id, rt.lead_user_id) = u.id) AS has_reports
+                      WHERE r.status = 'active' AND r.id <> u.id AND coalesce(r.reporting_manager_id, rt.lead_user_id) = u.id) AS has_reports,
+              account_limited(u.id) AS account_limited
        FROM users u
        LEFT JOIN user_roles ur ON ur.user_id = u.id
        LEFT JOIN roles r ON r.id = ur.role_id
@@ -64,7 +65,7 @@ export async function loadUserCtx(db: Db, userId: string): Promise<UserCtx | nul
   if (u.has_reports) for (const p of ["time.approve_team", "leave.approve_team", "performance.view_team", "users.view"] as Permission[]) permissions.add(p);
   return {
     id: u.id, name: u.name, email: u.email, isOwner: u.is_owner, teamId: u.team_id,
-    permissions, roleKeys: u.role_keys, leadsTeamIds: u.leads_teams, teamOnly,
+    permissions, roleKeys: u.role_keys, leadsTeamIds: u.leads_teams, teamOnly, accountLimited: u.account_limited,
   };
 }
 

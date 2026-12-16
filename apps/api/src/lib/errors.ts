@@ -35,6 +35,8 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
   const pgErr = err as { code?: string; detail?: string; constraint?: string };
   if (pgErr?.code === "23505") return res.status(409).json({ error: { code: "duplicate", message: "This already exists", details: pgErr.constraint } });
   if (pgErr?.code === "23503") return res.status(409).json({ error: { code: "in_use", message: "This is linked to other records", details: pgErr.constraint } });
+  // The database's own limit for Account Managers: a write outside their accounts.
+  if (pgErr?.code === "42501") return res.status(403).json({ error: { code: "forbidden", message: "That's outside the clients and projects you handle" } });
   if (pgErr?.code === "23514") return res.status(400).json({ error: { code: "invalid", message: "Some values are not allowed", details: pgErr.constraint } });
   logger.error({ err }, "unhandled error");
   res.status(500).json({ error: { code: "server_error", message: "Something went wrong on our side" } });

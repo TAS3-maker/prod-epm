@@ -316,7 +316,7 @@ function CompanyCard({ tone }: { tone: string }) {
   const { me, can } = useSession();
   const b = me!.settings.branding;
   const company = b.displayName || me!.tenant.name;
-  const role = me!.user.isOwner ? "Owner" : me!.user.roles[0] ?? "Member";
+  const role = me!.user.isOwner ? "Owner" : (me!.user.roles[0] ?? "member").replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
   const inner = (
     <>
       {b.logoUrl ? <img src={b.logoUrl} alt="" className="size-9 shrink-0 rounded-lg bg-white object-contain p-0.5" /> : (

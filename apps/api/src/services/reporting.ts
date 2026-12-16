@@ -3,6 +3,7 @@ import type { Db } from "../../../../packages/db/src/index.ts";
 import type { CompanySettings } from "../../../../packages/shared/src/index.ts";
 import { dayOfWeek, eachDay } from "../lib/dates.ts";
 import { leaveOffMinutes } from "./time.ts";
+import { wholeCompany } from "../lib/accounts.ts";
 
 /**
  * The numbers behind every timesheet report, worked out day by day for each person:
@@ -75,7 +76,10 @@ export async function peopleInScope(db: Db, scope: Scope) {
   )).rows;
 }
 
-export async function timesheetStats(db: Db, s: CompanySettings, from: string, to: string, today: string, scope: Scope, withDays = false): Promise<PersonStats[]> {
+/** A person's day is full or not whichever projects it went on, so this always counts all of it (an Account Manager gets only the people on their projects, and totals without project names). */
+export const timesheetStats = (db: Db, ...args: [s: CompanySettings, from: string, to: string, today: string, scope: Scope, withDays?: boolean]): Promise<PersonStats[]> =>
+  wholeCompany(db, () => statsFor(db, ...args));
+async function statsFor(db: Db, s: CompanySettings, from: string, to: string, today: string, scope: Scope, withDays = false): Promise<PersonStats[]> {
   // People who left still count for the days they worked; drop only those who had left before the period starts.
   // Inactive people count up to the day they left. That day is their last working day, else when they were marked
   // inactive or deactivated, else (made inactive without a date) their last day with hours. People who left before

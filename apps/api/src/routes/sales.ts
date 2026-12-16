@@ -11,6 +11,7 @@ import { requireFeature } from "../lib/tenant.ts";
 import { badRequest, check, forbidden, notFound } from "../lib/errors.ts";
 import { validateCall, validateClient, validateLead } from "../../../../packages/shared/src/index.ts";
 import { audit, notify, usersWithPermission, usersWithRole } from "../lib/audit.ts";
+import { keepNewAccount, newAccountId } from "../lib/accounts.ts";
 import { PROJECT_RATES_SQL } from "../services/rates.ts";
 import { commentRows, saveComment, withItemReactions } from "../services/comments.ts";
 
@@ -315,12 +316,13 @@ salesRouter.post("/leads/:id/client", requireFeature("sales_crm"), h(async (req,
   if (l.client_id) return (await db.query("SELECT * FROM clients WHERE id = $1", [l.client_id])).rows[0];
   const b = clientInputSchema.partial().parse(req.body ?? {});
   const c = (await db.query(
-    `INSERT INTO clients (tenant_id, name, company, email, phone, country, state, tax_id, address, lead_id, created_by, contact_name, website, source_id, tax_not_registered)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+    `INSERT INTO clients (tenant_id, name, company, email, phone, country, state, tax_id, address, lead_id, created_by, contact_name, website, source_id, tax_not_registered, id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
     [req.tenant!.id, b.name ?? (l.contact_name || l.company || l.title), b.company ?? l.company, b.email ?? l.email, b.phone ?? l.phone,
       b.country ?? (l.country || "IN"), b.state ?? "", b.taxId ?? "", b.address ?? "", l.id, userId(req), b.contactName ?? l.contact_name, b.website ?? l.website ?? "",
-      b.sourceId ?? l.source_id ?? null, b.taxNotRegistered ?? false],
+      b.sourceId ?? l.source_id ?? null, b.taxNotRegistered ?? false, await newAccountId(db, "client")],
   )).rows[0];
+  await keepNewAccount(db, c.id);
   await audit(db, req, "client.create", "client", c.id, { name: c.name, fromLead: l.id });
   await db.query("UPDATE leads SET client_id = $2, updated_at = now() WHERE id = $1", [l.id, c.id]);
   return c;
@@ -506,11 +508,12 @@ salesRouter.post("/clients", requirePerm("clients.manage"), h(async (req, db) =>
   b.state = stateFor(b.country, b.state, b.taxId);
   const c = (await db.query(
     `INSERT INTO clients (tenant_id, name, company, email, phone, country, state, tax_id, address, created_by, client_type, hiring_id, source_id, account_id,
-       communication_type_ids, contact_name, website, preferred_billing, notes, status, tax_not_registered, legal_name, due_days)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING *`,
+       communication_type_ids, contact_name, website, preferred_billing, notes, status, tax_not_registered, legal_name, due_days, id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING *`,
     [req.tenant!.id, b.name, b.company, b.email, b.phone, b.country.toUpperCase(), b.state, b.taxNotRegistered ? "" : b.taxId, b.address, userId(req), b.clientType, b.hiringId, b.sourceId ?? null, b.accountId ?? null,
-      b.communicationTypeIds, b.contactName, b.website, b.preferredBilling ?? null, b.notes, b.status, b.taxNotRegistered, b.legalName, b.dueDays ?? null],
+      b.communicationTypeIds, b.contactName, b.website, b.preferredBilling ?? null, b.notes, b.status, b.taxNotRegistered, b.legalName, b.dueDays ?? null, await newAccountId(db, "client")],
   )).rows[0];
+  await keepNewAccount(db, c.id);
   if (b.leadId) await linkLead(db, b.leadId, c.id);
   await audit(db, req, "client.create", "client", c.id, { name: b.name });
   return c;

@@ -20,6 +20,7 @@ epmRouter.get("/users/:id/overview", h(async (req, db) => {
   const self = id === userId(req);
   const lead = (await db.query("SELECT 1 FROM users u LEFT JOIN teams t ON t.id = u.team_id WHERE u.id = $1 AND u.id IN (SELECT reports_under($2))", [id, userId(req)])).rowCount;
   if (!self && !lead && !(can(req, "users.view") && !teamOnly(req))) throw forbidden();
+  if (req.user!.accountLimited && !req.user!.accountPeople!.includes(id)) throw forbidden("You can see the people on your projects");
   const s = await getSettings(db);
   const today = todayIn(s.locale.timezone);
   const q = z.object({ from: date.optional(), to: date.optional() }).parse(req.query);
@@ -188,7 +189,7 @@ epmRouter.get("/dashboard/extra", h(async (req, db) => {
   const out: Record<string, unknown> = { me: me ?? null };
   const lead = can(req, "time.approve_team") || can(req, "time.approve_all") || can(req, "reports.view");
   if (lead) {
-    const team = await timesheetStats(db, s, week.start, today, today, can(req, "reports.view") || can(req, "time.approve_all") ? {} : { managerId: uid });
+    const team = await timesheetStats(db, s, week.start, today, today, can(req, "reports.view") || can(req, "time.approve_all") ? { userIds: req.user!.accountLimited ? req.user!.accountPeople : undefined } : { managerId: uid });
     out.teamWeek = {
       people: team.length,
       expected: team.reduce((a, r) => a + r.expected, 0), logged: team.reduce((a, r) => a + r.logged, 0), billable: team.reduce((a, r) => a + r.billable, 0),

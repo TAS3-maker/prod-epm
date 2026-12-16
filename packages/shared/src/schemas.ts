@@ -50,6 +50,8 @@ export const userInputSchema = z.object({
   employmentStatus: z.enum(["provisional", "appointed", "notice", "inactive"]).optional(),
   inactiveFrom: date.nullable().optional(),
   reportingManagerId: id.nullable().optional(),
+  /** For an Account Manager: the clients, projects, teams and departments they handle. Replaces what was there. */
+  accountAccess: z.object({ clientIds: z.array(id).default([]), projectIds: z.array(id).default([]), teamIds: z.array(id).default([]), departmentIds: z.array(id).default([]) }).optional(),
   /** Set a password straight away instead of sending an invite. */
   password: z.string().min(8, "Password must be at least 8 characters").optional(),
 });

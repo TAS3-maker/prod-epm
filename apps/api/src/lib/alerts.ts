@@ -1,5 +1,6 @@
 import type { Db } from "../../../../packages/db/src/index.ts";
 import { notify } from "./audit.ts";
+import { handlesProject } from "./accounts.ts";
 
 /**
  * Company-defined alert rules (Settings, Alerts). Built-in notifications still go out;
@@ -25,6 +26,7 @@ export interface AlertCtx {
   body?: string;
   link?: string;
   ownerIds?: (string | null | undefined)[];
+  projectId?: string;                // the project it is about: Account Managers are told only about their own
   value?: number;                    // compared with the rule's threshold
 }
 
@@ -37,7 +39,8 @@ export async function fireAlerts(db: Db, event: string, ctx: AlertCtx) {
     const byRole = r.role_keys.length
       ? (await db.query("SELECT DISTINCT ur.user_id FROM user_roles ur JOIN roles ro ON ro.id = ur.role_id JOIN users u ON u.id = ur.user_id WHERE ro.key = ANY($1) AND u.status = 'active'", [r.role_keys])).rows.map((x) => x.user_id)
       : [];
-    const to = [...byRole, ...r.user_ids, ...(r.notify_owner ? (ctx.ownerIds ?? []) : [])];
+    const all = [...byRole, ...r.user_ids, ...(r.notify_owner ? (ctx.ownerIds ?? []) : [])];
+    const to = /^(invoice|payment|project)\./.test(event) ? await handlesProject(db, all, ctx.projectId ?? null) : all;
     if (!r.in_app && !r.email) continue;
     // The in-app notice is always kept as a record; email goes out when the rule asks for it.
     await notify(db, to, { kind: `alert.${event}`, title: ctx.title, body: ctx.body, link: ctx.link, email: r.email });

@@ -2,6 +2,7 @@ import type { Db } from "../../../../packages/db/src/index.ts";
 import { frequencyLabel, isDaily, ONBOARDING_KEYS, capPeriodsPerInvoice, firstRun, isWeekly, nextRun, upcomingRuns, type CompanySettings, type ProjectInput } from "../../../../packages/shared/src/index.ts";
 import { badRequest, conflict, notFound } from "../lib/errors.ts";
 import { addDays, addPeriod, periodBounds } from "../lib/dates.ts";
+import { keepNewAccount, newAccountId, wholeCompany } from "../lib/accounts.ts";
 import { recordPayment, runProjectBilling } from "./invoices.ts";
 
 interface Line { label: string; minutes: number; amountMinor: number; dueDate: string | null; kind?: "plan" | "extra" }
@@ -74,7 +75,7 @@ export async function createProject(db: Db, tenantId: string, settings: CompanyS
   /** Extra columns set right after the project is saved, before anything is invoiced (currency, invoice mode…). */
   extra: Record<string, unknown> = {}) {
   if (maxProjects != null) {
-    const n = (await db.query("SELECT count(*)::int AS n FROM projects WHERE status <> 'ended' AND system_kind IS NULL")).rows[0].n;
+    const n = await wholeCompany(db, async () => (await db.query("SELECT count(*)::int AS n FROM projects WHERE status <> 'ended' AND system_kind IS NULL")).rows[0].n);
     if (n >= maxProjects) throw conflict(`Your plan allows ${maxProjects} open projects. End a project or move to a bigger plan.`);
   }
   // Internal work hangs on the company's hidden internal client; client work needs a real client.
@@ -111,8 +112,8 @@ export async function createProject(db: Db, tenantId: string, settings: CompanyS
       `INSERT INTO projects (tenant_id, client_id, name, code, type, billing_type, invoicing, fixed_option, price_minor, hourly_rate_minor,
          installment_count, installment_interval, advance_percent, delivery_date, billing_cap_minutes, billing_period, billing_date, next_billing_date,
          due_days, due_soon_days, due_soon_client_email, pm_user_id, sales_user_id, lead_id, start_date, created_by,
-         source_id, account_id, communication_type_ids, allow_offline_hours, description)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31) RETURNING *`,
+         source_id, account_id, communication_type_ids, allow_offline_hours, description, id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32) RETURNING *`,
       [tenantId, input.clientId, input.name, input.code, input.type, input.type === "hourly" ? input.billingType : null,
         input.type === "fixed" ? (input.fixedOption === "installments" ? "recurring" : "one_time") : input.invoicing,
         input.type === "fixed" ? input.fixedOption : null, price, input.type === "hourly" ? input.hourlyRateMinor : null,
@@ -121,9 +122,10 @@ export async function createProject(db: Db, tenantId: string, settings: CompanyS
         (sched && input.billingType === "prepaid" ? firstInvoice : input.billingDate) ?? (input.billingType === "prepaid" ? start : null), nextBilling,
         input.dueDays ?? null, input.dueSoonDays ?? null, input.dueSoonClientEmail ?? null,
         input.pmUserId ?? null, input.salesUserId ?? null, input.leadId ?? null, start, by,
-        input.sourceId ?? null, input.accountId ?? null, input.communicationTypeIds ?? [], input.allowOfflineHours ?? true, input.description ?? ""],
+        input.sourceId ?? null, input.accountId ?? null, input.communicationTypeIds ?? [], input.allowOfflineHours ?? true, input.description ?? "", await newAccountId(db, "project", input.clientId)],
     )
   ).rows[0];
+  await keepNewAccount(db, p.id);
   let pos = 0;
   for (const l of lines) {
     await db.query("INSERT INTO billing_lines (tenant_id, project_id, position, label, minutes, amount_minor, due_date, kind, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,'plan',$8)", [
