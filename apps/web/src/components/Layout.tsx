@@ -23,7 +23,7 @@ import { Avatar } from "./Avatar";
 import { CommandPalette } from "./CommandPalette";
 import { Search } from "lucide-react";
 
-interface Item { to: string; label: string; icon: ReactNode; perms?: Permission[]; feature?: Feature; badge?: "approvals" | "leads" | "inbox" }
+interface Item { to: string; label: string; icon: ReactNode; perms?: Permission[]; feature?: Feature; badge?: "approvals" | "inbox" }
 /** The coloured rail down the left, like ClickUp's: each section opens its own list in the panel beside it. */
 /**
  * eszy's own sidebar: a dark rail of sections, each with its own colour, and a panel listing the section's pages.
@@ -72,7 +72,7 @@ const NAV: { group: string; section: string; foldable?: boolean; foldedByDefault
   {
     group: "Sales", section: "sales",
     items: [
-      { to: "/leads", label: "Leads", icon: <PhoneCall />, feature: "sales_crm", badge: "leads" },
+      { to: "/leads", label: "Leads", icon: <PhoneCall />, feature: "sales_crm" },
       { to: "/clients", label: "Clients", icon: <Building2 />, perms: ["clients.view", "projects.view_all", "invoices.view"] },
     ],
   },
@@ -175,9 +175,7 @@ export function Layout() {
   const toggle = () => setCollapsed((c) => { try { localStorage.setItem(COLLAPSE_KEY, c ? "0" : "1"); } catch { /* private mode */ } return !c; });
   const visible = NAV.map((g) => ({ ...g, items: g.items.filter((i) => (!i.perms || can(...i.perms)) && (!i.feature || has(i.feature))) })).filter((g) => g.items.length);
   const approvals = useQuery({ queryKey: ["approvals-count"], queryFn: () => get<any[]>("/approvals/sheets?status=submitted&summary=1"), enabled: can("time.approve_team", "time.approve_all"), refetchInterval: 120_000 });
-  // Leads waiting for the Sales TL's approval.
-  const pendingLeads = useQuery({ queryKey: ["leads", "pending-count"], queryFn: () => get<any[]>("/leads?status=pending_approval"), enabled: can("leads.approve") && has("sales_crm"), refetchInterval: 120_000 });
-  const badgeCount = (b?: string) => (b === "approvals" ? approvals.data?.length ?? 0 : b === "leads" ? pendingLeads.data?.length ?? 0 : 0);
+  const badgeCount = (b?: string) => (b === "approvals" ? approvals.data?.length ?? 0 : 0);
   const info = useQuery({ queryKey: ["assistant-info"], queryFn: () => get<any>("/assistant/info"), staleTime: 300_000 });
   const loc = useLocation();
   const reduce = useReducedMotion();
@@ -252,7 +250,7 @@ export function Layout() {
                         {on && <span className="absolute -left-3 top-1.5 bottom-1.5 w-[3px] rounded-r-full" style={{ background: shown.tone }} />}
                         <span className="contents" style={on ? { color: shown.tone } : undefined}>{i.icon}</span>
                         <span className="flex-1 truncate">{i.label}</span>
-                        {count(i.badge) > 0 && <span title={i.badge === "leads" ? "Leads waiting for approval" : i.badge === "inbox" ? "Unread" : undefined} className="min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold leading-5 text-white tabnum" style={{ background: shown.tone }}>{count(i.badge)}</span>}
+                        {count(i.badge) > 0 && <span title={i.badge === "inbox" ? "Unread" : undefined} className="min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold leading-5 text-white tabnum" style={{ background: shown.tone }}>{count(i.badge)}</span>}
                       </>;
                     }}
                   </NavLink>

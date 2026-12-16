@@ -5,7 +5,8 @@ import { InvoiceScheduleFields, scheduleBody, scheduleFromProject, type Schedule
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ProjectAbout, ProjectNotes, ProjectOnboarding } from "./ProjectExtras";
-import { Chip, PillSelect, STAGE_TONES, ProjectActivityFeed, ProjectBoard, ProjectCommentsPanel, ProjectDescription, ProjectFiles, ProjectPeople, RichText, StageSelect } from "./ProjectParts";
+import { STAGE_TONES } from "../components/Board";
+import { Chip, PillSelect, ProjectActivityFeed, ProjectBoard, ProjectCommentsPanel, ProjectDescription, ProjectFiles, ProjectPeople, RichText, StageSelect } from "./ProjectParts";
 import { STATUS_TONES, toneFor } from "../lib/colors";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Gauge, Layers3, ListFilter, Radar, Trash2, UserCheck, CalendarDays, ChevronDown, ChevronRight, CircleDot, Clock3, Columns3, Eye, Briefcase, ListTodo, Tag, UserCog, Wallet, Rows3, Search, Building2, CalendarClock, LayoutGrid, List, Pencil, Plus, Timer, Upload, Users } from "lucide-react";

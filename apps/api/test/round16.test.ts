@@ -118,7 +118,6 @@ describe("field checks on leads, clients and projects", () => {
   it("needs a callback time when the outcome is call back later", async () => {
     const l = await api("post", "/leads", owner).send({ contactName: "Cara", email: "cara@x.test", source: "Website" });
     expect(l.status, JSON.stringify(l.body)).toBe(200);
-    await api("post", `/leads/${l.body.id}/approve`, owner).send({}).expect(200);
     const c = await api("post", `/leads/${l.body.id}/calls`, owner).send({ outcome: "follow_up", notes: "" });
     expect(c.status).toBe(400);
     expect(c.body.error.fields.nextFollowUpAt).toBeTruthy();

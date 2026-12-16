@@ -83,11 +83,7 @@ describe("sales: lead to project", () => {
     expect(l.status, JSON.stringify(l.body)).toBe(200);
     ids.lead = l.body.id;
     expect(l.body.bringer_id).toBe(sales.id);
-    expect(l.body.status).toBe("pending_approval");
-    // Nobody works on it until the Sales TL (here the owner) approves it.
-    expect((await api("post", `/leads/${ids.lead}/calls`, sales).send({ outcome: "interested" })).status).toBe(400);
-    expect((await api("post", `/leads/${ids.lead}/approve`, sales).send({})).status).toBe(403);
-    expect((await api("post", `/leads/${ids.lead}/approve`, owner).send({})).status).toBe(200);
+    expect(l.body.status).toBe("new"); // no approval: it can be worked on straight away
 
     // The caller can't see the lead until it is assigned to them.
     expect((await api("get", `/leads/${ids.lead}`, caller)).status).toBe(404);

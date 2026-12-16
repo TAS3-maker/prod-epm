@@ -269,7 +269,7 @@ describe("reporting", () => {
   });
   it("still counts someone who has since left for the days before they left", async () => {
     // The old EPM drops a deactivated person's past hours from its totals; eszy keeps the days they worked.
-    const d = lastWorkday(-5);
+    const d = lastWorkday(-6); // not -5: on a Wednesday that is the day with two half days above
     const tid = (await withPlatform(pool, (db) => db.query("SELECT id FROM tenants WHERE slug = $1", [T]))).rows[0].id;
     const set = (status: string, from: string | null) => withTenant(pool, tid, (db) => db.query("UPDATE users SET status = $2, inactive_from = $3 WHERE id = $1", [emp.id, status, from]));
     await set("disabled", lastWorkday(-1));

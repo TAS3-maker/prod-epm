@@ -44,7 +44,7 @@ describe("lead import", () => {
     expect(msg[7]).toMatch(/already a lead/);
   });
 
-  it("imports services, industry, budget, caller and stage; without a stage a lead waits for approval", async () => {
+  it("imports services, industry, budget, caller and stage; without a stage a lead starts in New", async () => {
     const r = await up("leads", head
       + "Store build,Olivia,Wick Co,olivia@wick.test,,US,Upwork,Website; Paid ads,Retail and e-commerce,3500,USD,high,rhea@r17.test,proposal sent,Needs subscriptions\n"
       + ",Ravi,Shah Exports,,+91 98765 43210,IN,Referral,SEO,,,,,,,\n");
@@ -54,7 +54,7 @@ describe("lead import", () => {
     expect(wick).toMatchObject({ status: "proposal_sent", priority: "high", estimated_value_minor: 350000, budget_currency: "USD", caller_id: owner.id });
     expect(wick.service_ids).toHaveLength(2);
     const shah = leads.find((l) => l.company === "Shah Exports");
-    expect(shah.status).toBe("pending_approval");
+    expect(shah.status).toBe("new");
     expect(shah.title).toBe("Shah Exports · SEO");
     // Importing the same file again adds nothing.
     const again = await up("leads", head + "Store build,Olivia,Wick Co,olivia@wick.test,,US,Upwork,,,,,,,,\n");
