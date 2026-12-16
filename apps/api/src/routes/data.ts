@@ -56,6 +56,7 @@ dataRouter.get("/export/:entity", requirePerm("import_export"), h(async (req, db
   const shape = (r: Record<string, unknown>) => {
     const o: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(r)) {
+      if (name === "leads" && (k === "email" || k === "phone") && !can(req, "leads.contacts")) continue;
       if (hideMoney && ex.money!.includes(k)) continue;
       if (k.endsWith("_minor")) o[k.replace(/_minor$/, "")] = v == null ? "" : Number(v) / 100;
       else if (k === "minutes" || k.endsWith("_minutes")) o[k.replace("minutes", "hours")] = v == null ? "" : Math.round((Number(v) / 60) * 100) / 100;

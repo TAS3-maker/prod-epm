@@ -138,13 +138,13 @@ function LeadBoard({ leads, currency }: { leads: any[]; currency: string }) {
 type LeadDraft = {
   title: string; contactName: string; company: string; email: string; phone: string; country: string; sourceId: string | null; sourceDetail: string; direction: string;
   externalRef: string; website: string; industryId: string | null; serviceIds: string[]; estimatedValueMinor: number | null; budgetCurrency: string; priority: string;
-  consent: boolean; callerId: string; nextFollowUpAt: string; notes: string;
+  consent: boolean; notes: string;
 };
 const draftOf = (l: any, cur: string): LeadDraft => ({
   title: l?.title ?? "", contactName: l?.contact_name ?? "", company: l?.company ?? "", email: l?.email ?? "", phone: l?.phone ?? "", country: l?.country ?? "",
   sourceId: l?.source_id ?? null, sourceDetail: l?.source_detail ?? "", direction: l?.direction ?? "inbound", externalRef: l?.external_ref ?? "", website: l?.website ?? "",
   industryId: l?.industry_id ?? null, serviceIds: l?.service_ids ?? [], estimatedValueMinor: l?.estimated_value_minor ?? null, budgetCurrency: l?.budget_currency || cur,
-  priority: l?.priority ?? "normal", consent: !!l?.consent, callerId: l?.caller_id ?? "", nextFollowUpAt: l?.next_follow_up_at ? l.next_follow_up_at.slice(0, 16) : "", notes: l?.notes ?? "",
+  priority: l?.priority ?? "normal", consent: !!l?.consent, notes: l?.notes ?? "",
 });
 
 /**
@@ -167,9 +167,11 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
   const set = (p: Partial<LeadDraft>) => { setF({ ...v, ...p }); setDups(null); };
   const close = () => { setF(null); setDups(null); setErr(null); setTried(false); onClose(); };
   const [tried, setTried] = useState(false);
+  const hidden = !!lead?.contact_hidden; // phone and email are for sales: not shown, not changed
   const checks = validateLead({ ...v, budgetCurrency: v.budgetCurrency || cur }, { isNew: !lead });
+  if (hidden) { delete checks.email; delete checks.phone; }
   const fe: Record<string, string[] | undefined> = { ...((err as any)?.fields ?? (err as any)?.body?.error?.fields ?? {}), ...(tried ? asFieldErrors(checks) : {}) };
-  const body = () => ({ ...v, country: v.country, callerId: v.callerId || null, nextFollowUpAt: v.nextFollowUpAt ? new Date(v.nextFollowUpAt).toISOString() : null, budgetCurrency: v.budgetCurrency === cur ? "" : v.budgetCurrency });
+  const body = () => ({ ...v, country: v.country, budgetCurrency: v.budgetCurrency === cur ? "" : v.budgetCurrency });
   const enquiry = { contactName: v.contactName, company: v.company, email: v.email, phone: v.phone, notes: v.notes };
   const done = () => { qc.invalidateQueries({ queryKey: ["leads"] }); close(); };
 
@@ -227,8 +229,10 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
         <section className="grid gap-4 sm:grid-cols-2">
           <Field label="Contact name" required error={fe.contactName?.[0]}><Input value={v.contactName} onChange={(e) => set({ contactName: e.target.value })} placeholder="Full name" /></Field>
           <Field label="Company" error={fe.company?.[0]}><Input value={v.company} onChange={(e) => set({ company: e.target.value })} /></Field>
+          {hidden ? <p className="self-center text-[13px] text-[var(--muted)] sm:col-span-2">The email and phone number are visible to sales only.</p> : <>
           <Field label="Email" required error={fe.email?.[0]} hint="An email or a phone number is required."><Input type="email" value={v.email} onChange={(e) => set({ email: e.target.value })} /></Field>
           <Field label="Phone with country code" error={fe.phone?.[0]}><Input value={v.phone} onChange={(e) => set({ phone: e.target.value })} placeholder="+44 20 7946 0000" /></Field>
+          </>}
           <Field label="Source" required error={fe.sourceId?.[0]} hint="Leads and projects share this list. Not there? Type it and choose Add."><SourcePicker value={v.sourceId} onChange={(x) => set({ sourceId: x })} /></Field>
           <Field label="Source detail"><Input value={v.sourceDetail} onChange={(e) => set({ sourceDetail: e.target.value })} placeholder="Campaign, job post or who referred them" /></Field>
           <Field label="Direction"><Choose value={v.direction} onChange={(x) => set({ direction: x })} options={[["inbound", "Inbound: they contacted us"], ["outbound", "Outbound: we reached out"]]} /></Field>
@@ -247,13 +251,7 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
             </div>
           </Field>
           <Field label="Priority"><Choose value={v.priority} onChange={(x) => set({ priority: x })} options={[["high", "High"], ["normal", "Normal"], ["low", "Low"]]} /></Field>
-          <Field label="Next follow-up" error={fe.nextFollowUpAt?.[0]}><Input type="datetime-local" value={v.nextFollowUpAt} onChange={(e) => set({ nextFollowUpAt: e.target.value })} /></Field>
-          {!lead && (
-            <Field label="Caller" hint="Who makes the calls: you or anyone else. They're told when you save.">
-              <UserPicker value={v.callerId || null} onChange={(x) => set({ callerId: x ?? "" })} empty="Me / decide later" />
-            </Field>
-          )}
-          <Field label="Title" error={fe.title?.[0]} hint="A short name for the opportunity. Left empty: “Company · Service”." className={lead ? "" : "sm:col-span-2"}><Input value={v.title} onChange={(e) => set({ title: e.target.value })} placeholder="e.g. Shopify store rebuild" /></Field>
+          <Field label="Title" error={fe.title?.[0]} hint="A short name for the opportunity. Left empty: “Company · Service”."><Input value={v.title} onChange={(e) => set({ title: e.target.value })} placeholder="e.g. Shopify store rebuild" /></Field>
           <Field label="Notes" className="sm:col-span-2"><Textarea value={v.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
           <div className="sm:col-span-2"><Checkbox label="Consent to contact given" hint="The date is saved with it (GDPR)." checked={v.consent} onChange={(x) => set({ consent: x })} /></div>
         </section>
@@ -293,7 +291,8 @@ export function LeadDetail() {
   const qc = useQueryClient();
   const toast = useToast();
   const q = useQuery({ queryKey: ["lead", id], queryFn: () => get(`/leads/${id}`) });
-  const blankCall = { outcome: "interested", notes: "", nextFollowUpAt: "" };
+  const nav = useNavigate();
+  const blankCall = { outcome: "interested", notes: "", nextFollowUpAt: "", callerId: null as string | null };
   const [call, setCall] = useState(blankCall);
   const [callTried, setCallTried] = useState(false);
   const [modal, setModal] = useState<null | "edit" | "won" | "lost">(null);
@@ -315,11 +314,20 @@ export function LeadDetail() {
   const run = async (fn: () => Promise<any>, msg: string) => { setBusy(true); setErr(null); try { await fn(); toast(msg); refresh(); } catch (e) { setErr(e); } finally { setBusy(false); } };
   const at = barIndex(l.status);
   const callChecks = validateCall(call);
+  // Who makes the next call: whoever calls now, until someone else is picked. A won or lost lead has no next call.
+  const nextCaller = call.callerId ?? l.caller_id ?? uid;
+  const hasNext = !["converted", "not_interested"].includes(call.outcome);
   const callFe: Record<string, string | undefined> = { ...Object.fromEntries(Object.entries((err as any)?.fields ?? {}).map(([k, v]: any) => [k, v?.[0]])), ...(callTried ? callChecks : {}) };
   const saveCall = () => {
     setCallTried(true);
     if (Object.keys(callChecks).length) return;
-    run(() => post(`/leads/${l.id}/calls`, { ...call, nextFollowUpAt: call.nextFollowUpAt ? new Date(call.nextFollowUpAt).toISOString() : null }).then(() => { setCall(blankCall); setCallTried(false); }), "Call logged");
+    const { callerId: _, ...c } = call;
+    run(async () => {
+      const r = await post<any>(`/leads/${l.id}/calls`, { ...c, ...(hasNext ? { callerId: nextCaller } : {}), nextFollowUpAt: call.nextFollowUpAt ? new Date(call.nextFollowUpAt).toISOString() : null });
+      setCall(blankCall); setCallTried(false);
+      // Handed to someone else: it's off this person's list now.
+      if (!r.stillYours) nav("/leads");
+    }, hasNext && nextCaller !== uid && (call.nextFollowUpAt || nextCaller !== l.caller_id) ? "Call logged · the next caller has been told" : "Call logged");
   };
   const followUp = l.next_follow_up_at ? new Date(l.next_follow_up_at) : null;
   const overdue = !!followUp && followUp.getTime() < Date.now() && !closed;
@@ -405,8 +413,8 @@ export function LeadDetail() {
           <PropRow icon={<MapPin />} color="#ea580c" label="Country">{l.country ? countryName(l.country) : null}</PropRow>
           <PropRow icon={<Factory />} color="#7c3aed" label="Industry">{l.industry_name}</PropRow>
           <PropRow icon={<Package />} color="#db2777" label="Services">{l.service_names?.length ? <span className="flex flex-wrap gap-1">{l.service_names.map((n: string) => <Chip key={n} text={n} big />)}</span> : null}</PropRow>
-          <PropRow icon={<Mail />} color="#2563eb" label="Email">{l.email ? <a href={`mailto:${l.email}`} className={linkCls}>{l.email}</a> : null}</PropRow>
-          <PropRow icon={<Phone />} color="#0891b2" label="Phone">{l.phone ? <a href={`tel:${l.phone.replace(/[^\d+]/g, "")}`} className={linkCls}>{l.phone}</a> : null}</PropRow>
+          <PropRow icon={<Mail />} color="#2563eb" label="Email">{l.contact_hidden ? <span className="text-[var(--muted)]">Visible to sales only</span> : l.email ? <a href={`mailto:${l.email}`} className={linkCls}>{l.email}</a> : null}</PropRow>
+          <PropRow icon={<Phone />} color="#0891b2" label="Phone">{l.contact_hidden ? <span className="text-[var(--muted)]">Visible to sales only</span> : l.phone ? <a href={`tel:${l.phone.replace(/[^\d+]/g, "")}`} className={linkCls}>{l.phone}</a> : null}</PropRow>
           <PropRow icon={<Link2 />} color="#475569" label="ID or profile">{l.external_ref ? (/^https?:\/\//.test(l.external_ref) ? link(l.external_ref, "Open link") : l.external_ref) : null}</PropRow>
           <PropRow icon={<ShieldCheck />} color="#16a34a" label="Consent">{l.consent ? `Yes${l.consent_at ? `, ${fmtDate(l.consent_at)}` : ""}` : "No"}</PropRow>
           {l.reviewed_by && !rejected && <PropRow icon={<Check />} color="#16a34a" label="Approved by">{l.reviewer_name}{l.reviewed_at ? <span className="text-[var(--muted)]"> · {fmtDate(l.reviewed_at)}</span> : null}</PropRow>}
@@ -426,7 +434,10 @@ export function LeadDetail() {
                 </div>
                 <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_230px]">
                   <Field label="Notes" required={call.outcome === "not_interested"} error={callFe.notes}><Textarea value={call.notes} onChange={(e) => setCall({ ...call, notes: e.target.value })} /></Field>
-                  <Field label="Next follow-up" required={call.outcome === "follow_up"} error={callFe.nextFollowUpAt}><Input type="datetime-local" value={call.nextFollowUpAt} onChange={(e) => setCall({ ...call, nextFollowUpAt: e.target.value })} /></Field>
+                  <div className="grid content-start gap-3">
+                    <Field label="Next follow-up" required={call.outcome === "follow_up"} error={callFe.nextFollowUpAt}><Input type="datetime-local" value={call.nextFollowUpAt} onChange={(e) => setCall({ ...call, nextFollowUpAt: e.target.value })} /></Field>
+                    {hasNext && <Field label="Caller" hint="Who makes the next call. They're told, and can see this lead."><UserPicker value={nextCaller} onChange={(x) => setCall({ ...call, callerId: x })} /></Field>}
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
                   <Button busy={busy} onClick={saveCall}>Save call</Button>
