@@ -171,10 +171,8 @@ reportsRouter.get("/dashboard", h(async (req, db) => {
     out.myLeads = (await db.query(
       `SELECT count(*) FILTER (WHERE caller_id = $1 AND status IN ('new','contacted','follow_up','qualified','proposal_sent','negotiation'))::int AS to_call,
               count(*) FILTER (WHERE bringer_id = $1 AND created_at::date BETWEEN $3 AND $4)::int AS brought,
-              count(*) FILTER (WHERE (bringer_id = $1 OR caller_id = $1) AND next_follow_up_at::date <= $2 AND status IN ('contacted','follow_up','new','qualified','proposal_sent','negotiation'))::int AS follow_ups_due,
-              count(*) FILTER (WHERE bringer_id = $1 AND status = 'pending_approval')::int AS waiting_approval,
-              count(*) FILTER (WHERE $5 AND status = 'pending_approval')::int AS to_approve
-       FROM leads`, [uid, today, month.start, month.end, can(req, "leads.approve")],
+              count(*) FILTER (WHERE (bringer_id = $1 OR caller_id = $1) AND next_follow_up_at::date <= $2 AND status IN ('contacted','follow_up','new','qualified','proposal_sent','negotiation'))::int AS follow_ups_due
+       FROM leads`, [uid, today, month.start, month.end],
     )).rows[0];
   }
   if (can(req, "money.view") && req.tenant!.features.has("projects_billing")) {
@@ -265,8 +263,7 @@ reportsRouter.get("/dashboard/widgets", h(async (req, db) => {
       `SELECT count(*) FILTER (WHERE created_at::date BETWEEN $1 AND $2)::int AS new,
               count(*) FILTER (WHERE converted_at::date BETWEEN $1 AND $2)::int AS converted,
               count(*) FILTER (WHERE lost_at::date BETWEEN $1 AND $2)::int AS lost,
-              count(*) FILTER (WHERE status IN ('new','contacted','follow_up','qualified','proposal_sent','negotiation'))::int AS open,
-              count(*) FILTER (WHERE status = 'pending_approval')::int AS pending
+              count(*) FILTER (WHERE status IN ('new','contacted','follow_up','qualified','proposal_sent','negotiation'))::int AS open
        FROM leads`);
     const sources = await q(
       `SELECT coalesce(ps.name, nullif(l.source,''), 'Not set') AS name, count(*)::int AS n,

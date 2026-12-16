@@ -4,6 +4,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, CalendarClock, CalendarDays, Check, Factory, Flag, Globe, Headset, Link2, Mail, MapPin, Package, Pencil, Phone, PhoneCall, Plus, ShieldCheck, Tag, Trophy, Upload, User, UserPlus, Wallet, X } from "lucide-react";
 import { ImportModal } from "./People";
+import { Avatar } from "../components/Avatar";
+import { Board } from "../components/Board";
 import { Chip, PropRow, RecordActivityPanel, RecordHeader } from "./ProjectParts";
 import { validateCall, validateLead, LEAD_CLOSED, LEAD_MANUAL_STAGES, LEAD_STATUS_LABEL, countryCurrency, countryName, formatMoney, onboardingState } from "@eszy/shared";
 import { get, post, put, qs } from "../lib/api";
@@ -15,28 +17,25 @@ import {
 } from "../components/ui";
 
 const label = (s: string) => LEAD_STATUS_LABEL[s] ?? s;
-/** Stages on the pipeline board, in order. Pending and rejected leads aren't in the pipeline yet (or ever). */
+/** Stages on the pipeline board, in order. Rejected leads (from when leads were approved) aren't in the pipeline. */
 const BOARD = ["new", "contacted", "follow_up", "qualified", "proposal_sent", "negotiation", "converted", "lost"];
 /** The stage bar on a lead: follow-up is a kind of Contacted, so it lights up that step. */
-const BAR = ["pending_approval", "new", "contacted", "qualified", "proposal_sent", "negotiation", "converted", "onboarded"];
+const BAR = ["new", "contacted", "qualified", "proposal_sent", "negotiation", "converted", "onboarded"];
 const barIndex = (s: string) => (s === "follow_up" ? BAR.indexOf("contacted") : BAR.indexOf(s));
 const budget = (l: any, fallback: string) => (l.estimated_value_minor == null ? null : formatMoney(l.estimated_value_minor, l.budget_currency || fallback));
 
 export function Leads() {
   const { can, me } = useSession();
   const cur = me!.settings.locale.currency;
-  const approver = can("leads.approve");
   const [tab, setTab] = useState<string>("open");
   const [view, setView] = useState<"list" | "board">("list");
   const [open, setOpen] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [review, setReview] = useState<{ lead: any; kind: "approve" | "reject" } | null>(null);
   const q = useQuery({ queryKey: ["leads", "all"], queryFn: () => get<any[]>("/leads") });
   const all = q.data ?? [];
   const count = (s: string) => all.filter((l) => l.status === s).length;
-  const openRows = all.filter((l) => !["pending_approval", "rejected"].includes(l.status));
+  const openRows = all.filter((l) => l.status !== "rejected");
   const rows = tab === "open" ? openRows : all.filter((l) => l.status === tab);
-  const pending = count("pending_approval");
 
   const cols: Column<any>[] = [
     { key: "l", header: "Lead", cell: (l) => <>{l.title}<div className="text-[12.5px] font-normal text-[var(--muted)]">{[l.contact_name, l.company].filter(Boolean).join(", ")}</div></>, sort: (l) => l.title, text: (l) => `${l.title} ${l.contact_name ?? ""} ${l.company ?? ""} ${l.email ?? ""}`, filter: false },
@@ -51,118 +50,89 @@ export function Leads() {
     { key: "cli", header: "Client", cell: (l) => (l.client_id ? <Link to={`/clients/${l.client_id}`} onClick={(e) => e.stopPropagation()} className="font-medium text-[var(--brand)] hover:underline dark:text-[var(--accent)]">{l.client_name}</Link> : <span className="text-[var(--muted)]">—</span>), sort: (l) => l.client_name ?? "", text: (l) => l.client_name ?? "", filter: false, optional: true },
     { key: "n", header: "Calls", cell: (l) => l.call_count, sort: (l) => l.call_count, align: "right", optional: true },
     { key: "f", header: "Next follow-up", cell: (l) => (l.next_follow_up_at ? fmtDateTime(l.next_follow_up_at) : "—"), sort: (l) => l.next_follow_up_at ?? "" },
-    { key: "c", header: "Added", cell: (l) => fmtDate(l.created_at), sort: (l) => l.created_at ?? "", optional: tab !== "pending_approval" },
+    { key: "c", header: "Added", cell: (l) => fmtDate(l.created_at), sort: (l) => l.created_at ?? "", optional: true },
     { key: "s", header: "Stage", cell: (l) => <>{<Pill status={l.status}>{label(l.status)}</Pill>}{l.status === "lost" && l.lost_reason_name && <div className="mt-0.5 text-[12px] text-[var(--muted)]">{l.lost_reason_name}</div>}{l.status === "rejected" && l.rejection_comment && <div className="mt-0.5 max-w-56 truncate text-[12px] text-[var(--muted)]" title={l.rejection_comment}>{l.rejection_comment}</div>}</>, sort: (l) => BOARD.indexOf(l.status), filter: (l) => label(l.status) },
-    {
-      key: "act", header: "", hide: !(approver && tab === "pending_approval"), cell: (l) => (
-        <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-          <Button size="sm" variant="secondary" onClick={() => setReview({ lead: l, kind: "reject" })}><X />Reject</Button>
-          <Button size="sm" onClick={() => setReview({ lead: l, kind: "approve" })}><Check />Approve</Button>
-        </div>
-      ),
-    },
   ];
   const tabs = [
     { id: "open", label: "All leads", count: openRows.length },
-    { id: "pending_approval", label: "Pending approval", count: pending, hide: !pending && !approver },
     ...["new", "contacted", "follow_up", "qualified", "proposal_sent", "negotiation", "converted", "onboarded", "lost", "rejected"].map((s) => ({ id: s, label: label(s), count: count(s), hide: s === "rejected" && !count(s) })),
   ];
   return (
     <>
-      <PageHeader title="Leads" sub={can("leads.view_all") ? "Every lead in the company. New leads wait for the Sales TL's approval before anyone works on them." : "Leads you brought in, and leads assigned to you to call."}
+      <PageHeader title="Leads" sub={can("leads.view_all") ? "Every lead in the company." : "Leads you brought in, and leads assigned to you to call."}
         actions={<>
           <Segmented<"list" | "board"> value={view} onChange={setView} options={[{ id: "list", label: "List" }, { id: "board", label: "Pipeline" }]} />
           {can("leads.create") && can("import_export") && <Button variant="secondary" onClick={() => setImporting(true)}><Upload />Import</Button>}
           {can("leads.create") && <Button onClick={() => setOpen(true)}><Plus />New lead</Button>}
         </>} />
       <ImportModal open={importing} onClose={() => setImporting(false)} entity="leads" title="Import leads" invalidate={["leads"]} />
-      {approver && pending > 0 && tab !== "pending_approval" && (
-        <button onClick={() => { setTab("pending_approval"); setView("list"); }} className="mb-4 flex w-full items-center justify-between rounded-xl border border-[#f0c36d]/60 bg-[#fff7e6] px-4 py-3 text-left text-[13.5px] text-[#7a4b00] dark:bg-[#7a4b00]/20 dark:text-[#f5d08a]">
-          <span><b>{pending} new lead{pending > 1 ? "s" : ""}</b> waiting for your approval. Nobody works on them until you approve.</span><span className="font-semibold">Review →</span>
-        </button>
-      )}
       {view === "board" ? <LeadBoard leads={openRows} currency={cur} /> : (
         <>
           <Tabs value={tab} onChange={setTab} tabs={tabs} />
-          {tab === "pending_approval" && <p className="mb-3 text-[13px] text-[var(--muted)]">Check each lead is genuine. Approved leads move to New; rejected leads need a comment and never enter the pipeline.</p>}
           <DataTable rows={rows} loading={q.isLoading} rowKey={(l: any) => l.id} rowHref={(l: any) => `/leads/${l.id}`} searchPlaceholder="Search title, company, contact or email" exportName="leads" tableId="leads"
-            empty={tab === "pending_approval" ? "No leads waiting for approval." : "No leads here yet."} initialSort={{ key: "c", dir: "desc" }} dateFilter="c" columns={cols} />
+            empty="No leads here yet." initialSort={{ key: "c", dir: "desc" }} dateFilter="c" columns={cols} />
         </>
       )}
       <LeadForm open={open} onClose={() => setOpen(false)} />
-      <ReviewModal review={review} onClose={() => setReview(null)} />
     </>
   );
 }
 
+/**
+ * The pipeline, on the same board as Projects. Dropping a lead on a stage saves it straight away; Converted asks for the
+ * closing note and Lost for the reason. A lost lead can be dragged back into the pipeline.
+ */
 function LeadBoard({ leads, currency }: { leads: any[]; currency: string }) {
   const nav = useNavigate();
-  return (
-    <div className="no-scrollbar grid auto-cols-[minmax(220px,1fr)] grid-flow-col gap-3 overflow-x-auto pb-2">
-      {BOARD.map((s) => {
-        const ls = leads.filter((l) => l.status === s);
-        return (
-          <div key={s} className="min-h-60 rounded-2xl border border-[var(--line)] bg-[var(--bg)]/60 p-2.5">
-            <div className="mb-2 flex items-center justify-between px-1.5 text-[13px] font-bold"><span>{label(s)}</span><span className="rounded-full bg-[var(--card)] px-2 text-[11.5px] text-[var(--muted)] ring-1 ring-[var(--line)]">{ls.length}</span></div>
-            <div className="grid gap-2">
-              {ls.map((l) => (
-                <button key={l.id} onClick={() => nav(`/leads/${l.id}`)} className="rounded-xl border border-[var(--line)] bg-[var(--card)] p-3 text-left shadow-sm transition hover:border-[var(--brand)]/50">
-                  <div className="text-[13px] font-semibold">{l.company || l.title}</div>
-                  <div className="text-[12.5px] text-[var(--muted)]">{[l.contact_name, countryName(l.country)].filter(Boolean).join(" · ")}</div>
-                  <div className="mt-2 flex items-center justify-between border-t border-[var(--line)] pt-2 text-[12.5px]">
-                    <span className="tabnum">{budget(l, currency) ?? "—"}</span><span className="text-[var(--muted)]">{l.caller_name ?? l.bringer_name}</span>
-                  </div>
-                  {l.next_follow_up_at && new Date(l.next_follow_up_at) <= new Date() && s !== "lost" && s !== "converted" && <div className="mt-1.5"><Pill status="follow_up">Follow-up due</Pill></div>}
-                  {s === "lost" && l.lost_reason_name && <div className="mt-1.5 text-[12px] text-[var(--muted)]">{l.lost_reason_name}</div>}
-                </button>
-              ))}
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-/** Approve (optionally setting the caller) or reject with a comment. Only people with "Approve leads". */
-function ReviewModal({ review, onClose }: { review: { lead: any; kind: "approve" | "reject" } | null; onClose: () => void }) {
-  const qc = useQueryClient();
   const toast = useToast();
-  const [caller, setCaller] = useState<string | null | undefined>(undefined);
-  const [comment, setComment] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<unknown>(null);
-  const close = () => { setCaller(undefined); setComment(""); setErr(null); onClose(); };
-  if (!review) return null;
-  const l = review.lead;
-  const approve = review.kind === "approve";
-  const save = async () => {
-    setBusy(true); setErr(null);
-    try {
-      if (approve) await post(`/leads/${l.id}/approve`, caller === undefined ? {} : { callerId: caller });
-      else await post(`/leads/${l.id}/reject`, { comment });
-      toast(approve ? "Lead approved · moved to New" : "Lead rejected · comment sent to the person who added it");
-      qc.invalidateQueries({ queryKey: ["leads"] }); qc.invalidateQueries({ queryKey: ["lead", l.id] });
-      close();
-    } catch (e) { setErr(e); } finally { setBusy(false); }
+  const qc = useQueryClient();
+  const { me, can } = useSession();
+  const uid = me!.user.id;
+  // Where a card was just dropped, shown until the server's answer is in.
+  const [local, setLocal] = useState<Record<string, string>>({});
+  const [closing, setClosing] = useState<{ lead: any; to: "converted" | "lost" } | null>(null);
+  const stage = (l: any) => local[l.id] ?? l.status;
+  const canMove = (l: any) => (l.bringer_id === uid || can("leads.manage")) && !["converted", "onboarded"].includes(stage(l));
+  const refresh = (id: string) => Promise.all([qc.invalidateQueries({ queryKey: ["leads"] }), qc.invalidateQueries({ queryKey: ["lead", id] }), qc.invalidateQueries({ queryKey: ["record-activity", `/leads/${id}`] })]);
+  const move = async (id: string, to: string) => {
+    const l = leads.find((x) => x.id === id);
+    if (!l || stage(l) === to) return;
+    if (to === "converted" || to === "lost") { setClosing({ lead: l, to }); return; }
+    setLocal((m) => ({ ...m, [id]: to }));
+    try { await put(`/leads/${id}`, { status: to }); await refresh(id); }
+    catch (e: any) { toast(e?.message ?? "Couldn't move it", "err"); }
+    finally { setLocal((m) => { const n = { ...m }; delete n[id]; return n; }); }
   };
   return (
-    <Modal open onClose={close} title={`${approve ? "Approve" : "Reject"} ${l.title}`}
-      footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button variant={approve ? "primary" : "danger"} busy={busy} disabled={!approve && !comment.trim()} onClick={save}>{approve ? "Approve · move to New" : "Reject lead"}</Button></>}>
-      <div className="grid gap-4">
-        <p className="text-[13.5px]"><b>{[l.contact_name, l.company].filter(Boolean).join(", ")}</b><span className="text-[var(--muted)]"> · {[l.email, l.phone, l.source_name].filter(Boolean).join(" · ")}</span></p>
-        {approve ? (
-          <Field label="Caller" hint="Who makes the calls. They're told once you approve. Leave as is to keep what the bringer picked.">
-            <UserPicker value={caller === undefined ? l.caller_id ?? null : caller} onChange={(x) => setCaller(x)} empty="Not assigned (the bringer calls)" />
-          </Field>
-        ) : (
-          <Field label="Why isn't it genuine?" required hint="The person who added the lead sees this comment. A rejected lead can't be reopened.">
-            <Textarea plain value={comment} onChange={(e) => setComment(e.target.value)} placeholder="e.g. Spam form submission, not a real business" />
-          </Field>
-        )}
-        <ErrorNote error={err} />
-      </div>
-    </Modal>
+    <>
+      <Board foldKey="eszy.leads.board.folded" columns={BOARD.map((s) => ({ id: s, name: label(s), tone: LEAD_TONES[s] }))}
+        itemsIn={(s) => leads.filter((l) => stage(l) === s)} canMove={canMove} onMove={move} onOpen={(l) => nav(`/leads/${l.id}`)} empty="Drop a lead here"
+        card={(l, s) => {
+          const people = [[l.bringer_id, l.bringer_name, "Brought by"], [l.caller_id, l.caller_name, "Caller"]].filter(([id], i, a) => id && a.findIndex(([x]) => x === id) === i);
+          const value = budget(l, currency);
+          const sub = [l.contact_name, countryName(l.country)].filter(Boolean).join(" · ");
+          const due = l.next_follow_up_at && new Date(l.next_follow_up_at) <= new Date() && !LEAD_CLOSED.includes(s);
+          return (
+            <>
+              <h4 className="line-clamp-2 text-[13px] font-medium leading-snug" title={l.title}>{l.company || l.title}</h4>
+              {sub && <p className="truncate text-[12px] text-[var(--muted)]">{sub}</p>}
+              <div className="mt-1.5 flex min-w-0 items-center gap-1.5">
+                <span className="flex shrink-0 -space-x-1.5">
+                  {people.map(([id, name, what]) => <span key={id} title={`${what}: ${name}`} className="rounded-full ring-2 ring-[var(--card)]"><Avatar id={id} name={name} size={22} /></span>)}
+                </span>
+                <span className="flex h-[18px] min-w-0 flex-1 flex-wrap gap-1 overflow-hidden">
+                  {due && <Chip text="follow-up due" tone="#b45309" />}
+                  {s === "lost" && l.lost_reason_name && <Chip text={l.lost_reason_name} tone="#64748b" />}
+                  {l.source_name && <Chip text={l.source_name} />}
+                </span>
+                {value && <span className="shrink-0 text-[12px] font-semibold tabnum">{value.replace(/\.00$/, "")}</span>}
+              </div>
+            </>
+          );
+        }} />
+      <WonModal open={closing?.to === "converted"} lead={closing?.lead} onClose={() => setClosing(null)} onDone={() => refresh(closing!.lead.id)} />
+      <LostModal open={closing?.to === "lost"} lead={closing?.lead} onClose={() => setClosing(null)} onDone={() => refresh(closing!.lead.id)} />
+    </>
   );
 }
 
@@ -217,7 +187,7 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
         if (d.leads.length || d.clients.length) { setDups(d); return; }
       }
       const l = await post("/leads", body());
-      toast("Lead saved · sent for approval");
+      toast("Lead saved");
       done(); nav(`/leads/${l.id}`);
     } catch (e) { setErr(e); } finally { setBusy(false); }
   };
@@ -254,7 +224,7 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
             <Button className="mt-3" size="sm" variant="ghost" busy={busy} onClick={() => save(true)}>It's different, save as a new lead</Button>
           </div>
         )}
-        {!lead && <p className="text-[13px] text-[var(--muted)]">Only three things are required: a name, one contact detail and the source. New leads go to the Sales TL for approval.</p>}
+        {!lead && <p className="text-[13px] text-[var(--muted)]">Only three things are required: a name, one contact detail and the source.</p>}
         <section className="grid gap-4 sm:grid-cols-2">
           <Field label="Contact name" required error={fe.contactName?.[0]}><Input value={v.contactName} onChange={(e) => set({ contactName: e.target.value })} placeholder="Full name" /></Field>
           <Field label="Company" error={fe.company?.[0]}><Input value={v.company} onChange={(e) => set({ company: e.target.value })} /></Field>
@@ -280,7 +250,7 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
           <Field label="Priority"><Choose value={v.priority} onChange={(x) => set({ priority: x })} options={[["high", "High"], ["normal", "Normal"], ["low", "Low"]]} /></Field>
           <Field label="Next follow-up" error={fe.nextFollowUpAt?.[0]}><Input type="datetime-local" value={v.nextFollowUpAt} onChange={(e) => set({ nextFollowUpAt: e.target.value })} /></Field>
           {!lead && (
-            <Field label="Caller" hint="Who makes the calls: you or anyone else. They're told once the lead is approved.">
+            <Field label="Caller" hint="Who makes the calls: you or anyone else. They're told when you save.">
               <UserPicker value={v.callerId || null} onChange={(x) => set({ callerId: x ?? "" })} empty="Me / decide later" />
             </Field>
           )}
@@ -327,7 +297,7 @@ export function LeadDetail() {
   const blankCall = { outcome: "interested", notes: "", nextFollowUpAt: "" };
   const [call, setCall] = useState(blankCall);
   const [callTried, setCallTried] = useState(false);
-  const [modal, setModal] = useState<null | "edit" | "won" | "lost" | "approve" | "reject">(null);
+  const [modal, setModal] = useState<null | "edit" | "won" | "lost">(null);
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   if (q.isLoading || !q.data) return <Spinner page />;
@@ -335,12 +305,12 @@ export function LeadDetail() {
   const cur = me!.settings.locale.currency;
   const uid = me!.user.id;
   const isBringer = l.bringer_id === uid;
-  const pending = l.status === "pending_approval", rejected = l.status === "rejected";
+  const rejected = l.status === "rejected";
   const closed = LEAD_CLOSED.includes(l.status);
   const canEdit = (isBringer || can("leads.manage")) && !rejected;
   const canAssign = (isBringer || can("leads.assign")) && !["converted", "onboarded", "rejected"].includes(l.status);
-  const canCall = (l.caller_id === uid || isBringer || can("leads.manage")) && !closed && !pending;
-  const canStage = canEdit && !closed && !pending;
+  const canCall = (l.caller_id === uid || isBringer || can("leads.manage")) && !closed;
+  const canStage = canEdit && !closed;
   const name = (x: string | null) => l.people.find((p: any) => p.id === x)?.name ?? null;
   const refresh = () => { qc.invalidateQueries({ queryKey: ["lead", id] }); qc.invalidateQueries({ queryKey: ["leads"] }); qc.invalidateQueries({ queryKey: ["record-activity", `/leads/${id}`] }); };
   const run = async (fn: () => Promise<any>, msg: string) => { setBusy(true); setErr(null); try { await fn(); toast(msg); refresh(); } catch (e) { setErr(e); } finally { setBusy(false); } };
@@ -383,12 +353,6 @@ export function LeadDetail() {
             {canEdit && <Button variant="secondary" size="sm" onClick={() => setModal("edit")}><Pencil />Edit</Button>}
           </>} />
         <ErrorNote error={err} />
-        {pending && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f0c36d]/60 bg-[#fff7e6] px-4 py-3 text-[13px] text-[#7a4b00] dark:bg-[#7a4b00]/20 dark:text-[#f5d08a]">
-            <span><b>Waiting for approval.</b> Nobody works on this lead until the Sales TL approves it.</span>
-            {can("leads.approve") && <span className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => setModal("reject")}><X />Reject</Button><Button size="sm" onClick={() => setModal("approve")}><Check />Approve</Button></span>}
-          </div>
-        )}
         {rejected && (
           <div className="mb-4 rounded-xl border border-[#f3b7a8] bg-[#fdf0ec] px-4 py-3 text-[13px] text-[#8a2a16] dark:bg-[#8a2a16]/20 dark:text-[#f5b4a3]">
             <b>Rejected</b> by {l.reviewer_name ?? "the Sales TL"}{l.reviewed_at ? ` on ${fmtDate(l.reviewed_at)}` : ""}: “{l.rejection_comment}”. A rejected lead is kept with its comment and can't be reopened.
@@ -398,7 +362,7 @@ export function LeadDetail() {
         {/* The pipeline: where the lead is, moving it, and closing it. Each stage has its own colour. */}
         <div className="mb-4 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4">
           <ol className="scrollbar-none flex gap-1 overflow-x-auto" aria-label="Lead stage">
-            {(rejected ? ["pending_approval", "rejected"] : BAR).map((st, i) => {
+            {(rejected ? ["new", "rejected"] : BAR).map((st, i) => {
               const done = rejected ? i === 0 : l.status !== "lost" && i < at;
               const now = rejected ? i === 1 : l.status !== "lost" && i === at;
               const clickable = canStage && (LEAD_MANUAL_STAGES as readonly string[]).includes(st) && !now && !busy;
@@ -417,7 +381,7 @@ export function LeadDetail() {
             })}
           </ol>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[12.5px] text-[var(--muted)]">{canStage ? "Calls move a new lead along. Click a stage to move it by hand." : closed ? "This lead is closed." : pending ? "The pipeline starts once the lead is approved." : ""}</p>
+            <p className="text-[12.5px] text-[var(--muted)]">{canStage ? "Calls move a new lead along. Click a stage to move it by hand." : closed ? "This lead is closed." : ""}</p>
             {canStage && (
               <div className="flex flex-wrap gap-2">
                 {["contacted", "follow_up"].includes(l.status) && <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => put(`/leads/${l.id}`, { status: l.status === "follow_up" ? "contacted" : "follow_up" }), l.status === "follow_up" ? "Follow-up done" : "Marked for follow-up")}>{l.status === "follow_up" ? "Follow-up done" : "Needs follow-up"}</Button>}
@@ -477,7 +441,6 @@ export function LeadDetail() {
       </div>
       <RecordActivityPanel base={`/leads/${l.id}`} created={l.created_at} kinds={[["comment", "Comments"], ["call", "Calls"], ["change", "Changes"]]} />
       <LeadForm open={modal === "edit"} onClose={() => setModal(null)} lead={l} />
-      <ReviewModal review={modal === "approve" || modal === "reject" ? { lead: { ...l, source_name: l.source_name }, kind: modal } : null} onClose={() => setModal(null)} />
       <WonModal open={modal === "won"} lead={l} onClose={() => setModal(null)} onDone={refresh} />
       <LostModal open={modal === "lost"} lead={l} onClose={() => setModal(null)} onDone={refresh} />
     </div>
@@ -485,10 +448,10 @@ export function LeadDetail() {
 }
 
 /** Short stage names so the whole pipeline fits on one line. */
-const SHORT: Record<string, string> = { pending_approval: "Approval", proposal_sent: "Proposal", negotiation: "Negotiate" };
+const SHORT: Record<string, string> = { proposal_sent: "Proposal", negotiation: "Negotiate" };
 /** Lead stage colours, like ClickUp statuses. */
 const LEAD_TONES: Record<string, string> = {
-  pending_approval: "#ca8a04", new: "#2563eb", contacted: "#0891b2", follow_up: "#ea580c", qualified: "#7c3aed", proposal_sent: "#db2777", negotiation: "#c2410c",
+  new: "#2563eb", contacted: "#0891b2", follow_up: "#ea580c", qualified: "#7c3aed", proposal_sent: "#db2777", negotiation: "#c2410c",
   converted: "#16a34a", onboarded: "#0d9488", lost: "#dc2626", rejected: "#64748b",
 };
 

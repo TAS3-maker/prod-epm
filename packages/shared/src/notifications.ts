@@ -25,8 +25,7 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
   { key: "comment.mention", group: "Comments", label: "Someone is @mentioned", who: "The person mentioned", email: true, kinds: ["comment.mention", "mention"] },
   { key: "comment.reply", group: "Comments", label: "Someone replies in a thread", who: "The others in the thread", email: false, kinds: ["comment.reply"] },
   // Sales
-  { key: "lead.pending", group: "Sales", label: "A new lead needs approval", who: "Sales TLs", email: true, kinds: ["lead.pending"] },
-  { key: "lead.decided", group: "Sales", label: "A lead is approved or rejected", who: "The person who brought it", email: false, kinds: ["lead.approved", "lead.rejected"] },
+  { key: "lead.created", group: "Sales", label: "A new lead is added", who: "Sales TLs", email: false, kinds: ["lead.created"] },
   { key: "lead.assigned", group: "Sales", label: "A lead is assigned to a caller", who: "The caller", email: true, kinds: ["lead.assigned"] },
   { key: "lead.enquiry", group: "Sales", label: "A known contact enquires again", who: "The bringer and caller", email: true, kinds: ["lead.enquiry"] },
   { key: "lead.converted", group: "Sales", label: "A lead is won", who: "Sales and billing", email: true, kinds: ["lead.converted", "lead.project_needed"] },

@@ -2,8 +2,8 @@ import { getSettings } from "../lib/settings.ts";
 import { Router } from "express";
 import { z } from "zod";
 import {
-  FREE_EMAIL_DOMAINS, LEAD_CLOSED, gstState, LEAD_EARLY_STAGES, LEAD_MANUAL_STAGES, LEAD_UNREVIEWED, clientInputSchema, leadApproveSchema, leadCallSchema, leadCreateSchema,
-  leadEnquirySchema, leadInputSchema, leadLostSchema, leadRejectSchema,
+  FREE_EMAIL_DOMAINS, LEAD_CLOSED, gstState, LEAD_EARLY_STAGES, LEAD_MANUAL_STAGES, clientInputSchema, leadCallSchema, leadCreateSchema,
+  leadEnquirySchema, leadInputSchema, leadLostSchema,
 } from "../../../../packages/shared/src/index.ts";
 import { can, h, userId } from "../lib/context.ts";
 import { requirePerm } from "../lib/auth.ts";
@@ -19,10 +19,9 @@ const uuid = z.string().uuid();
 
 // ---------- leads ----------
 // A lead keeps the person who brought it (locked) and the person who converted it (whoever logs the successful call).
-// Every new lead waits in Pending approval until the Sales TL approves it (it becomes New) or rejects it with a comment.
+// A new lead starts in New and can be worked on straight away. (Rejected is only on old leads, from when new leads were approved.)
 // The bringer assigns a caller; the Sales TL can step in. A caller only sees leads assigned to them.
-const leadScope = (req: any) => (can(req, "leads.view_all") ? "TRUE"
-  : `(l.bringer_id = $U OR l.caller_id = $U${can(req, "leads.approve") ? " OR l.status IN ('pending_approval','rejected')" : ""})`);
+const leadScope = (req: any) => (can(req, "leads.view_all") ? "TRUE" : "(l.bringer_id = $U OR l.caller_id = $U)");
 /** Company names and phone numbers compared without spaces, dots or capitals. */
 const NORM = (col: string) => `lower(regexp_replace(${col}, '[^a-zA-Z0-9]', '', 'g'))`;
 const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -87,12 +86,10 @@ async function loadLead(req: any, db: any, id: string) {
   const l = (await db.query("SELECT * FROM leads WHERE id = $1", [id])).rows[0];
   if (!l) throw notFound("Lead not found");
   const uid = userId(req);
-  const reviewer = can(req, "leads.approve") && LEAD_UNREVIEWED.includes(l.status);
-  if (!can(req, "leads.view_all") && l.bringer_id !== uid && l.caller_id !== uid && !reviewer) throw notFound("Lead not found");
+  if (!can(req, "leads.view_all") && l.bringer_id !== uid && l.caller_id !== uid) throw notFound("Lead not found");
   return l;
 }
-const notWhileUnreviewed = (l: any) => {
-  if (l.status === "pending_approval") throw badRequest("This lead is waiting for the Sales TL's approval. Nobody works on it until it's approved.");
+const notRejected = (l: any) => {
   if (l.status === "rejected") throw badRequest("This lead was rejected and can't be worked on");
 };
 
@@ -150,12 +147,13 @@ salesRouter.post("/leads", requireFeature("sales_crm"), requirePerm("leads.creat
   const l = (await db.query(
     `INSERT INTO leads (tenant_id, title, contact_name, email, phone, company, country, source, notes, estimated_value_minor, bringer_id, caller_id, next_follow_up_at,
        status, direction, source_id, source_detail, external_ref, website, industry_id, service_ids, budget_currency, priority, consent, consent_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'pending_approval',$14,$15,$16,$17,$18,$19,$20,$21,$22,$23, CASE WHEN $23 THEN now() END) RETURNING *`,
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'new',$14,$15,$16,$17,$18,$19,$20,$21,$22,$23, CASE WHEN $23 THEN now() END) RETURNING *`,
     [req.tenant!.id, title, b.contactName, b.email, b.phone, b.company, (b.country.length === 2 ? b.country.toUpperCase() : b.country), src.source, b.notes, b.estimatedValueMinor ?? null, uid, b.callerId ?? null, b.nextFollowUpAt ?? null,
       b.direction, src.sourceId, b.sourceDetail, b.externalRef, b.website, b.industryId ?? null, b.serviceIds, b.budgetCurrency.toUpperCase(), b.priority, b.consent],
   )).rows[0];
-  const approvers = (await usersWithPermission(db, "leads.approve")).filter((x) => x !== uid);
-  await notify(db, approvers, { kind: "lead.pending", title: `Lead to approve: ${title}`, body: `Added by ${req.user!.name ?? "a salesperson"}. Check it's genuine before anyone works on it.`, link: `/leads/${l.id}` });
+  if (l.caller_id && l.caller_id !== uid) await notify(db, [l.caller_id], { kind: "lead.assigned", title: `New lead to call: ${title}`, link: `/leads/${l.id}`, email: true });
+  const tls = (await usersWithRole(db, ["sales_tl"])).filter((x) => x !== uid && x !== l.caller_id);
+  await notify(db, tls, { kind: "lead.created", title: `New lead: ${title}`, body: `Added by ${req.user!.name ?? "a salesperson"}.`, link: `/leads/${l.id}` });
   await audit(db, req, "lead.create", "lead", l.id, { title });
   return l;
 }));
@@ -188,8 +186,8 @@ salesRouter.put("/leads/:id", requireFeature("sales_crm"), h(async (req, db) => 
     budgetCurrency: (b.budgetCurrency ?? l.budget_currency) || (await getSettings(db)).locale.currency,
   }, { isNew: false }), Object.keys(raw).concat(raw.email !== undefined || raw.phone !== undefined ? ["email"] : []));
   if (b.status && b.status !== l.status) {
-    notWhileUnreviewed(l);
-    if (LEAD_CLOSED.includes(l.status)) throw badRequest("This lead is closed. Its stage can't be changed.");
+    // A lost lead can be picked up again; a won one stays won.
+    if (LEAD_CLOSED.includes(l.status) && l.status !== "lost") throw badRequest("This lead is closed. Its stage can't be changed.");
   }
   const sets: string[] = [], vals: unknown[] = [l.id];
   const set = (col: string, v: unknown) => { vals.push(v); sets.push(`${col} = $${vals.length}`); };
@@ -204,33 +202,9 @@ salesRouter.put("/leads/:id", requireFeature("sales_crm"), h(async (req, db) => 
   if ("nextFollowUpAt" in raw) set("next_follow_up_at", b.nextFollowUpAt ?? null);
   if ("consent" in raw && b.consent !== undefined) { set("consent", b.consent); if (b.consent && !l.consent) sets.push("consent_at = now()"); if (!b.consent) sets.push("consent_at = NULL"); }
   if ("sourceId" in raw || "source" in raw) { const src = await resolveSource(db, b.sourceId, b.source ?? (b.sourceId === null ? "" : l.source)); set("source_id", src.sourceId); set("source", src.source); }
+  if (b.status && l.status === "lost") sets.push("lost_at = NULL", "lost_note = ''", "lost_reason_id = NULL");
   if (sets.length) await db.query(`UPDATE leads SET ${sets.join(", ")}, updated_at = now() WHERE id = $1`, vals);
   if (b.status && b.status !== l.status) await audit(db, req, "lead.stage", "lead", l.id, { from: l.status, to: b.status });
-  return { ok: true };
-}));
-
-/** The Sales TL checks a new lead is genuine. Approved, it moves to New and the caller (if one is set) is told. */
-salesRouter.post("/leads/:id/approve", requireFeature("sales_crm"), requirePerm("leads.approve"), h(async (req, db) => {
-  const l = await loadLead(req, db, uuid.parse(req.params.id));
-  if (l.status !== "pending_approval") throw badRequest("Only leads waiting for approval can be approved");
-  const b = leadApproveSchema.parse(req.body ?? {});
-  const caller = b.callerId !== undefined ? b.callerId : l.caller_id;
-  await db.query("UPDATE leads SET status = 'new', caller_id = $2, reviewed_by = $3, reviewed_at = now(), updated_at = now() WHERE id = $1", [l.id, caller, userId(req)]);
-  const uid = userId(req);
-  await notify(db, [l.bringer_id].filter((x) => x !== uid), { kind: "lead.approved", title: `Lead approved: ${l.title}`, link: `/leads/${l.id}` });
-  if (caller && caller !== uid) await notify(db, [caller], { kind: "lead.assigned", title: `New lead to call: ${l.title}`, link: `/leads/${l.id}`, email: true });
-  await audit(db, req, "lead.approve", "lead", l.id, { callerId: caller });
-  return { ok: true };
-}));
-
-/** Not genuine (spam, test, out of scope): rejected with a comment the bringer sees. A rejected lead can't be reopened. */
-salesRouter.post("/leads/:id/reject", requireFeature("sales_crm"), requirePerm("leads.approve"), h(async (req, db) => {
-  const l = await loadLead(req, db, uuid.parse(req.params.id));
-  if (l.status !== "pending_approval") throw badRequest("Only leads waiting for approval can be rejected");
-  const b = leadRejectSchema.parse(req.body);
-  await db.query("UPDATE leads SET status = 'rejected', rejection_comment = $2, reviewed_by = $3, reviewed_at = now(), updated_at = now() WHERE id = $1", [l.id, b.comment, userId(req)]);
-  await notify(db, [l.bringer_id].filter((x) => x !== userId(req)), { kind: "lead.rejected", title: `Lead rejected: ${l.title}`, body: b.comment, link: `/leads/${l.id}` });
-  await audit(db, req, "lead.reject", "lead", l.id, { comment: b.comment });
   return { ok: true };
 }));
 
@@ -242,8 +216,7 @@ salesRouter.post("/leads/:id/assign", requireFeature("sales_crm"), h(async (req,
   if (["converted", "onboarded"].includes(l.status)) throw badRequest("This lead is already converted");
   if (l.status === "rejected") throw badRequest("This lead was rejected");
   await db.query("UPDATE leads SET caller_id = $2, updated_at = now() WHERE id = $1", [l.id, callerId]);
-  // While the lead waits for approval the caller is only told once it's approved.
-  if (callerId && l.status !== "pending_approval") await notify(db, [callerId], { kind: "lead.assigned", title: `Lead to call: ${l.title}`, link: `/leads/${l.id}`, email: true });
+  if (callerId) await notify(db, [callerId], { kind: "lead.assigned", title: `Lead to call: ${l.title}`, link: `/leads/${l.id}`, email: true });
   await audit(db, req, "lead.assign", "lead", l.id, { callerId });
   return { ok: true };
 }));
@@ -258,7 +231,7 @@ salesRouter.post("/leads/:id/calls", requireFeature("sales_crm"), h(async (req, 
   check(validateCall(b));
   const uid = userId(req);
   if (l.caller_id !== uid && l.bringer_id !== uid && !can(req, "leads.manage")) throw forbidden("Only the assigned caller or the bringer can log calls");
-  notWhileUnreviewed(l);
+  notRejected(l);
   if (["converted", "onboarded"].includes(l.status)) throw badRequest("This lead is already converted");
   await db.query("INSERT INTO lead_calls (tenant_id, lead_id, caller_id, outcome, notes, next_follow_up_at) VALUES ($1,$2,$3,$4,$5,$6)", [
     req.tenant!.id, l.id, uid, b.outcome, b.notes, b.nextFollowUpAt ?? null,
@@ -286,7 +259,7 @@ salesRouter.post("/leads/:id/calls", requireFeature("sales_crm"), h(async (req, 
 salesRouter.post("/leads/:id/lost", requireFeature("sales_crm"), h(async (req, db) => {
   const l = await loadLead(req, db, uuid.parse(req.params.id));
   if (l.bringer_id !== userId(req) && l.caller_id !== userId(req) && !can(req, "leads.manage")) throw forbidden("Only the bringer, the caller or the Sales TL can mark this lead lost");
-  notWhileUnreviewed(l);
+  notRejected(l);
   if (["converted", "onboarded"].includes(l.status)) throw badRequest("This lead is already converted");
   const b = leadLostSchema.parse(req.body);
   const r = (await db.query("SELECT id, name FROM lost_reasons WHERE id = $1", [b.lostReasonId])).rows[0];

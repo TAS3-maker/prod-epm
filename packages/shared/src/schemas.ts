@@ -86,8 +86,6 @@ export const leadCreateSchema = leadInputSchema.superRefine((l, ctx) => {
   if (!l.email && !l.phone) err("email", "Enter an email or a phone number");
   if (!l.sourceId && !l.source.trim()) err("sourceId", "Pick where the lead came from");
 });
-export const leadApproveSchema = z.object({ callerId: id.nullable().optional() });
-export const leadRejectSchema = z.object({ comment: required("A comment").pipe(z.string().max(2000)) });
 export const leadLostSchema = z.object({ lostReasonId: id, note: z.string().max(2000).default("") });
 /** A new enquiry that turned out to be a duplicate: added to the lead or client it matches instead of a second record. */
 export const leadEnquirySchema = z.object({

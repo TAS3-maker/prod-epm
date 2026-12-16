@@ -245,7 +245,7 @@ const IMPORT_HELP: Record<string, string[]> = {
     "source, industry and services use the names in Masters. Separate several services with ; (Website; SEO).",
     "budget is a number (2500); budget_currency is three letters (USD). Empty uses the company currency.",
     "caller_email assigns who calls them. priority: low, normal or high. direction: inbound or outbound.",
-    "New leads wait for approval. If you approve leads, stage can keep a pipeline as it is: new, contacted, follow up, qualified, proposal sent or negotiation.",
+    "Leads start in New. Stage can keep a pipeline as it is: new, contacted, follow up, qualified, proposal sent or negotiation.",
     "Rows whose email or phone is already a lead, or already a client, are skipped.",
   ],
   clients: [

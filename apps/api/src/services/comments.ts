@@ -2,7 +2,6 @@ import { z } from "zod";
 import { can, userId } from "../lib/context.ts";
 import { forbidden, notFound } from "../lib/errors.ts";
 import { notify } from "../lib/audit.ts";
-import { LEAD_UNREVIEWED } from "../../../../packages/shared/src/index.ts";
 
 /**
  * Comments are the same on projects, clients and leads: @mentions, one level of replies, emoji reactions and the
@@ -32,7 +31,7 @@ export async function canSee(req: any, db: any, t: Target) {
   if (t.lead_id) {
     const l = (await db.query("SELECT bringer_id, caller_id, status FROM leads WHERE id = $1", [t.lead_id])).rows[0];
     if (!l) return false;
-    return can(req, "leads.view_all") || l.bringer_id === uid || l.caller_id === uid || (can(req, "leads.approve") && LEAD_UNREVIEWED.includes(l.status));
+    return can(req, "leads.view_all") || l.bringer_id === uid || l.caller_id === uid;
   }
   return false;
 }

@@ -10,7 +10,7 @@ import { creditLeave } from "../../../../packages/db/src/index.ts";
 import { can, h, userId } from "../lib/context.ts";
 import { requirePerm } from "../lib/auth.ts";
 import { badRequest, notFound } from "../lib/errors.ts";
-import { audit, notify, usersWithPermission } from "../lib/audit.ts";
+import { audit, notify } from "../lib/audit.ts";
 import { getSettings, maskSettings } from "../lib/settings.ts";
 import { enqueueTenantJob } from "../lib/queue.ts";
 import { dumpTenant, listBackupFiles, STORAGE_HINTS, testBackupTarget } from "../services/backups.ts";
@@ -154,7 +154,7 @@ dataRouter.post("/import/:entity", requirePerm("import_export"), upload.single("
   const clientEmails = new Set<string>((await db.query("SELECT lower(email) AS e FROM clients WHERE email <> ''")).rows.map((x) => x.e));
   const leadKeys = new Set<string>((await db.query("SELECT lower(coalesce(nullif(email, ''), phone)) AS k FROM leads WHERE status <> 'rejected'")).rows.map((x) => x.k).filter(Boolean));
   const currency = (await getSettings(db)).locale.currency;
-  let pendingLeads = 0;
+  const leadsFor = new Map<string, number>(); // imported leads per caller, to tell each once
   const projectBy = (n?: string) => projects.find((x) => x.name === (n ?? "").trim().toLowerCase());
   const money = (v?: string) => (v && v.trim() ? Math.round(Number(v.replace(/,/g, "")) * 100) : null);
   for (const [i, r] of rows.entries()) {
@@ -215,11 +215,10 @@ dataRouter.post("/import/:entity", requirePerm("import_export"), upload.single("
         if (!["low", "normal", "high"].includes(pr)) throw new Error("priority is low, normal or high");
         const caller = r.caller_email ? userBy(r.caller_email) : null;
         if (r.caller_email && !caller) throw new Error(`No person with the email ${r.caller_email}`);
-        // A stage keeps an imported pipeline as it was; only someone who approves leads can skip the approval.
+        // A stage keeps an imported pipeline as it was; without one the lead starts in New.
         const stage = (r.stage ?? "").toLowerCase().replace(/[\s-]+/g, "_");
-        if (stage && !(LEAD_MANUAL_STAGES as readonly string[]).includes(stage) && stage !== "pending_approval")
-          throw new Error(`stage is one of: pending approval, ${LEAD_MANUAL_STAGES.map((x) => x.replace(/_/g, " ")).join(", ")}`);
-        if (stage && stage !== "pending_approval" && !can(req, "leads.approve")) throw new Error("Only someone who approves leads can import them past approval. Leave stage empty.");
+        if (stage && !(LEAD_MANUAL_STAGES as readonly string[]).includes(stage))
+          throw new Error(`stage is one of: ${LEAD_MANUAL_STAGES.map((x) => x.replace(/_/g, " ")).join(", ")}`);
         const l = leadInputSchema.parse({ title: r.title, contactName: r.contact_name, email: r.email, phone: r.phone, company: r.company, country: r.country, website: r.website,
           source: source ? "" : (r.source ?? ""), sourceId: source?.id ?? null, sourceDetail: r.source_detail, direction: dir, industryId: industry?.id ?? null, serviceIds,
           estimatedValueMinor: money(r.budget), budgetCurrency: (r.budget_currency || (r.budget ? currency : "")).toUpperCase(), priority: pr, callerId: caller?.id ?? null, notes: r.notes });
@@ -229,16 +228,14 @@ dataRouter.post("/import/:entity", requirePerm("import_export"), upload.single("
         if (l.email && clientEmails.has(l.email.toLowerCase())) throw new Error(`${l.email} is already a client`);
         leadKeys.add(key);
         if (!dryRun) {
-          const approved = stage && stage !== "pending_approval";
           await db.query(
             `INSERT INTO leads (tenant_id, title, contact_name, email, phone, company, country, source, source_id, source_detail, direction, website, industry_id, service_ids,
-               estimated_value_minor, budget_currency, priority, caller_id, notes, bringer_id, status, reviewed_by, reviewed_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
+               estimated_value_minor, budget_currency, priority, caller_id, notes, bringer_id, status)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
             [tid, l.title || [l.company || l.contactName, services.find((x) => x.id === serviceIds[0])?.label].filter(Boolean).join(" · "), l.contactName, l.email, l.phone, l.company,
               l.country.length === 2 ? l.country.toUpperCase() : l.country, source?.label ?? l.source, l.sourceId ?? null, l.sourceDetail, l.direction, l.website, l.industryId ?? null, l.serviceIds,
-              l.estimatedValueMinor ?? null, l.budgetCurrency, l.priority, l.callerId ?? null, l.notes, userId(req), approved ? stage : "pending_approval",
-              approved ? userId(req) : null, approved ? new Date() : null]);
-          if (!approved) pendingLeads++;
+              l.estimatedValueMinor ?? null, l.budgetCurrency, l.priority, l.callerId ?? null, l.notes, userId(req), stage || "new"]);
+          if (l.callerId && l.callerId !== userId(req)) leadsFor.set(l.callerId, (leadsFor.get(l.callerId) ?? 0) + 1);
         }
       } else if (entity === "holidays") {
         if (!can(req, "leave.manage")) throw new Error("You can't add holidays");
@@ -327,10 +324,8 @@ dataRouter.post("/import/:entity", requirePerm("import_export"), upload.single("
       errors.push({ row: n, message: e?.issues?.[0]?.message ?? (e?.code === "23505" ? "Already exists" : e.message) });
     }
   }
-  if (!dryRun && pendingLeads) {
-    const approvers = (await usersWithPermission(db, "leads.approve")).filter((x) => x !== userId(req));
-    await notify(db, approvers, { kind: "lead.pending", title: `${pendingLeads} imported lead${pendingLeads === 1 ? "" : "s"} to approve`, body: `Imported by ${req.user!.name ?? "a salesperson"}. Check they're genuine before anyone works on them.`, link: "/leads" });
-  }
+  for (const [caller, n] of leadsFor)
+    await notify(db, [caller], { kind: "lead.assigned", title: `${n} imported lead${n === 1 ? "" : "s"} to call`, body: `Imported by ${req.user!.name ?? "a salesperson"}.`, link: "/leads", email: true });
   if (!dryRun) await audit(db, req, "import", entity, null, { created, errors: errors.length });
   return { dryRun, rows: rows.length, created, errors };
 }));

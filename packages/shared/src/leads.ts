@@ -1,4 +1,4 @@
-/** Every lead status, in pipeline order, with the label people see. */
+/** Every lead status, in pipeline order, with the label people see. Pending approval and Rejected are only in old history: new leads start in New. */
 export const LEAD_STATUS_LABEL: Record<string, string> = {
   pending_approval: "Pending approval",
   new: "New",
@@ -12,12 +12,10 @@ export const LEAD_STATUS_LABEL: Record<string, string> = {
   lost: "Lost",
   rejected: "Rejected",
 };
-/** Stages someone can set by hand on an approved, open lead. Calls also move a lead to Contacted, Follow-up and Converted. */
+/** Stages someone can set by hand on an open lead. Calls also move a lead to Contacted, Follow-up and Converted. */
 export const LEAD_MANUAL_STAGES = ["new", "contacted", "follow_up", "qualified", "proposal_sent", "negotiation"] as const;
 /** Stages a call can move a lead out of. Later stages (Qualified onwards) keep their stage when a call is logged. */
 export const LEAD_EARLY_STAGES = ["new", "contacted", "follow_up"];
-/** The lead is waiting for, or failed, approval: nobody works on it. */
-export const LEAD_UNREVIEWED = ["pending_approval", "rejected"];
 /** Won, lost, onboarded or rejected: no more calls or stage changes. */
 export const LEAD_CLOSED = ["converted", "onboarded", "lost", "rejected"];
 

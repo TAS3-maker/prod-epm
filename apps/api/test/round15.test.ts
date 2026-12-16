@@ -45,55 +45,31 @@ beforeAll(async () => {
   ids.price = (await list("lost-reasons", owner)).find((s) => s.name === "Price too high").id;
 });
 
-describe("new leads wait for approval", () => {
+describe("new leads", () => {
   it("needs a name, one contact detail and the source", async () => {
     const r = await api("post", "/leads", sales).send({ company: "Nobody Ltd" });
     expect(r.status).toBe(400);
     expect(Object.keys(r.body.error.fields)).toEqual(expect.arrayContaining(["email", "sourceId"]));
   });
 
-  it("saves the global fields, names the lead from company and service, and tells the Sales TL", async () => {
+  it("saves the global fields, names the lead from company and service, and tells the Sales TL and the caller", async () => {
     const r = await api("post", "/leads", sales).send({
       contactName: "Liam Murphy", company: "Greenleaf Co", email: "liam@greenleaf.ie", country: "ie", sourceId: ids.upwork, sourceDetail: "Job post: shop",
       direction: "outbound", industryId: ids.retail, serviceIds: [ids.website], estimatedValueMinor: 6000_00, budgetCurrency: "eur", consent: true, priority: "high", callerId: emp.id,
     });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     ids.lead = r.body.id;
-    expect(r.body).toMatchObject({ status: "pending_approval", title: "Greenleaf Co · Website", source: "Upwork", country: "IE", budget_currency: "EUR", direction: "outbound", consent: true });
+    expect(r.body).toMatchObject({ status: "new", title: "Greenleaf Co · Website", source: "Upwork", country: "IE", budget_currency: "EUR", direction: "outbound", consent: true });
     expect(r.body.consent_at).toBeTruthy();
     const notes = (await api("get", "/notifications", salesTl)).body;
-    expect(JSON.stringify(notes)).toContain("Lead to approve: Greenleaf Co · Website");
-    // The caller isn't told yet: the lead may still be rejected.
-    expect(JSON.stringify((await api("get", "/notifications", emp)).body)).not.toContain("Greenleaf");
+    expect(JSON.stringify(notes)).toContain("New lead: Greenleaf Co · Website");
+    expect(JSON.stringify((await api("get", "/notifications", emp)).body)).toContain("New lead to call: Greenleaf Co · Website");
   });
 
-  it("shows pending leads to the Sales TL, blocks work on them, and lets only approvers decide", async () => {
-    expect((await api("get", "/leads?status=pending_approval", salesTl)).body.map((l: any) => l.id)).toContain(ids.lead);
-    expect((await api("post", `/leads/${ids.lead}/calls`, sales).send({ outcome: "interested" })).status).toBe(400);
-    expect((await api("put", `/leads/${ids.lead}`, sales).send({ status: "qualified" })).status).toBe(400);
-    expect((await api("post", `/leads/${ids.lead}/approve`, sales).send({})).status).toBe(403);
-    // The bringer can still fix details while it waits.
+  it("can be worked on straight away: there's nothing to approve", async () => {
+    expect((await api("post", `/leads/${ids.lead}/approve`, salesTl).send({})).status).toBe(404);
     expect((await api("put", `/leads/${ids.lead}`, sales).send({ phone: "+353 1 555 0142" })).status).toBe(200);
-  });
-
-  it("approves a lead into New and tells the caller", async () => {
-    const r = await api("post", `/leads/${ids.lead}/approve`, salesTl).send({});
-    expect(r.status, JSON.stringify(r.body)).toBe(200);
-    const l = (await api("get", `/leads/${ids.lead}`, sales)).body;
-    expect(l).toMatchObject({ status: "new", caller_id: emp.id, reviewed_by: salesTl.id, reviewer_name: "Tina Sales TL", industry_name: "Retail and e-commerce", service_names: ["Website"] });
-    expect(JSON.stringify((await api("get", "/notifications", emp)).body)).toContain("New lead to call");
-  });
-
-  it("rejects a lead with a required comment, and it can't be worked on after", async () => {
-    const r = await api("post", "/leads", sales).send({ contactName: "Spam Bot", email: "offers@seo-blast.test", source: "Website form" });
-    expect(r.status).toBe(200);
-    expect((await api("post", `/leads/${r.body.id}/reject`, salesTl).send({ comment: "  " })).status).toBe(400);
-    expect((await api("post", `/leads/${r.body.id}/reject`, salesTl).send({ comment: "Spam form submission" })).status).toBe(200);
-    const l = (await api("get", `/leads/${r.body.id}`, sales)).body;
-    expect(l).toMatchObject({ status: "rejected", rejection_comment: "Spam form submission" });
-    expect((await api("post", `/leads/${r.body.id}/approve`, salesTl).send({})).status).toBe(400);
-    expect((await api("put", `/leads/${r.body.id}`, sales).send({ notes: "x" })).status).toBe(400);
-    expect(JSON.stringify((await api("get", "/notifications", sales)).body)).toContain("Spam form submission");
+    expect((await api("get", `/leads/${ids.lead}`, sales)).body).toMatchObject({ status: "new", caller_id: emp.id, industry_name: "Retail and e-commerce", service_names: ["Website"] });
   });
 });
 
@@ -130,17 +106,21 @@ describe("pipeline stages", () => {
 
   it("marks a lead lost with a reason from the list", async () => {
     const l = (await api("post", "/leads", sales).send({ contactName: "Max Weber", company: "Weber Haus", phone: "+49 30 555 0177", sourceId: ids.upwork })).body;
-    await api("post", `/leads/${l.id}/approve`, salesTl).send({});
     expect((await api("post", `/leads/${l.id}/lost`, sales).send({ note: "x" })).status).toBe(400);
     expect((await api("post", `/leads/${l.id}/lost`, sales).send({ lostReasonId: ids.price, note: "Went with a freelancer" })).status).toBe(200);
     const got = (await api("get", `/leads/${l.id}`, sales)).body;
     expect(got).toMatchObject({ status: "lost", lost_reason_name: "Price too high", lost_note: "Went with a freelancer" });
     expect((await list("lost-reasons", owner)).find((x) => x.id === ids.price).lead_count).toBe(1);
+    // Dragged back into the pipeline: the lost reason goes. Only the bringer or a lead manager can move it.
+    expect((await api("put", `/leads/${l.id}`, emp).send({ status: "contacted" })).status).toBe(404);
+    expect((await api("put", `/leads/${l.id}`, sales).send({ status: "contacted" })).status).toBe(200);
+    expect((await api("get", `/leads/${l.id}`, sales)).body).toMatchObject({ status: "contacted", lost_reason_name: null, lost_note: "", lost_at: null });
   });
 
   it("wins the lead with a converted call and suggests the client with the same email domain", async () => {
     ids.client = (await api("post", "/clients", owner).send({ name: "Greenleaf Company", email: "accounts@greenleaf.ie", country: "IE" })).body.id;
     expect((await api("post", `/leads/${ids.lead}/calls`, sales).send({ outcome: "converted", notes: "Proposal signed" })).body.status).toBe("converted");
+    expect((await api("put", `/leads/${ids.lead}`, sales).send({ status: "new" })).status).toBe(400); // won stays won
     const l = (await api("get", `/leads/${ids.lead}`, sales)).body;
     expect(l.converter_id).toBe(sales.id);
     expect(l.suggestedClient).toMatchObject({ id: ids.client, why: "email domain" });
