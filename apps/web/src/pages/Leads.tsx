@@ -2,7 +2,7 @@ import { ActivityLog } from "../components/ActivityLog";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, CalendarClock, CalendarDays, Check, Factory, Flag, Globe, Headset, Link2, Mail, MapPin, Package, Pencil, Phone, PhoneCall, Plus, ShieldCheck, Tag, Trophy, Upload, User, UserPlus, Wallet, X } from "lucide-react";
+import { ArrowLeftRight, CalendarClock, CalendarDays, Check, Factory, Flag, Globe, Link2, Mail, MapPin, Package, Pencil, Phone, PhoneCall, Plus, ShieldCheck, Tag, Trophy, Upload, User, UserPlus, Wallet, X } from "lucide-react";
 import { ImportModal } from "./People";
 import { Avatar } from "../components/Avatar";
 import { Board } from "../components/Board";
@@ -306,7 +306,6 @@ export function LeadDetail() {
   const rejected = l.status === "rejected";
   const closed = LEAD_CLOSED.includes(l.status);
   const canEdit = (isBringer || can("leads.manage")) && !rejected;
-  const canAssign = (isBringer || can("leads.assign")) && !["converted", "onboarded", "rejected"].includes(l.status);
   const canCall = (l.caller_id === uid || isBringer || can("leads.manage")) && !closed;
   const canStage = canEdit && !closed;
   const name = (x: string | null) => l.people.find((p: any) => p.id === x)?.name ?? null;
@@ -403,7 +402,6 @@ export function LeadDetail() {
         <div className="grid gap-x-8 border-b border-[var(--line)] pb-4 md:grid-cols-2">
           <PropRow icon={<UserPlus />} color="#2563eb" label="Brought by">{name(l.bringer_id)}</PropRow>
           <PropRow icon={<Wallet />} color="#16a34a" label="Budget">{budget(l, cur) ?? <span className="text-[var(--muted)]">Not given</span>}</PropRow>
-          <PropRow icon={<Headset />} color="#0891b2" label="Caller">{canAssign ? <UserPicker value={l.caller_id} empty="Not assigned" onChange={(x) => run(() => post(`/leads/${l.id}/assign`, { callerId: x }), "Caller assigned")} /> : name(l.caller_id) ?? <span className="text-[var(--muted)]">Not assigned</span>}</PropRow>
           <PropRow icon={<Flag />} color={l.priority === "high" ? "#dc2626" : l.priority === "low" ? "#64748b" : "#ca8a04"} label="Priority"><span className="rounded-full px-2 py-0.5 text-[11.5px] font-bold uppercase text-white" style={{ background: l.priority === "high" ? "#dc2626" : l.priority === "low" ? "#64748b" : "#ca8a04" }}>{l.priority === "high" ? "High" : l.priority === "low" ? "Low" : "Normal"}</span></PropRow>
           <PropRow icon={<Trophy />} color="#16a34a" label="Converted by">{name(l.converter_id) ?? <span className="text-[var(--muted)]">Not yet</span>}</PropRow>
           <PropRow icon={<CalendarClock />} color={overdue ? "#dc2626" : "#ea580c"} label="Next follow-up">{followUp ? <span className={cx(overdue && "font-semibold text-[#b4441f]")}>{fmtDateTime(l.next_follow_up_at)}{overdue && " · overdue"}</span> : <span className="text-[var(--muted)]">None set</span>}</PropRow>
