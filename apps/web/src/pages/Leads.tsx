@@ -105,7 +105,7 @@ function LeadBoard({ leads, currency }: { leads: any[]; currency: string }) {
   };
   return (
     <>
-      <Board foldKey="eszy.leads.board.folded" columns={BOARD.map((s) => ({ id: s, name: label(s), tone: LEAD_TONES[s] }))}
+      <Board compact foldKey="eszy.leads.board.folded" columns={BOARD.map((s) => ({ id: s, name: label(s), tone: LEAD_TONES[s] }))}
         itemsIn={(s) => leads.filter((l) => stage(l) === s)} canMove={canMove} onMove={move} onOpen={(l) => nav(`/leads/${l.id}`)} empty="Drop a lead here"
         card={(l, s) => {
           const people = [[l.bringer_id, l.bringer_name, "Brought by"], [l.caller_id, l.caller_name, "Caller"]].filter(([id], i, a) => id && a.findIndex(([x]) => x === id) === i);
@@ -116,11 +116,11 @@ function LeadBoard({ leads, currency }: { leads: any[]; currency: string }) {
             <>
               <h4 className="line-clamp-2 text-[13px] font-medium leading-snug" title={l.title}>{l.company || l.title}</h4>
               {sub && <p className="truncate text-[12px] text-[var(--muted)]">{sub}</p>}
-              <div className="mt-1.5 flex min-w-0 items-center gap-1.5">
+              <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
                 <span className="flex shrink-0 -space-x-1.5">
                   {people.map(([id, name, what]) => <span key={id} title={`${what}: ${name}`} className="rounded-full ring-2 ring-[var(--card)]"><Avatar id={id} name={name} size={22} /></span>)}
                 </span>
-                <span className="flex h-[18px] min-w-0 flex-1 flex-wrap gap-1 overflow-hidden">
+                <span className="flex min-w-0 max-w-full flex-1 basis-[84px] flex-wrap gap-1">
                   {due && <Chip text="follow-up due" tone="#b45309" />}
                   {s === "lost" && l.lost_reason_name && <Chip text={l.lost_reason_name} tone="#64748b" />}
                   {l.source_name && <Chip text={l.source_name} />}

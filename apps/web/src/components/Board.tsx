@@ -11,7 +11,7 @@ export interface BoardColumn { id: string; name: string; tone: string }
  * The board used by Projects and by the lead pipeline: a coloured heading per column, columns that fold to a strip,
  * and cards that are dragged to another column. With `ordered`, a card can also be dropped at a position in a column.
  */
-export function Board<T extends { id: string }>({ columns, itemsIn, canMove, onMove, onOpen, card, empty, footer, foldKey, ordered = false }: {
+export function Board<T extends { id: string }>({ columns, itemsIn, canMove, onMove, onOpen, card, empty, footer, foldKey, ordered = false, compact = false }: {
   columns: BoardColumn[];
   /** The cards of a column, in order. */
   itemsIn: (columnId: string) => T[];
@@ -24,6 +24,8 @@ export function Board<T extends { id: string }>({ columns, itemsIn, canMove, onM
   /** Where this browser remembers the folded columns. */
   foldKey: string;
   ordered?: boolean;
+  /** Narrower columns, for a board with many of them. */
+  compact?: boolean;
 }) {
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<{ col: string; index: number } | null>(null);
@@ -38,7 +40,7 @@ export function Board<T extends { id: string }>({ columns, itemsIn, canMove, onM
   };
   const line = (col: string, index: number, tone: string) => ordered && dragId && over?.col === col && over.index === index && <div className="h-1 rounded" style={{ background: tone }} />;
   return (
-    <div className="-mx-1 overflow-x-auto pb-3">
+    <div data-board className="-mx-1 -mt-1 overflow-x-auto pb-3 pt-1">
       <div className="flex min-w-full items-start gap-3 px-1">
         {columns.map((c) => {
           const all = itemsIn(c.id);
@@ -56,16 +58,16 @@ export function Board<T extends { id: string }>({ columns, itemsIn, canMove, onM
             );
           }
           return (
-            <section key={c.id} aria-label={c.name} className={cx("flex max-w-[340px] flex-1 basis-0 flex-col rounded-xl", all.length ? "min-w-[216px]" : "min-w-[188px]", over?.col === c.id && "bg-[var(--brand)]/[.06] ring-2 ring-[var(--brand)]/30")}
+            <section key={c.id} aria-label={c.name} className={cx("flex max-w-[340px] flex-1 basis-0 flex-col rounded-xl", compact ? "min-w-[154px]" : all.length ? "min-w-[216px]" : "min-w-[188px]", over?.col === c.id && "bg-[var(--brand)]/[.06] ring-2 ring-[var(--brand)]/30")}
               onDragOver={(e) => { if (!dragId) return; e.preventDefault(); if (!list.length || over?.col !== c.id) setOver({ col: c.id, index: list.length }); }}
               onDrop={(e) => { e.preventDefault(); drop(c.id, over?.col === c.id ? over.index : list.length); }}>
-              <header className="group flex items-center gap-2 px-1.5 pb-2.5 pt-1">
-                <span className="inline-flex min-w-0 max-w-[calc(100%-3.25rem)] items-center gap-1.5 rounded-md px-2 py-1 text-[12px] font-bold uppercase tracking-[.03em] text-white" style={{ background: c.tone }}>
+              <header className={cx("group relative flex items-center px-1.5 pb-2.5 pt-1", compact ? "gap-1.5" : "gap-2")}>
+                <span className={cx("inline-flex min-w-0 items-center rounded-md py-1 font-bold uppercase text-white", compact ? "gap-1 px-1.5 text-[11px]" : "max-w-[calc(100%-3.25rem)] gap-1.5 px-2 text-[12px] tracking-[.03em]")} style={{ background: c.tone }}>
                   <span className="size-2.5 shrink-0 rounded-full border-2 border-white/90" /><span className="truncate">{c.name}</span>
                 </span>
                 <span className="text-[13px] font-bold tabnum" style={{ color: c.tone }}>{all.length.toLocaleString()}</span>
                 <button type="button" onClick={() => toggle(c.id)} aria-label={`Fold ${c.name}`} title="Fold column"
-                  className="ml-auto grid size-7 place-items-center rounded-md text-[var(--muted)] opacity-0 transition hover:bg-black/5 focus-visible:opacity-100 group-hover:opacity-100 dark:hover:bg-white/10"><ChevronsLeft className="size-4" /></button>
+                  className="absolute right-1 top-0.5 grid size-7 place-items-center rounded-md bg-[var(--bg)] text-[var(--muted)] opacity-0 transition hover:text-[var(--text)] focus-visible:opacity-100 group-hover:opacity-100"><ChevronsLeft className="size-4" /></button>
               </header>
               <div className="grid max-h-[calc(100vh-300px)] grid-cols-[minmax(0,1fr)] content-start gap-2 overflow-y-auto px-0.5 pb-2">
                 {list.map((x, i) => {
