@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { DeactivatedTag } from "./Deactivated";
 import { Link } from "react-router-dom";
+import { Info } from "lucide-react";
 import { formatMinutes } from "@eszy/shared";
 import { CATS, SplitBar } from "./Charts";
 import { Card, Pager, Stat, cx, fmtDate, hrs, usePaged } from "./ui";
@@ -112,6 +113,24 @@ export function tagTotals(rows: { tag?: string | null; category: string; minutes
   return [...m.values()].sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9) || b.minutes - a.minutes);
 }
 export const KIND_NOTE: Record<string, string> = { billable: "Counts as billable client work.", inhouse: "Counts as in-house work and in utilization.", no_work: "Counts as no work, such as waiting for the client." };
+
+/** A note above report cards when the hours include people who have since been deactivated (they count; the old EPM drops them). */
+export function LeftNote({ left }: { left?: { user_id: string; name: string; since?: string | null; minutes: number }[] }) {
+  if (!left?.length) return null;
+  const total = left.reduce((a, x) => a + x.minutes, 0);
+  const shown = left.slice(0, 5);
+  return (
+    <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-[#f2d3c6] bg-[#fdf3ef] px-4 py-3 text-[13px] dark:border-[#a03c17]/40 dark:bg-[#a03c17]/15">
+      <Info className="mt-0.5 size-4 shrink-0 text-[#a03c17]" />
+      <p>
+        These totals include <b className="tabnum">{hrs(total)}</b> logged by {left.length === 1 ? "someone who has" : `${left.length} people who have`} since been deactivated:{" "}
+        {shown.map((x, i) => <span key={x.user_id}>{i ? ", " : ""}<Link to={`/people/${x.user_id}?tab=timesheet`} className="font-semibold hover:underline">{x.name}</Link> <span className="tabnum">{hrs(x.minutes)}</span>{x.since ? <span className="text-[var(--muted)]"> (left {fmtDate(x.since)})</span> : null}</span>)}
+        {left.length > shown.length ? ` and ${left.length - shown.length} more` : ""}.{" "}
+        <span className="text-[var(--muted)]">They count because the work was done before they left. The old EPM leaves them out, so its totals are lower by this much.</span>
+      </p>
+    </div>
+  );
+}
 
 /** The standard hour cards for a person or team (expected, logged, billable, in-house, no work, leave, unfilled, utilization). */
 export function HourCards({ s, extra }: { s: any; extra?: ReactNode }) {

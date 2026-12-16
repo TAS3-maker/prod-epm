@@ -280,6 +280,8 @@ describe("reporting", () => {
       const y = lastWorkday(-1);
       const left = (await api("get", `/reporting/entries?from=${y}&to=${y}&who=everyone`, owner)).body.left;
       expect(left).toEqual([expect.objectContaining({ user_id: emp.id, name: "Ema Emp", since: lastWorkday(-1) })]);
+      // Reports → Teams and Sheets show the same note.
+      expect((await api("get", `/reporting/utilization?from=${y}&to=${y}`, owner)).body.left).toEqual([expect.objectContaining({ user_id: emp.id, since: lastWorkday(-1) })]);
       // Reports tag their name: anyone signed in can see who was deactivated and since when.
       const gone = (await api("get", "/users/deactivated", tl)).body;
       expect(gone).toEqual([expect.objectContaining({ id: emp.id, since: lastWorkday(-1) })]);

@@ -53,7 +53,13 @@ reportingRouter.get("/reporting/utilization", h(async (req, db) => {
     `SELECT ${TAG_SQL} AS tag, ${KIND_SQL} AS category, sum(e.minutes)::int AS minutes
      FROM time_entries e JOIN sheets s ON s.id = e.sheet_id JOIN projects p ON p.id = e.project_id LEFT JOIN activity_types a ON a.id = e.activity_type_id
      WHERE e.user_id = ANY($1) AND e.date BETWEEN $2 AND $3 AND ${ENTRY_STATUS} = 'approved' GROUP BY 1, 2`, [people.map((x) => x.user_id), from, to])).rows : [];
-  return { from, to, totals: sumStats(people), teams: byTeam(people), people, tags };
+  // People in these results who have since been deactivated, with their hours (for the note above the cards).
+  const left = people.length ? (await db.query(
+    `SELECT u.id AS user_id, u.name, coalesce(u.last_working_day, u.inactive_from, u.deactivated_at::date, (SELECT max(x.date) FROM time_entries x WHERE x.user_id = u.id)) AS since,
+       sum(e.minutes)::int AS minutes
+     FROM time_entries e JOIN users u ON u.id = e.user_id
+     WHERE e.user_id = ANY($1) AND e.date BETWEEN $2 AND $3 AND u.status = 'disabled' GROUP BY u.id, u.name ORDER BY 4 DESC`, [people.map((x) => x.user_id), from, to])).rows : [];
+  return { from, to, totals: sumStats(people), teams: byTeam(people), people, tags, left };
 }));
 
 /** Day-by-day utilization for charts (company or the scoped people). */
