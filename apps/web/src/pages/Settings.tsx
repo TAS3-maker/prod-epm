@@ -149,7 +149,7 @@ function CompanySettings({ section }: { section: string }) {
           <Checkbox label="Email the client a reminder when an invoice is due soon" checked={i.dueSoonClientEmail} onChange={(v) => up("invoices", { dueSoonClientEmail: v })} />
           <Checkbox label="Email new invoices to the client automatically" checked={i.emailInvoicesToClient} onChange={(v) => up("invoices", { emailInvoicesToClient: v })} />
           <div><div className="mb-1 text-sm font-semibold">Who is told about due soon and overdue invoices</div>
-            <div className="flex flex-wrap gap-4">{[["billing_manager", "Billing Manager"], ["admin", "Admin"], ["project_manager", "Project Manager"]].map(([key, label]) => <Checkbox key={key} label={label} checked={i.dueSoonNotifyRoles.includes(key)} onChange={(v) => up("invoices", { dueSoonNotifyRoles: v ? [...i.dueSoonNotifyRoles, key] : i.dueSoonNotifyRoles.filter((x: string) => x !== key) })} />)}</div>
+            <div className="flex flex-wrap gap-4">{[["billing_manager", "Billing Manager (and the project's Account Managers)"], ["admin", "Admin"], ["project_manager", "Project Manager"]].map(([key, label]) => <Checkbox key={key} label={label} checked={i.dueSoonNotifyRoles.includes(key)} onChange={(v) => up("invoices", { dueSoonNotifyRoles: v ? [...i.dueSoonNotifyRoles, key] : i.dueSoonNotifyRoles.filter((x: string) => x !== key) })} />)}</div>
           </div>
           <p className="text-[13px] text-[var(--muted)]">The invoice's look (template, colour, logo, columns, notes, payment details and terms) is under <a className="font-semibold text-[var(--brand)] hover:underline" href="/settings/invoice-design">Invoice design</a>.</p>
         </div>

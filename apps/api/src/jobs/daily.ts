@@ -8,6 +8,7 @@ import { runProjectBilling } from "../services/invoices.ts";
 import { runBackup } from "../services/backups.ts";
 import { logger } from "../lib/logger.ts";
 import { fireAlerts } from "../lib/alerts.ts";
+import { handlesProject } from "../lib/accounts.ts";
 import { approverFor, fullyOnLeaveSql } from "../services/time.ts";
 import { fillsSheets } from "../services/reporting.ts";
 
@@ -36,7 +37,9 @@ export async function runDaily(db: Db, tenant: { id: string; slug: string }) {
   }
 
   // Due soon / overdue
-  const billing = await usersWithRole(db, s.invoices.dueSoonNotifyRoles.length ? s.invoices.dueSoonNotifyRoles : ["billing_manager"]);
+  // Account Managers are told with the Billing Managers, about their own projects.
+  const dueRoles = s.invoices.dueSoonNotifyRoles.length ? s.invoices.dueSoonNotifyRoles : ["billing_manager"];
+  const dueFor = await usersWithRole(db, dueRoles.includes("billing_manager") ? [...dueRoles, "account_manager"] : dueRoles);
   const open = (await db.query(
     `SELECT i.*, c.email AS client_email, c.name AS client_name, p.name AS project_name,
        coalesce(p.due_soon_days, $1) AS ds_days, coalesce(p.due_soon_client_email, $2) AS ds_email
@@ -46,12 +49,13 @@ export async function runDaily(db: Db, tenant: { id: string; slug: string }) {
   )).rows;
   for (const inv of open) {
     const left = formatMoney(inv.total_minor - inv.paid_minor, inv.currency);
+    const billing = await handlesProject(db, dueFor, inv.project_id);
     const pm = (await db.query("SELECT pm_user_id FROM projects WHERE id = $1", [inv.project_id])).rows[0]?.pm_user_id;
     if (inv.due_date < today) {
       const late = Math.round((Date.parse(today) - Date.parse(inv.due_date)) / 86400000);
-      await fireAlerts(db, "invoice.overdue", { key: `${inv.id}`, value: late, title: `${inv.number} is ${late} day(s) overdue`, body: `${inv.client_name}: ${left} outstanding.`, link: `/invoices/${inv.id}`, ownerIds: [pm] });
+      await fireAlerts(db, "invoice.overdue", { key: `${inv.id}`, value: late, title: `${inv.number} is ${late} day(s) overdue`, body: `${inv.client_name}: ${left} outstanding.`, link: `/invoices/${inv.id}`, ownerIds: [pm], projectId: inv.project_id });
     } else if (inv.due_date <= addDays(today, inv.ds_days)) {
-      await fireAlerts(db, "invoice.due_soon", { key: `${inv.id}:${inv.due_date}`, title: `${inv.number} is due on ${inv.due_date}`, body: `${inv.client_name}: ${left} outstanding.`, link: `/invoices/${inv.id}`, ownerIds: [pm] });
+      await fireAlerts(db, "invoice.due_soon", { key: `${inv.id}:${inv.due_date}`, title: `${inv.number} is due on ${inv.due_date}`, body: `${inv.client_name}: ${left} outstanding.`, link: `/invoices/${inv.id}`, ownerIds: [pm], projectId: inv.project_id });
     }
     if (inv.due_date < today && !inv.overdue_notified_at) {
       await notify(db, billing, { kind: "invoice.overdue", title: `${inv.number} is overdue`, body: `${inv.client_name}, ${inv.project_name}: ${left} was due on ${inv.due_date}.`, link: `/invoices/${inv.id}`, email: true });
@@ -118,7 +122,7 @@ export async function runDaily(db: Db, tenant: { id: string; slug: string }) {
   )).rows;
   for (const c of caps) {
     const pct = Math.floor((Number(c.used) / Number(c.cap)) * 100);
-    await fireAlerts(db, "project.near_cap", { key: `${c.id}:${c.cap}`, value: pct, title: `${c.name} has used ${pct}% of its hours`, body: `${formatMinutes(Number(c.used))} of ${formatMinutes(Number(c.cap))}.`, link: `/projects/${c.id}`, ownerIds: [c.pm_user_id] });
+    await fireAlerts(db, "project.near_cap", { key: `${c.id}:${c.cap}`, value: pct, title: `${c.name} has used ${pct}% of its hours`, body: `${formatMinutes(Number(c.used))} of ${formatMinutes(Number(c.cap))}.`, link: `/projects/${c.id}`, ownerIds: [c.pm_user_id], projectId: c.id });
   }
 
   // Leave: monthly accrual (1/12 of the yearly days each month) and carry-forward into a new year.

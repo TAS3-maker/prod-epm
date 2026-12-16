@@ -1,10 +1,10 @@
 import { DeactivateButton } from "../components/Deactivate";
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, ShieldCheck, Trash2, Upload, UserPlus, Users } from "lucide-react";
 import { AccessEditor } from "../components/AccessEditor";
-import { api, del, download, post, put } from "../lib/api";
+import { api, del, download, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
 import { EMPLOYMENT, opts, useAction, useDepartments, useRoles, useTeams, useUsers, userOpts } from "../lib/hooks";
 import {
@@ -24,7 +24,7 @@ export function People() {
     <>
       <PageHeader title="Employees and teams" sub="Everyone in the company, their teams and departments. Open a person to see their hours, projects, leave and accessories." />
       <Tabs value={tab} onChange={(t) => setParams({ tab: t })} tabs={[
-        { id: "people", label: me?.user.teamOnly ? "My team" : "Employees", count: users.data?.filter((u: any) => u.status !== "disabled" && (!me?.user.teamOnly || u.in_team)).length },
+        { id: "people", label: me?.user.accountLimited ? "On my projects" : me?.user.teamOnly ? "My team" : "Employees", count: users.data?.filter((u: any) => u.status !== "disabled" && (!me?.user.teamOnly || u.in_team)).length },
         { id: "teams", label: "Teams", count: teams.data?.length },
         { id: "departments", label: "Departments", count: depts.data?.length },
       ]} />
@@ -101,6 +101,26 @@ function Employees() {
   );
 }
 
+type Accounts = { clientIds: string[]; projectIds: string[]; teamIds: string[]; departmentIds: string[] };
+const ids = (x?: { id: string }[]) => (x ?? []).map((i) => i.id);
+/** The clients, projects, teams and departments an Account Manager handles. */
+function AccountPickers({ value: v, onChange }: { value: Accounts; onChange: (v: Accounts) => void }) {
+  const q = useQuery({ queryKey: ["account-options"], queryFn: () => get<any>("/account-options") });
+  if (q.isLoading) return <Spinner />;
+  const o = q.data ?? {};
+  const pick = (key: keyof Accounts, label: string, list: any[] | undefined, placeholder: string) => (
+    <Field label={label}><MultiSelect value={v[key]} onChange={(x) => onChange({ ...v, [key]: x })} options={(list ?? []).map((i) => ({ value: i.id, label: i.name, sub: i.sub && i.sub !== i.name ? i.sub : undefined }))} placeholder={placeholder} /></Field>
+  );
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      {pick("clientIds", "Clients", o.clients, "Add a client")}
+      {pick("projectIds", "Projects", o.projects, "Add a project")}
+      {pick("teamIds", "Teams", o.teams, "Add a team")}
+      {pick("departmentIds", "Departments", o.departments, "Add a department")}
+    </div>
+  );
+}
+
 /** Add or edit an employee. New people get an invite email, or the admin sets their password straight away. */
 export function EmployeeForm({ open, user, onClose }: { open: boolean; user: any; onClose: () => void }) {
   const { can, me } = useSession();
@@ -125,8 +145,16 @@ export function EmployeeForm({ open, user, onClose }: { open: boolean; user: any
     costPerHourMinor: user?.cost_per_hour_minor ?? null, dateOfBirth: user?.date_of_birth ?? "", address: user?.address ?? "",
     emergencyContactName: user?.emergency_contact_name ?? "", emergencyContactPhone: user?.emergency_contact_phone ?? "", password: "",
   };
+  // An Account Manager also gets their accounts, and must report to someone.
+  const isAm = !!roles.data?.some((r: any) => r.key === "account_manager" && v.roleIds.includes(r.id));
+  const fullBilling = isAm && !!roles.data?.some((r: any) => r.key !== "account_manager" && v.roleIds.includes(r.id) && r.permissions?.includes("money.view"));
+  const saved = useQuery({ queryKey: ["account-access", user?.id], queryFn: () => get<any>(`/users/${user.id}/account-access`), enabled: open && isAm && !isNew });
+  const [accounts, setAccounts] = useState<Accounts | null>(null);
+  const acc: Accounts = accounts ?? { clientIds: ids(saved.data?.clients), projectIds: ids(saved.data?.projects), teamIds: ids(saved.data?.teams), departmentIds: ids(saved.data?.departments) };
+  const noAccounts = isAm && !fullBilling && !Object.values(acc).some((x) => x.length);
+  const fe = (err as any)?.fields ?? (err as any)?.body?.error?.fields ?? {};
   const set = (patch: any) => setF({ ...v, ...patch });
-  const close = () => { setF(null); setErr(null); setInvite(null); setMode("invite"); onClose(); };
+  const close = () => { setF(null); setAccounts(null); setErr(null); setInvite(null); setMode("invite"); onClose(); };
   const [anyManager, setAnyManager] = useState(false);
   const team = (teams.data ?? []).find((t: any) => t.id === v.teamId);
   // With a team picked, only that team's lead, manager and members are offered as reporting manager.
@@ -149,6 +177,7 @@ export function EmployeeForm({ open, user, onClose }: { open: boolean; user: any
       delete body.costPerHourMinor; // set by finance on Rates and profit → Staff cost
       if (isNew && mode === "invite") delete body.password;
       if (!isNew && !body.password) delete body.password;
+      if (isAm && accounts) body.accountAccess = accounts;
       if (isNew) {
         const r = await post("/users", body);
         toast(`${v.name} added`);
@@ -157,14 +186,14 @@ export function EmployeeForm({ open, user, onClose }: { open: boolean; user: any
       } else {
         await put(`/users/${user.id}`, body);
         toast("Saved");
-        qc.invalidateQueries({ queryKey: ["users"] }); qc.invalidateQueries({ queryKey: ["employee", user.id] });
+        qc.invalidateQueries({ queryKey: ["users"] }); qc.invalidateQueries({ queryKey: ["employee", user.id] }); qc.invalidateQueries({ queryKey: ["account-access", user.id] });
       }
       close();
     } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
     <Drawer open={open} onClose={close} title={isNew ? "Add employee" : `Edit ${user?.name}`} width="max-w-2xl"
-      footer={invite ? <Button onClick={close}>Done</Button> : <><Button variant="secondary" onClick={close}>Cancel</Button><Button busy={busy} onClick={save} disabled={!v.name || !v.email}>{isNew ? "Add employee" : "Save changes"}</Button></>}>
+      footer={invite ? <Button onClick={close}>Done</Button> : <><Button variant="secondary" onClick={close}>Cancel</Button><Button busy={busy} onClick={save} disabled={!v.name || !v.email || (isAm && !v.reportingManagerId && !user?.is_owner)}>{isNew ? "Add employee" : "Save changes"}</Button></>}>
       {invite ? (
         <div className="grid gap-3">
           <p className="text-[13.5px]">We emailed {v.email} an invite. You can also send them this link (it works for 7 days):</p>
@@ -191,17 +220,29 @@ export function EmployeeForm({ open, user, onClose }: { open: boolean; user: any
             <p className="-mb-1 rounded-xl bg-[var(--bg)] px-3 py-2 text-[12.5px] text-[var(--muted)]">
               <b className="text-[var(--text)]">Optional.</b> Team and reporting manager aren't required; the department comes from the team. Fill them in to suit the person's role:
               most employees sit in a team (their TL approves their sheets and leave), while admins, HR and billing can be left without one.
+              {isAm && <b className="text-[var(--text)]"> An Account Manager needs a reporting manager.</b>}
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
               {/* No department picker: it follows the team (set on the team itself), so it can't disagree with it. */}
               <Field label="Team" hint={teamDept ? <>Department: <b className="text-[var(--text)]">{teamDept}</b> (from the team)</> : v.teamId ? "This team has no department yet. Set it on the team." : undefined}>
                 <Combobox value={v.teamId} onChange={(x) => set({ teamId: x, departmentId: (teams.data ?? []).find((t: any) => t.id === x)?.department_id ?? null })} options={opts(teams.data, "name", "lead_name")} placeholder="No team" />
               </Field>
-              <Field label="Reporting manager" info="Approves this person's sheets and leave. Blank uses the team's TL." hint={v.teamId ? (anyManager ? <button type="button" className="font-semibold text-[var(--brand)]" onClick={() => setAnyManager(false)}>Show only this team</button> : <>Showing this team's people. <button type="button" className="font-semibold text-[var(--brand)]" onClick={() => setAnyManager(true)}>Show everyone</button></>) : undefined}>
-                <Combobox value={v.reportingManagerId} onChange={(x) => set({ reportingManagerId: x })} options={managerOpts} placeholder="The team's TL" />
+              <Field label="Reporting manager" required={isAm} error={fe.reportingManagerId?.[0]} info={isAm ? "The person this Account Manager reports to. Also approves their leave." : "Approves this person's sheets and leave. Blank uses the team's TL."} hint={v.teamId ? (anyManager ? <button type="button" className="font-semibold text-[var(--brand)]" onClick={() => setAnyManager(false)}>Show only this team</button> : <>Showing this team's people. <button type="button" className="font-semibold text-[var(--brand)]" onClick={() => setAnyManager(true)}>Show everyone</button></>) : undefined}>
+                <Combobox value={v.reportingManagerId} onChange={(x) => set({ reportingManagerId: x })} options={managerOpts} placeholder={isAm ? "Choose a person" : "The team's TL"} />
               </Field>
             </div>
           </section>
+          {isAm && (
+            <section className="grid gap-4">
+              <div>
+                <h3 className="text-[13px] font-bold text-[var(--muted)]">What they handle</h3>
+                <p className="mt-1 text-[12.5px] text-[var(--muted)]">They work like a Billing Manager, but only for what you choose here. A client includes all its projects; a team or department includes every project its people are on.</p>
+              </div>
+              {fullBilling && <p className="rounded-xl bg-[#fff7e6] px-3 py-2 text-[12.5px] text-[#7a4b00] dark:bg-[#7a4b00]/20 dark:text-[#f5d08a]">Another of their roles already shows every client and amount, so these choices don't limit them. Remove that role to limit them.</p>}
+              {!isNew && saved.isLoading ? <Spinner /> : <AccountPickers value={acc} onChange={setAccounts} />}
+              {noAccounts && !saved.isLoading && <p className="text-[12.5px] text-[#8a5300] dark:text-[#f0a531]">Nothing chosen yet: until you choose something, they see no clients or projects.</p>}
+            </section>
+          )}
           <section className="grid gap-4">
             <h3 className="text-[13px] font-bold text-[var(--muted)]">Employment</h3>
             <div className="grid gap-4 sm:grid-cols-3">

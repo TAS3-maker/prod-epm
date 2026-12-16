@@ -85,6 +85,7 @@ export function EmployeeDetail() {
               {can("roles.manage") && " If they do log hours, switch on “Fills a daily timesheet” under Permissions."}
             </p>
           )}
+          {u.roles.some((r: any) => r.key === "account_manager") && can("users.manage") && <AccountsCard userId={u.id} onEdit={() => setEdit(true)} />}
           {/* Project list on the left (it's the long one); the rest stack beside it so no card leaves a gap. */}
           <div className="grid items-start gap-5 lg:grid-cols-3 [&>*]:min-w-0">
             <Card title="Project overview">
@@ -286,4 +287,24 @@ function activityRows(list: { activity: string; category: string; minutes: numbe
   }
   const total = [...m.values()].reduce((t, r) => t + r.value, 0) || 1;
   return [...m.values()].sort((a, b) => b.value - a.value).map((r) => ({ ...r, sub: [r.sub, `${Math.round((r.value / total) * 100)}%`].filter(Boolean).join(" · ") }));
+}
+
+/** What an Account Manager handles: the clients, projects, teams and departments they were given. */
+function AccountsCard({ userId, onEdit }: { userId: string; onEdit: () => void }) {
+  const q = useQuery({ queryKey: ["account-access", userId], queryFn: () => get<any>(`/users/${userId}/account-access`) });
+  const groups = ([["Clients", "clients"], ["Projects", "projects"], ["Teams", "teams"], ["Departments", "departments"]] as const).filter(([, k]) => q.data?.[k]?.length);
+  return (
+    <div className="mb-5">
+      <Card title="Accounts they handle" sub={q.data ? `${q.data.projectCount} ${q.data.projectCount === 1 ? "project" : "projects"} in all, with their invoices and payments` : undefined} actions={<Button size="sm" variant="secondary" onClick={onEdit}><Pencil />Change</Button>}>
+        {q.isLoading ? <Spinner /> : groups.length ? (
+          <dl className="grid gap-3 sm:grid-cols-2">
+            {groups.map(([label, k]) => (
+              <div key={k}><dt className="mb-1 text-[12.5px] text-[var(--muted)]">{label}</dt>
+                <dd className="flex flex-wrap gap-1.5">{q.data[k].map((x: any) => <span key={x.id} className="rounded-md bg-[var(--bg)] px-2 py-0.5 text-[12.5px] font-semibold ring-1 ring-[var(--line)]">{x.name}</span>)}</dd></div>
+            ))}
+          </dl>
+        ) : <p className="text-[13px] text-[var(--muted)]">Nothing given yet, so they see no clients or projects.</p>}
+      </Card>
+    </div>
+  );
 }

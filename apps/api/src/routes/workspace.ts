@@ -674,7 +674,7 @@ workspaceRouter.get("/charts", h(async (req, db) => {
        FROM invoices WHERE ($2::date IS NULL OR issue_date BETWEEN $2 AND $1) GROUP BY 1`, [today, rq.from ?? null],
     )).rows;
   }
-  if (req.tenant!.features.has("sales_crm") && (can(req, "leads.view_all") || can(req, "performance.view"))) {
+  if (req.tenant!.features.has("sales_crm") && (can(req, "leads.view_all") || (can(req, "performance.view") && !req.user!.accountLimited))) {
     out.funnel = (await db.query("SELECT status, count(*)::int AS n FROM leads WHERE ($1::date IS NULL OR created_at::date BETWEEN $1 AND $2) GROUP BY status", [rq.from ?? null, today])).rows;
   }
   const week = periodBounds(today, "week", s.locale.weekStartsOn);

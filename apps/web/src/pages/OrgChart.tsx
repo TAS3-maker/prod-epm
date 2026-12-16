@@ -34,7 +34,7 @@ const toneOf = (p: P): Tone => {
   if (k.includes("project_manager")) return pick("pm");
   if (k.includes("team_lead") || p.leads_team) return pick("tl");
   if (k.some((x) => x.startsWith("sales"))) return pick("sales");
-  if (k.includes("billing_manager")) return pick("billing");
+  if (k.includes("billing_manager") || k.includes("account_manager")) return pick("billing");
   return pick("emp");
 };
 const NODE_W = 232, NODE_H = 78, GAP_X = 26, GAP_Y = 72;

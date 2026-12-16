@@ -182,7 +182,7 @@ export function MasterTable({ id }: { id: string }) {
 }
 
 // ---------- alert rules ----------
-const ROLE_CHOICES = [["admin", "Admin"], ["billing_manager", "Billing Manager"], ["project_manager", "Project Manager"], ["team_lead", "Team Lead"], ["hr", "HR"], ["sales_tl", "Sales TL"]];
+const ROLE_CHOICES = [["admin", "Admin"], ["billing_manager", "Billing Manager"], ["account_manager", "Account Manager"], ["project_manager", "Project Manager"], ["team_lead", "Team Lead"], ["hr", "HR"], ["sales_tl", "Sales TL"]];
 export function AlertsTab() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["alert-rules"], queryFn: () => get("/alert-rules") });

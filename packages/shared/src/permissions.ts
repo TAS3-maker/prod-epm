@@ -68,6 +68,16 @@ export const DEFAULT_ROLES: { key: string; name: string; permissions: Permission
     ],
   },
   {
+    // The same work as a Billing Manager, but only for the clients, projects, teams or departments they are given.
+    key: "account_manager",
+    name: "Account Manager",
+    permissions: ["dashboard.revenue", "dashboard.projects", "dashboard.clients",
+      "dashboard.view", "users.view", "clients.view", "clients.manage", "projects.view_all", "projects.billing", "projects.assign",
+      "invoices.view", "invoices.manage", "payments.record", "refunds.manage", "money.view", "expenses.manage",
+      "reports.view", "performance.view", "import_export", "leave.request",
+    ],
+  },
+  {
     key: "sales_tl",
     name: "Sales TL",
     permissions: ["dashboard.leads", "dashboard.clients", "dashboard.projects", 

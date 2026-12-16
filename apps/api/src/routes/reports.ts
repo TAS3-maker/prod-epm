@@ -37,6 +37,7 @@ reportsRouter.get("/performance/people", requireFeature("performance_rates"), re
   if (!can(req, "performance.view")) {
     ids = (await db.query("SELECT u.id FROM users u LEFT JOIN teams t ON t.id = u.team_id WHERE u.id IN (SELECT reports_under($1))", [userId(req)])).rows.map((r) => r.id);
   }
+  if (req.user!.accountLimited) ids = req.user!.accountPeople!.filter((x) => !ids || ids.includes(x));
   const rows = await peopleStats(db, from, to, ids);
   const days = daysBetween(from, to) + 1;
   const out = rows.map((r) => ({ ...r, daily_average_minutes: r.days_worked ? Math.round(r.minutes / r.days_worked) : 0 }));
@@ -50,8 +51,8 @@ reportsRouter.get("/performance/teams", requireFeature("performance_rates"), req
     `SELECT t.id, t.name, t.lead_user_id, l.name AS lead_name FROM teams t LEFT JOIN users l ON l.id = t.lead_user_id
      WHERE $1 OR t.lead_user_id = $2 ORDER BY t.name`, [can(req, "performance.view"), userId(req)],
   )).rows;
-  const people = await peopleStats(db, from, to);
-  const out = teams.map((t) => {
+  const people = await peopleStats(db, from, to, req.user!.accountLimited ? req.user!.accountPeople : undefined);
+  const out = teams.filter((t) => !req.user!.accountLimited || people.some((p) => p.team_id === t.id)).map((t) => {
     const m = people.filter((p) => p.team_id === t.id);
     const minutes = m.reduce((a, p) => a + p.minutes, 0);
     const billable = m.reduce((a, p) => a + p.billable_minutes, 0);
@@ -68,7 +69,8 @@ reportsRouter.get("/performance/teams", requireFeature("performance_rates"), req
 
 reportsRouter.get("/performance/sales", requireFeature("sales_crm"), requirePerm("performance.view", "leads.view_all"), h(async (req, db) => {
   const { from, to } = await range(req, db);
-  const rows = await salesStats(db, from, to);
+  // Leads aren't split by account, so an Account Manager sees sales results only with "See every lead".
+  const rows = req.user!.accountLimited && !can(req, "leads.view_all") ? [] : await salesStats(db, from, to);
   return { from, to, people: can(req, "money.view") ? rows : stripMoney(rows) };
 }));
 

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { can, h, teamOnly, userId } from "../lib/context.ts";
 import { forbidden, notFound } from "../lib/errors.ts";
 import { getSettings } from "../lib/settings.ts";
+import { wholeCompany } from "../lib/accounts.ts";
 import { addDays, periodBounds, todayIn } from "../lib/dates.ts";
 import ExcelJS from "exceljs";
 import { ENTRY_STATUS, KIND_SQL, TAG_SQL, entryStatus, byTeam, fillsSheets, sumStats, timesheetStats, type Scope } from "../services/reporting.ts";
@@ -25,10 +26,13 @@ const filters = z.object({
   who: z.enum(["employees", "everyone"]).optional(),
 });
 
+/** An Account Manager reports on the people who work on their projects. */
+const ownAccounts = (req: any, ids?: string[]): string[] => (ids ? ids.filter((x) => req.user.accountPeople.includes(x)) : req.user.accountPeople);
 /** Who the signed-in person may report on: everyone (reports.view or approve_all), the people who report to them (TLs), or only themselves. */
 function scopeFor(req: any, q: z.infer<typeof filters>): Scope {
   const all = can(req, "reports.view") || can(req, "time.approve_all");
   const base: Scope = { teamId: q.teamId, departmentId: q.departmentId, userIds: q.userId ? [q.userId] : undefined, managerId: q.managerId, includeInactive: !!q.includeInactive };
+  if (all && req.user!.accountLimited) return { ...base, userIds: ownAccounts(req, base.userIds) };
   if (all) return base;
   if (can(req, "time.approve_team")) return { ...base, managerId: userId(req) };
   return { ...base, userIds: [userId(req)] };
@@ -49,16 +53,16 @@ reportingRouter.get("/reporting/utilization", h(async (req, db) => {
   const { s, today, q, from, to } = await window(req, db);
   const people = await timesheetStats(db, s, from, to, today, scopeFor(req, q));
   // Approved hours by tag (Billable, In-House, Product-Lab, No Work…) for the same people, for one card per tag.
-  const tags = people.length ? (await db.query(
+  const tags = people.length ? (await wholeCompany(db, () => db.query(
     `SELECT ${TAG_SQL} AS tag, ${KIND_SQL} AS category, sum(e.minutes)::int AS minutes
      FROM time_entries e JOIN sheets s ON s.id = e.sheet_id JOIN projects p ON p.id = e.project_id LEFT JOIN activity_types a ON a.id = e.activity_type_id
-     WHERE e.user_id = ANY($1) AND e.date BETWEEN $2 AND $3 AND ${ENTRY_STATUS} = 'approved' GROUP BY 1, 2`, [people.map((x) => x.user_id), from, to])).rows : [];
+     WHERE e.user_id = ANY($1) AND e.date BETWEEN $2 AND $3 AND ${ENTRY_STATUS} = 'approved' GROUP BY 1, 2`, [people.map((x) => x.user_id), from, to]))).rows : [];
   // People in these results who have since been deactivated, with their hours (for the note above the cards).
-  const left = people.length ? (await db.query(
+  const left = people.length ? (await wholeCompany(db, () => db.query(
     `SELECT u.id AS user_id, u.name, coalesce(u.last_working_day, u.inactive_from, u.deactivated_at::date, (SELECT max(x.date) FROM time_entries x WHERE x.user_id = u.id)) AS since,
        sum(e.minutes)::int AS minutes
      FROM time_entries e JOIN users u ON u.id = e.user_id
-     WHERE e.user_id = ANY($1) AND e.date BETWEEN $2 AND $3 AND u.status = 'disabled' GROUP BY u.id, u.name ORDER BY 4 DESC`, [people.map((x) => x.user_id), from, to])).rows : [];
+     WHERE e.user_id = ANY($1) AND e.date BETWEEN $2 AND $3 AND u.status = 'disabled' GROUP BY u.id, u.name ORDER BY 4 DESC`, [people.map((x) => x.user_id), from, to]))).rows : [];
   return { from, to, totals: sumStats(people), teams: byTeam(people), people, tags, left };
 }));
 
@@ -224,6 +228,7 @@ reportingRouter.get("/reporting/person/:id", h(async (req, db) => {
   const id = uuid.parse(req.params.id);
   const { s, today, from, to } = await window(req, db);
   const all = can(req, "reports.view") || can(req, "time.approve_all") || (can(req, "users.view") && !teamOnly(req));
+  if (req.user!.accountLimited && !ownAccounts(req).includes(id)) throw forbidden("You can see reports for the people on your projects");
   if (!all && id !== userId(req)) {
     const reports = (await db.query("SELECT 1 FROM users u LEFT JOIN teams t ON t.id = u.team_id WHERE u.id = $1 AND u.id IN (SELECT reports_under($2))", [id, userId(req)])).rowCount;
     if (!reports) throw forbidden("You can only see reports for yourself and the people who report to you");
@@ -277,7 +282,8 @@ reportingRouter.get("/reporting/leave-credits", h(async (req, db) => {
   const q = z.object({ year: z.coerce.number().int().optional() }).parse(req.query);
   const year = q.year ?? Number(today.slice(0, 4));
   const from = `${year}-01-01`, to = `${year}-12-31` < today ? `${year}-12-31` : today;
-  const stats = from <= to ? await timesheetStats(db, s, from, to, today, { includeInactive: true }) : [];
+  const limited = req.user!.accountLimited && !can(req, "leave.manage") ? ownAccounts(req) : undefined;
+  const stats = from <= to ? await timesheetStats(db, s, from, to, today, { userIds: limited, includeInactive: true }) : [];
   const people = (await db.query(
     `SELECT u.id, u.name, u.employee_code, u.employment_status, u.joined_on, u.probation_ends_on, u.notice_starts_on, u.last_working_day, t.name AS team_name,
        coalesce((SELECT json_agg(json_build_object('leave_type_id', b.leave_type_id, 'name', lt.name, 'paid', lt.paid, 'credited', b.credited_days, 'carried', b.carried_days, 'used', b.used_days) ORDER BY lt.name)
@@ -285,7 +291,7 @@ reportingRouter.get("/reporting/leave-credits", h(async (req, db) => {
        (SELECT coalesce(sum(r.unpaid_days),0) FROM leave_requests r WHERE r.user_id = u.id AND r.status = 'approved' AND extract(year FROM r.start_date) = $1) AS unpaid_days,
        (SELECT coalesce(sum(r.days),0) FROM leave_requests r WHERE r.user_id = u.id AND r.status = 'approved' AND extract(year FROM r.start_date) = $1) AS taken_days,
        (SELECT count(*)::int FROM leave_requests r WHERE r.user_id = u.id AND r.status = 'pending') AS pending_requests
-     FROM users u LEFT JOIN teams t ON t.id = u.team_id WHERE u.status <> 'invited' ORDER BY u.name`, [year])).rows;
+     FROM users u LEFT JOIN teams t ON t.id = u.team_id WHERE u.status <> 'invited' AND ($2::uuid[] IS NULL OR u.id = ANY($2)) ORDER BY u.name`, [year, limited ?? null])).rows;
   const by = new Map(stats.map((x) => [x.user_id, x]));
   return {
     year, dailyMinutes: s.policies.dailyMinimumMinutes,
@@ -301,6 +307,7 @@ reportingRouter.get("/reporting/leave", h(async (req, db) => {
   const { s, q, from, to } = await window(req, db);
   const all = can(req, "reports.view") || can(req, "time.approve_all") || can(req, "leave.manage");
   const base: Scope = { teamId: q.teamId, departmentId: q.departmentId, userIds: q.userId ? [q.userId] : undefined, managerId: q.managerId, includeInactive: !!q.includeInactive };
+  if (req.user!.accountLimited && !can(req, "leave.manage")) base.userIds = ownAccounts(req, base.userIds);
   const sc: Scope = all ? base : can(req, "leave.approve_team") || can(req, "time.approve_team") ? { ...base, managerId: userId(req) } : { ...base, userIds: [userId(req)] };
   const extra = z.object({ leaveTypeId: uuid.optional(), leaveStatus: z.enum(["pending", "approved", "rejected", "cancelled"]).optional() }).parse(req.query);
   const people = (await db.query(
@@ -369,6 +376,7 @@ reportingRouter.get("/reporting/person/:id/role", h(async (req, db) => {
   const id = uuid.parse(req.params.id);
   const { s, today, from, to } = await window(req, db);
   const all = can(req, "reports.view") || can(req, "time.approve_all") || (can(req, "users.view") && !teamOnly(req));
+  if (req.user!.accountLimited && !ownAccounts(req).includes(id)) throw forbidden("You can see reports for the people on your projects");
   if (!all && id !== userId(req)) {
     const reports = (await db.query("SELECT 1 FROM users u LEFT JOIN teams t ON t.id = u.team_id WHERE u.id = $1 AND u.id IN (SELECT reports_under($2))", [id, userId(req)])).rowCount;
     if (!reports) throw forbidden("You can only see reports for yourself and the people who report to you");

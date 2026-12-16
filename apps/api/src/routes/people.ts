@@ -5,7 +5,7 @@ import { ACCESS_MODULES, ADMIN_PERMISSIONS, ALL_PERMISSIONS, PERMISSIONS, FEATUR
 import { creditLeave, withPlatform } from "../../../../packages/db/src/index.ts";
 import { can, h, pool, teamOnly, userId } from "../lib/context.ts";
 import { requirePerm } from "../lib/auth.ts";
-import { badRequest, conflict, forbidden, notFound } from "../lib/errors.ts";
+import { badRequest, check, conflict, forbidden, notFound } from "../lib/errors.ts";
 import { MASK, getSettings, maskSettings, saveSettings } from "../lib/settings.ts";
 import { smtpTransport } from "../lib/mailer.ts";
 import { audit, auditChange, snapshot } from "../lib/audit.ts";
@@ -29,7 +29,7 @@ peopleRouter.get("/me", h(async (req, db) => {
   const unread = (await db.query("SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 AND read_at IS NULL", [u.id])).rows[0].n;
   const prof = (await db.query("SELECT has_photo, address, emergency_contact_name, emergency_contact_phone, date_of_birth, totp_enabled, phone FROM users WHERE id = $1", [u.id])).rows[0];
   return {
-    user: { id: u.id, name: u.name, email: u.email, isOwner: u.isOwner, teamId: u.teamId, roles: u.roleKeys, leadsTeamIds: u.leadsTeamIds, teamOnly: u.teamOnly, ...prof,
+    user: { id: u.id, name: u.name, email: u.email, isOwner: u.isOwner, teamId: u.teamId, roles: u.roleKeys, leadsTeamIds: u.leadsTeamIds, teamOnly: u.teamOnly || u.accountLimited, accountLimited: u.accountLimited, ...prof,
       mustSetUpTwoFactor: s.auth.twoFactor === "required" && !prof.totp_enabled },
     permissions: [...u.permissions],
     tenant: { id: req.tenant!.id, slug: req.tenant!.slug, name: req.tenant!.name, status: req.tenant!.status, features: [...req.tenant!.features] },
@@ -84,7 +84,8 @@ peopleRouter.get("/users", h(async (req, db) => {
   const rows = (await db.query(`SELECT ${USER_COLS}, u.cost_per_hour_minor FROM users u LEFT JOIN teams t ON t.id = u.team_id LEFT JOIN departments d ON d.id = u.department_id ${full ? "" : "WHERE u.status = 'active'"} ORDER BY u.name`)).rows;
   // A TL / reporting manager / PM without company-wide "See people" gets full details only for their own team;
   // everyone else stays name-only (the name pickers need them). in_team tells the People page whom to list.
-  const mine = full && teamOnly(req) ? new Set<string>((await db.query("SELECT reports_under($1) AS id", [userId(req)])).rows.map((x) => x.id)) : null;
+  // An Account Manager gets the same for the people on their projects.
+  const mine = full && req.user!.accountLimited ? new Set(req.user!.accountPeople) : full && teamOnly(req) ? new Set<string>((await db.query("SELECT reports_under($1) AS id", [userId(req)])).rows.map((x) => x.id)) : null;
   return rows.map((r) => {
     if (!money) delete r.cost_per_hour_minor;
     if (mine && !mine.has(r.id) && r.id !== userId(req)) {
@@ -103,6 +104,7 @@ peopleRouter.get("/users/deactivated", h(async (_req, db) =>
 
 peopleRouter.get("/users/:id", requirePerm("users.view"), h(async (req, db) => {
   if (teamOnly(req) && req.params.id !== userId(req) && !(await db.query("SELECT 1 FROM reports_under($1) x WHERE x = $2", [userId(req), req.params.id])).rowCount) throw forbidden("You can see the profiles of your own team");
+  if (req.user!.accountLimited && !req.user!.accountPeople!.includes(String(req.params.id))) throw forbidden("You can see the profiles of the people on your projects");
   const r = (await db.query(`SELECT ${USER_COLS}, u.cost_per_hour_minor FROM users u LEFT JOIN teams t ON t.id = u.team_id LEFT JOIN departments d ON d.id = u.department_id WHERE u.id = $1`, [uuid.parse(req.params.id)])).rows[0];
   if (!r) throw notFound();
   if (!can(req, "money.view")) delete r.cost_per_hour_minor;
@@ -125,6 +127,46 @@ async function setRoles(db: any, req: any, uid: string, roleIds: string[]) {
   await db.query("DELETE FROM user_roles WHERE user_id = $1", [uid]);
   for (const r of roleIds) await db.query("INSERT INTO user_roles (tenant_id, user_id, role_id) VALUES ($1,$2,$3)", [req.tenant.id, uid, r]);
 }
+
+/** An Account Manager always reports to someone, and their accounts are kept only while they have the role. */
+async function accountManager(db: any, req: any, uid: string, access?: { clientIds: string[]; projectIds: string[]; teamIds: string[]; departmentIds: string[] }) {
+  const u = (await db.query(
+    `SELECT u.is_owner, u.reporting_manager_id, EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.key = 'account_manager') AS am
+     FROM users u WHERE u.id = $1`, [uid])).rows[0];
+  if (!u.am) { await db.query("DELETE FROM account_access WHERE user_id = $1", [uid]); return; }
+  if (!u.reporting_manager_id && !u.is_owner) check({ reportingManagerId: "Choose who this Account Manager reports to" });
+  if (!access) return;
+  if (uid === userId(req) && req.user.accountLimited) throw forbidden("You can't change your own accounts");
+  const before = await accountAccess(db, uid);
+  await db.query("DELETE FROM account_access WHERE user_id = $1", [uid]);
+  for (const [ids, col, table] of [[access.clientIds, "client_id", "clients"], [access.projectIds, "project_id", "projects"], [access.teamIds, "team_id", "teams"], [access.departmentIds, "department_id", "departments"]] as const)
+    if (ids.length) await db.query(
+      `INSERT INTO account_access (tenant_id, user_id, ${col}, created_by) SELECT $1, $2, x.id, $3 FROM ${table} x WHERE x.id = ANY($4::uuid[]) ON CONFLICT DO NOTHING`,
+      [req.tenant.id, uid, userId(req), ids]);
+  const after = await accountAccess(db, uid);
+  const names = (a: typeof after) => [...a.clients, ...a.projects, ...a.teams, ...a.departments].map((x) => x.name).sort();
+  if (names(before).join() !== names(after).join()) await audit(db, req, "user.accounts", "user", uid, { changes: { accounts: [names(before).join(", "), names(after).join(", ")] } });
+}
+type Named = { id: string; name: string };
+async function accountAccess(db: any, uid: string): Promise<{ clients: Named[]; projects: Named[]; teams: Named[]; departments: Named[]; projectCount: number }> {
+  const list = async (table: string, col: string, name = "x.name") => (await db.query(`SELECT x.id, ${name} AS name FROM account_access a JOIN ${table} x ON x.id = a.${col} WHERE a.user_id = $1 ORDER BY 2`, [uid])).rows;
+  return {
+    clients: await list("clients", "client_id", "coalesce(nullif(x.company, ''), x.name)"), projects: await list("projects", "project_id"), teams: await list("teams", "team_id"), departments: await list("departments", "department_id"),
+    projectCount: (await db.query("SELECT count(*)::int AS n FROM account_projects($1)", [uid])).rows[0].n,
+  };
+}
+/** What an Account Manager can be given. Names only, for whoever adds people (HR may not see clients otherwise). */
+peopleRouter.get("/account-options", requirePerm("users.manage"), h(async (_req, db) => ({
+  clients: (await db.query("SELECT id, name, company AS sub FROM clients WHERE NOT is_system ORDER BY name")).rows,
+  projects: (await db.query("SELECT p.id, p.name, c.name AS sub FROM projects p JOIN clients c ON c.id = p.client_id WHERE p.system_kind IS NULL AND p.status <> 'ended' ORDER BY p.name")).rows,
+  teams: (await db.query("SELECT t.id, t.name, d.name AS sub FROM teams t LEFT JOIN departments d ON d.id = t.department_id ORDER BY t.name")).rows,
+  departments: (await db.query("SELECT id, name FROM departments ORDER BY name")).rows,
+})));
+peopleRouter.get("/users/:id/account-access", h(async (req, db) => {
+  const id = uuid.parse(req.params.id);
+  if (id !== userId(req) && !can(req, "users.manage")) throw forbidden();
+  return accountAccess(db, id);
+}));
 
 async function sendInvite(db: any, req: any, uid: string) {
   const u = (await db.query("SELECT email, name FROM users WHERE id = $1", [uid])).rows[0];
@@ -166,6 +208,7 @@ peopleRouter.post("/users", requirePerm("users.manage"), h(async (req, db) => {
   await creditLeave(db, req.tenant!.id, u.id);
   await db.query("UPDATE users SET employee_code = $2, designation = $3, employment_status = $4, reporting_manager_id = $5, inactive_from = $6 WHERE id = $1",
     [u.id, b.employeeCode ?? "", b.designation ?? "", b.employmentStatus ?? (b.probationEndsOn ? "provisional" : "appointed"), b.reportingManagerId ?? null, b.inactiveFrom ?? null]);
+  await accountManager(db, req, u.id, b.accountAccess);
   if (b.password) {
     // The admin set a password: the account is ready to use, no invite needed.
     await db.query("UPDATE users SET password_hash = $2, status = 'active' WHERE id = $1", [u.id, await bcrypt.hash(b.password, 11)]);
@@ -226,6 +269,7 @@ peopleRouter.post("/users/:id/reactivate", requirePerm("users.manage"), h(async 
 peopleRouter.put("/users/:id/cost", requirePerm("money.view"), h(async (req, db) => {
   const b = z.object({ costPerHourMinor: z.number().int().min(0).nullable() }).parse(req.body);
   const id = uuid.parse(req.params.id);
+  if (req.user!.accountLimited) throw forbidden("Staff cost is set by an Admin or Billing Manager");
   const before = (await db.query("SELECT cost_per_hour_minor FROM users WHERE id = $1", [id])).rows[0];
   if (!before) throw notFound("Person not found");
   await db.query("UPDATE users SET cost_per_hour_minor = $2 WHERE id = $1", [id, b.costPerHourMinor]);
@@ -284,6 +328,7 @@ peopleRouter.put("/users/:id", requirePerm("users.manage"), h(async (req, db) =>
     if (b[k] !== undefined) await db.query(`UPDATE users SET ${col} = $2 WHERE id = $1`, [id, b[k] ?? ""]);
   }
   if (b.status === "disabled") await db.query("UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL", [id]);
+  if (b.roleIds || b.accountAccess || b.reportingManagerId !== undefined) await accountManager(db, req, id, b.accountAccess);
   await auditChange(db, req, "user.update", "users", id, before);
   return { ok: true };
 }));

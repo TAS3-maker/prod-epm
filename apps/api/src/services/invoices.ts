@@ -6,6 +6,7 @@ import { addDays, addPeriod, daysBetween, periodBounds } from "../lib/dates.ts";
 import { notify, usersWithRole, usersWithPermission } from "../lib/audit.ts";
 import { enqueueCompanyEmail } from "../lib/queue.ts";
 import { fireAlerts } from "../lib/alerts.ts";
+import { handlesProject } from "../lib/accounts.ts";
 
 export interface NewInvoice {
   projectId: string;
@@ -85,9 +86,9 @@ export async function createInvoice(db: Db, settings: CompanySettings, inv: NewI
   if (inv.initialPaymentMinor && inv.initialPaymentMinor > 0) {
     await recordPayment(db, row.id, { amountMinor: Math.min(inv.initialPaymentMinor, row.total_minor), receivedOn: inv.issueDate, method: "received_before_invoice", reference: "" }, inv.createdBy ?? null, false);
   }
-  const bms = await usersWithRole(db, ["billing_manager"]);
+  const bms = await handlesProject(db, await usersWithRole(db, ["billing_manager", "account_manager"]), p.id);
   await notify(db, bms, { kind: "invoice.created", title: `Invoice ${number} created`, body: `${p.name}: ${formatMoney(row.total_minor, row.currency)}`, link: `/invoices/${row.id}` });
-  await fireAlerts(db, "invoice.created", { key: row.id, title: `Invoice ${number} created for ${p.name}`, body: formatMoney(row.total_minor, row.currency), link: `/invoices/${row.id}`, ownerIds: [p.pm_user_id] });
+  await fireAlerts(db, "invoice.created", { key: row.id, title: `Invoice ${number} created for ${p.name}`, body: formatMoney(row.total_minor, row.currency), link: `/invoices/${row.id}`, ownerIds: [p.pm_user_id], projectId: p.id });
   if (settings.invoices.emailInvoicesToClient && p.client_email) {
     await enqueueCompanyEmail(db, {
       to: p.client_email,
@@ -124,8 +125,8 @@ export async function recordPayment(db: Db, invoiceId: string, p: { amountMinor:
   if (after.status === "paid") await db.query("UPDATE projects SET status = 'active' WHERE id = $1 AND status = 'awaiting_payment'", [inv.project_id]);
   if (notifyPeople) {
     const pm = (await db.query("SELECT pm_user_id FROM projects WHERE id = $1", [inv.project_id])).rows[0]?.pm_user_id;
-    await fireAlerts(db, "payment.recorded", { key: `${invoiceId}:${after.paid_minor}`, title: `Payment of ${formatMoney(p.amountMinor, inv.currency)} on ${inv.number}`, link: `/invoices/${invoiceId}`, ownerIds: [pm] });
-    const ids = await usersWithPermission(db, "money.view");
+    await fireAlerts(db, "payment.recorded", { key: `${invoiceId}:${after.paid_minor}`, title: `Payment of ${formatMoney(p.amountMinor, inv.currency)} on ${inv.number}`, link: `/invoices/${invoiceId}`, ownerIds: [pm], projectId: inv.project_id });
+    const ids = await handlesProject(db, await usersWithPermission(db, "money.view"), inv.project_id);
     await notify(db, ids.filter((x) => x !== by), { kind: "payment", title: `Payment on ${inv.number}`, body: `${formatMoney(p.amountMinor, inv.currency)} received. Invoice is now ${after.status.replace("_", " ")}.`, link: `/invoices/${invoiceId}` });
   }
   return after;
@@ -143,7 +144,7 @@ export async function refundInvoice(db: Db, invoiceId: string, r: { refundedOn: 
   ]);
   await db.query("UPDATE invoices SET status = 'refunded', refunded_at = now() WHERE id = $1", [invoiceId]);
   const pm = (await db.query("SELECT pm_user_id FROM projects WHERE id = $1", [inv.project_id])).rows[0]?.pm_user_id;
-  await fireAlerts(db, "invoice.refunded", { key: invoiceId, title: `${inv.number} was refunded`, body: r.reason, link: `/invoices/${invoiceId}`, ownerIds: [pm] });
+  await fireAlerts(db, "invoice.refunded", { key: invoiceId, title: `${inv.number} was refunded`, body: r.reason, link: `/invoices/${invoiceId}`, ownerIds: [pm], projectId: inv.project_id });
   return (await db.query("SELECT * FROM invoices WHERE id = $1", [invoiceId])).rows[0];
 }
 

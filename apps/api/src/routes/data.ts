@@ -9,8 +9,9 @@ import { LEAD_MANUAL_STAGES, clientInputSchema, leadInputSchema, validateClient,
 import { creditLeave } from "../../../../packages/db/src/index.ts";
 import { can, h, userId } from "../lib/context.ts";
 import { requirePerm } from "../lib/auth.ts";
-import { badRequest, notFound } from "../lib/errors.ts";
+import { badRequest, forbidden, notFound } from "../lib/errors.ts";
 import { audit, notify } from "../lib/audit.ts";
+import { keepNewAccount, newAccountId } from "../lib/accounts.ts";
 import { getSettings, maskSettings } from "../lib/settings.ts";
 import { enqueueTenantJob } from "../lib/queue.ts";
 import { dumpTenant, listBackupFiles, STORAGE_HINTS, testBackupTarget } from "../services/backups.ts";
@@ -34,6 +35,7 @@ const EXPORTS: Record<string, { sql: string; money?: string[]; perm?: string }> 
 
 dataRouter.get("/export/all", requirePerm("import_export"), h(async (req, db, res) => {
   if (!can(req, "money.view")) throw badRequest("A full export includes money, so only Admin and Billing Manager can run it");
+  if (req.user!.accountLimited) throw forbidden("A full export has the whole company's data. Export the lists you need instead.");
   const dump = await dumpTenant(db);
   for (const u of dump.tables.users as any[]) { delete u.password_hash; delete u.totp_secret; }
   res.setHeader("Content-Type", "application/json");
@@ -47,6 +49,8 @@ dataRouter.get("/export/:entity", requirePerm("import_export"), h(async (req, db
   const format = String(req.query.format ?? (String(req.params.entity).endsWith(".xlsx") ? "xlsx" : "csv"));
   const ex = EXPORTS[name];
   if (!ex) throw notFound("Unknown export");
+  if (name === "users" && req.user!.accountLimited) throw forbidden("You can't export the list of people");
+  if (name === "leads" && req.user!.accountLimited && !can(req, "leads.view_all")) throw forbidden("You can't export leads");
   if (ex.perm && !can(req, ex.perm as any)) throw badRequest("You can't export this list");
   const hideMoney = ex.money && !can(req, "money.view");
   const shape = (r: Record<string, unknown>) => {
@@ -166,6 +170,7 @@ dataRouter.post("/import/:entity", requirePerm("import_export"), upload.single("
         if (!r.email || !r.name) throw new Error("name and email are required");
         const role = roles.find((x) => x.key === (r.role ?? "").toLowerCase() || x.name === (r.role ?? "").toLowerCase()) ?? roles.find((x) => x.key === "employee");
         const team = teams.find((x) => x.name === (r.team ?? "").toLowerCase());
+        if (role?.key === "account_manager" && !(r.reporting_manager_email && userBy(r.reporting_manager_email))) throw new Error("An Account Manager needs a reporting manager: fill reporting_manager_email with someone who is already here");
         if (!dryRun) {
           const dept = depts.find((d) => d.name === (r.department ?? "").toLowerCase());
           const mgr = r.reporting_manager_email ? userBy(r.reporting_manager_email) : null;
@@ -198,12 +203,16 @@ dataRouter.post("/import/:entity", requirePerm("import_export"), upload.single("
         const dupe = c.email && (clientEmails.has(c.email.toLowerCase()) ? c.email : null);
         if (dupe) throw new Error(`There's already a client with the email ${dupe}`);
         if (c.email) clientEmails.add(c.email.toLowerCase());
-        if (!dryRun) await db.query(
+        if (!dryRun) {
+          const id = await newAccountId(db, "client");
+          await db.query(
           `INSERT INTO clients (tenant_id, name, company, email, phone, country, state, tax_id, address, created_by, client_type, hiring_id, contact_name, website,
-             legal_name, tax_not_registered, due_days, preferred_billing, status, notes, source_id, account_id, communication_type_ids)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
+             legal_name, tax_not_registered, due_days, preferred_billing, status, notes, source_id, account_id, communication_type_ids, id)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,
           [tid, c.name, c.company, c.email, c.phone, c.country, c.state, c.taxId, c.address, userId(req), c.clientType, c.hiringId, c.contactName, c.website,
-            c.legalName, c.taxNotRegistered, c.dueDays ?? null, c.preferredBilling ?? null, c.status, c.notes, c.sourceId, c.accountId, c.communicationTypeIds]);
+            c.legalName, c.taxNotRegistered, c.dueDays ?? null, c.preferredBilling ?? null, c.status, c.notes, c.sourceId, c.accountId, c.communicationTypeIds, id]);
+          await keepNewAccount(db, id);
+        }
       } else if (entity === "leads") {
         if (!can(req, "leads.create")) throw new Error("You can't add leads");
         const source = named(sources, r.source, "source");
@@ -264,11 +273,12 @@ dataRouter.post("/import/:entity", requirePerm("import_export"), upload.single("
         if (!dryRun) {
           // Imported projects don't create invoices; add billing lines with the billing_lines import.
           const p = (await db.query(
-            `INSERT INTO projects (tenant_id, client_id, name, type, billing_type, invoicing, fixed_option, price_minor, hourly_rate_minor, billing_cap_minutes, billing_period, due_days, start_date, created_by)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id, lower(name) AS name`,
+            `INSERT INTO projects (tenant_id, client_id, name, type, billing_type, invoicing, fixed_option, price_minor, hourly_rate_minor, billing_cap_minutes, billing_period, due_days, start_date, created_by, id)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id, lower(name) AS name`,
             [tid, client.id, r.name, type, billingType, (r.invoicing || "one_time").toLowerCase(), type === "fixed" ? "milestones" : null, type === "fixed" ? money(r.fixed_price) : null,
-              type === "hourly" ? (money(r.hourly_rate) ?? 0) : null, capMin, capMin ? (r.billing_period || "week").toLowerCase() : null, r.due_days ? Number(r.due_days) : null, r.start_date || null, userId(req)],
+              type === "hourly" ? (money(r.hourly_rate) ?? 0) : null, capMin, capMin ? (r.billing_period || "week").toLowerCase() : null, r.due_days ? Number(r.due_days) : null, r.start_date || null, userId(req), await newAccountId(db, "project", client.id)],
           )).rows[0];
+          await keepNewAccount(db, p.id);
           projects.push(p);
           for (const email of (r.members ?? "").split(/[;|]/).map((x) => x.trim()).filter(Boolean)) {
             const u = userBy(email);
@@ -321,7 +331,7 @@ dataRouter.post("/import/:entity", requirePerm("import_export"), upload.single("
       created++;
     } catch (e: any) {
       await db.query("ROLLBACK TO SAVEPOINT row_sp");
-      errors.push({ row: n, message: e?.issues?.[0]?.message ?? (e?.code === "23505" ? "Already exists" : e.message) });
+      errors.push({ row: n, message: e?.issues?.[0]?.message ?? (e?.code === "23505" ? "Already exists" : e?.code === "42501" ? "That's outside the clients and projects you handle" : e.message) });
     }
   }
   for (const [caller, n] of leadsFor)
