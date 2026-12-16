@@ -2,7 +2,7 @@ import { ActivityLog } from "../components/ActivityLog";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, CalendarClock, CalendarDays, Check, Factory, Flag, Globe, Link2, Mail, MapPin, Package, Pencil, Phone, PhoneCall, Plus, ShieldCheck, Tag, Trophy, Upload, User, UserPlus, Wallet, X } from "lucide-react";
+import { ArrowLeftRight, Building2, CalendarClock, CalendarDays, Check, Factory, Flag, Globe, Link2, Mail, MapPin, Package, Pencil, Phone, PhoneCall, Plus, ShieldCheck, Tag, Trophy, Upload, User, UserPlus, Wallet, X } from "lucide-react";
 import { ImportModal } from "./People";
 import { Avatar } from "../components/Avatar";
 import { Board } from "../components/Board";
@@ -136,11 +136,13 @@ function LeadBoard({ leads, currency }: { leads: any[]; currency: string }) {
 }
 
 type LeadDraft = {
+  existing: boolean; clientId: string | null;
   title: string; contactName: string; company: string; email: string; phone: string; country: string; sourceId: string | null; sourceDetail: string; direction: string;
   externalRef: string; website: string; industryId: string | null; serviceIds: string[]; estimatedValueMinor: number | null; budgetCurrency: string; priority: string;
   consent: boolean; notes: string;
 };
 const draftOf = (l: any, cur: string): LeadDraft => ({
+  existing: !!l?.existing_client, clientId: l?.existing_client ? l.client_id : null,
   title: l?.title ?? "", contactName: l?.contact_name ?? "", company: l?.company ?? "", email: l?.email ?? "", phone: l?.phone ?? "", country: l?.country ?? "",
   sourceId: l?.source_id ?? null, sourceDetail: l?.source_detail ?? "", direction: l?.direction ?? "inbound", externalRef: l?.external_ref ?? "", website: l?.website ?? "",
   industryId: l?.industry_id ?? null, serviceIds: l?.service_ids ?? [], estimatedValueMinor: l?.estimated_value_minor ?? null, budgetCurrency: l?.budget_currency || cur,
@@ -155,7 +157,7 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
   const qc = useQueryClient();
   const nav = useNavigate();
   const toast = useToast();
-  const { me } = useSession();
+  const { me, can } = useSession();
   const cur = me!.settings.locale.currency;
   const [f, setF] = useState<LeadDraft | null>(null);
   const [dups, setDups] = useState<{ leads: any[]; clients: any[] } | null>(null);
@@ -168,10 +170,22 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
   const close = () => { setF(null); setDups(null); setErr(null); setTried(false); onClose(); };
   const [tried, setTried] = useState(false);
   const hidden = !!lead?.contact_hidden; // phone and email are for sales: not shown, not changed
+  // New or existing client, until the lead is won (then the client is set on the lead's page).
+  const canPick = can("clients.view", "projects.view_all", "clients.manage") && !["converted", "onboarded"].includes(lead?.status);
+  const clients = useQuery({ queryKey: ["clients"], queryFn: () => get<any[]>("/clients"), enabled: open && canPick });
+  const pickClient = (cid: string | null) => {
+    const c = (clients.data ?? []).find((x: any) => x.id === cid);
+    // Their details are filled in from the client; on a saved lead only where it has none.
+    const fill = (key: "contactName" | "company" | "email" | "phone" | "country" | "website", val?: string) => ({ [key]: lead && v[key] ? v[key] : val || "" });
+    set({ existing: true, clientId: cid, ...(c ? { ...fill("contactName", c.contact_name || c.name), ...fill("company", c.company || c.name), ...fill("email", c.email), ...fill("phone", c.phone), ...fill("country", c.country), ...fill("website", c.website),
+      ...(!lead && countryCurrency(c.country) && !v.estimatedValueMinor ? { budgetCurrency: countryCurrency(c.country)! } : {}) } : {}) });
+  };
   const checks = validateLead({ ...v, budgetCurrency: v.budgetCurrency || cur }, { isNew: !lead });
+  if (canPick && v.existing && !v.clientId) checks.clientId = "Choose the client";
   if (hidden) { delete checks.email; delete checks.phone; }
   const fe: Record<string, string[] | undefined> = { ...((err as any)?.fields ?? (err as any)?.body?.error?.fields ?? {}), ...(tried ? asFieldErrors(checks) : {}) };
-  const body = () => ({ ...v, country: v.country, budgetCurrency: v.budgetCurrency === cur ? "" : v.budgetCurrency });
+  const { existing: _, clientId, ...fields } = v;
+  const body = () => ({ ...fields, ...(canPick ? { clientId: v.existing ? clientId : null } : {}), country: v.country, budgetCurrency: v.budgetCurrency === cur ? "" : v.budgetCurrency });
   const enquiry = { contactName: v.contactName, company: v.company, email: v.email, phone: v.phone, notes: v.notes };
   const done = () => { qc.invalidateQueries({ queryKey: ["leads"] }); close(); };
 
@@ -185,7 +199,9 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
       }
       if (!force) {
         const d = await get<{ leads: any[]; clients: any[] }>(`/leads/duplicates${qs({ email: v.email, phone: v.phone, company: v.company })}`);
-        if (d.leads.length || d.clients.length) { setDups(d); return; }
+        // For an existing client, only a lead that is still open could be the same one.
+        const same = v.existing ? { leads: d.leads.filter((x) => !LEAD_CLOSED.includes(x.status)), clients: [] } : d;
+        if (same.leads.length || same.clients.length) { setDups(same); return; }
       }
       const l = await post("/leads", body());
       toast("Lead saved");
@@ -218,7 +234,10 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
               {dups.clients.map((x) => (
                 <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/70 px-3 py-2 dark:bg-black/20">
                   <span>Client <b>{x.name}</b>{x.company && x.company !== x.name ? ` (${x.company})` : ""} <span className="opacity-70">({x.why})</span></span>
-                  <Button size="sm" variant="secondary" busy={busy} onClick={() => addTo("client", x)}>Add to this client</Button>
+                  <span className="flex flex-wrap gap-2">
+                    {canPick && <Button size="sm" disabled={busy} onClick={() => pickClient(x.id)}>New lead for this client</Button>}
+                    <Button size="sm" variant="secondary" busy={busy} onClick={() => addTo("client", x)}>Add as a note</Button>
+                  </span>
                 </li>
               ))}
             </ul>
@@ -226,11 +245,24 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
           </div>
         )}
         {!lead && <p className="text-[13px] text-[var(--muted)]">Only three things are required: a name, one contact detail and the source.</p>}
+        {canPick && (
+          <section className="grid gap-4 sm:grid-cols-2">
+            <Field label="Who is it from?" hint={v.existing ? "Once it's won, the project is created under this client." : "Once it's won, you create the client and then the project."}>
+              <Segmented<"new" | "existing"> value={v.existing ? "existing" : "new"} onChange={(x) => x !== (v.existing ? "existing" : "new") && set({ existing: x === "existing", clientId: null, ...(!lead && v.clientId ? { contactName: "", company: "", email: "", phone: "", country: "", website: "" } : {}) })} options={[{ id: "new", label: "New client" }, { id: "existing", label: "Existing client" }]} />
+            </Field>
+            {v.existing && (
+              <Field label="Client" required error={fe.clientId?.[0]}>
+                <Combobox value={v.clientId} onChange={pickClient} clearable={false} placeholder="Choose a client" searchPlaceholder="Search clients"
+                  options={(clients.data ?? []).map((c: any) => ({ value: c.id, label: c.name, sub: [c.company !== c.name && c.company, countryName(c.country)].filter(Boolean).join(" · ") }))} />
+              </Field>
+            )}
+          </section>
+        )}
         <section className="grid gap-4 sm:grid-cols-2">
           <Field label="Contact name" required error={fe.contactName?.[0]}><Input value={v.contactName} onChange={(e) => set({ contactName: e.target.value })} placeholder="Full name" /></Field>
           <Field label="Company" error={fe.company?.[0]}><Input value={v.company} onChange={(e) => set({ company: e.target.value })} /></Field>
           {hidden ? <p className="self-center text-[13px] text-[var(--muted)] sm:col-span-2">The email and phone number are visible to sales only.</p> : <>
-          <Field label="Email" required error={fe.email?.[0]} hint="An email or a phone number is required."><Input type="email" value={v.email} onChange={(e) => set({ email: e.target.value })} /></Field>
+          <Field label="Email" required={!v.existing} error={fe.email?.[0]} hint={v.existing ? undefined : "An email or a phone number is required."}><Input type="email" value={v.email} onChange={(e) => set({ email: e.target.value })} /></Field>
           <Field label="Phone with country code" error={fe.phone?.[0]}><Input value={v.phone} onChange={(e) => set({ phone: e.target.value })} placeholder="+44 20 7946 0000" /></Field>
           </>}
           <Field label="Source" required error={fe.sourceId?.[0]} hint="Leads and projects share this list. Not there? Type it and choose Add."><SourcePicker value={v.sourceId} onChange={(x) => set({ sourceId: x })} /></Field>
@@ -401,6 +433,7 @@ export function LeadDetail() {
 
         <div className="grid gap-x-8 border-b border-[var(--line)] pb-4 md:grid-cols-2">
           <PropRow icon={<UserPlus />} color="#2563eb" label="Brought by">{name(l.bringer_id)}</PropRow>
+          <PropRow icon={<Building2 />} color="#9333ea" label="Client">{l.client ? <span className="flex flex-wrap items-center gap-1.5">{can("clients.view", "projects.view_all") ? <Link to={`/clients/${l.client.id}`} className={linkCls}>{l.client.name}</Link> : l.client.name}{l.existing_client && <Chip text="existing" tone="#64748b" />}</span> : "New client"}</PropRow>
           <PropRow icon={<Wallet />} color="#16a34a" label="Budget">{budget(l, cur) ?? <span className="text-[var(--muted)]">Not given</span>}</PropRow>
           <PropRow icon={<Flag />} color={l.priority === "high" ? "#dc2626" : l.priority === "low" ? "#64748b" : "#ca8a04"} label="Priority"><span className="rounded-full px-2 py-0.5 text-[11.5px] font-bold uppercase text-white" style={{ background: l.priority === "high" ? "#dc2626" : l.priority === "low" ? "#64748b" : "#ca8a04" }}>{l.priority === "high" ? "High" : l.priority === "low" ? "Low" : "Normal"}</span></PropRow>
           <PropRow icon={<Trophy />} color="#16a34a" label="Converted by">{name(l.converter_id) ?? <span className="text-[var(--muted)]">Not yet</span>}</PropRow>
@@ -471,9 +504,9 @@ function WonModal({ open, lead: l, onClose, onDone }: { open: boolean; lead: any
   const [err, setErr] = useState<unknown>(null);
   return (
     <Modal open={open} onClose={onClose} title="Mark won"
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button busy={busy} onClick={async () => { setBusy(true); setErr(null); try { await post(`/leads/${l.id}/calls`, { outcome: "converted", notes: note }); toast("Lead won · now onboard the client"); onDone(); onClose(); } catch (e) { setErr(e); } finally { setBusy(false); } }}>Mark won</Button></>}>
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button busy={busy} onClick={async () => { setBusy(true); setErr(null); try { await post(`/leads/${l.id}/calls`, { outcome: "converted", notes: note }); toast(l.client_id ? "Lead won · now set up the project" : "Lead won · now create the client"); onDone(); onClose(); } catch (e) { setErr(e); } finally { setBusy(false); } }}>Mark won</Button></>}>
       <div className="grid gap-4">
-        <p className="text-[13.5px] text-[var(--muted)]">You're recorded as the person who converted it. Next: create or link the client, then set up the project.</p>
+        <p className="text-[13.5px] text-[var(--muted)]">You're recorded as the person who converted it. {l?.client_id ? <>Next: create the project under {l.client?.name ?? "this client"}.</> : "Next: create the client, then the project."}</p>
         <Field label="Note"><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <ErrorNote error={err} />
       </div>
@@ -520,12 +553,12 @@ function OnboardingCard({ lead: l, canAct, onChange }: { lead: any; canAct: bool
   const ob = first ? onboardingState(first, first.has_team) : null;
   const steps = [
     { done: true, label: "Lead won" },
-    { done: !!l.client, label: l.client ? <>Client <Link className="font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]" to={`/clients/${l.client.id}`}>{l.client.name}</Link></> : "Client created or linked" },
+    { done: !!l.client, label: l.client ? <>{l.existing_client ? "Existing client" : "Client"} <Link className="font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]" to={`/clients/${l.client.id}`}>{l.client.name}</Link></> : "New client created" },
     { done: l.projects.length > 0, label: l.projects.length ? <>Project{l.projects.length > 1 ? "s" : ""} {l.projects.map((p: any, i: number) => <span key={p.id}>{i > 0 && ", "}<Link className="font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]" to={`/projects/${p.id}`}>{p.name}</Link></span>)}</> : "Project set up: billing, contracts and team" },
     { done: !!ob && ob.mustLeft === 0, label: ob ? <>Onboarding checklist: {ob.done} of {ob.total} done{ob.mustLeft > 0 && <span className="text-[#8a5300] dark:text-[#f0a531]"> · {ob.mustLeft} must-do left</span>}</> : "Onboarding checklist" },
   ];
   return (
-    <Card title="Onboarding" sub="From won lead to client and project.">
+    <Card title="Onboarding" sub={l.existing_client ? "From won lead to a project under this client." : "From won lead to client and project."}>
       <ErrorNote error={err} />
       <ol className="grid gap-2.5">
         {steps.map((st, i) => (
@@ -549,7 +582,7 @@ function OnboardingCard({ lead: l, canAct, onChange }: { lead: any; canAct: bool
             </Button>
             {can("clients.manage") && (
               <div className="flex flex-wrap items-end gap-2">
-                <div className="min-w-56 flex-1"><Field label="Or link a client that already exists"><Combobox value={pick} onChange={setPick} options={(clients.data ?? []).map((c: any) => ({ value: c.id, label: c.name, sub: c.company }))} placeholder="Search clients" /></Field></div>
+                <div className="min-w-56 flex-1"><Field label="Already a client? Link them instead"><Combobox value={pick} onChange={setPick} options={(clients.data ?? []).map((c: any) => ({ value: c.id, label: c.name, sub: c.company }))} placeholder="Search clients" /></Field></div>
                 <Button variant="secondary" disabled={!pick || busy} onClick={() => pick && link(pick)}>Link</Button>
               </div>
             )}
@@ -559,7 +592,7 @@ function OnboardingCard({ lead: l, canAct, onChange }: { lead: any; canAct: bool
       {canAct && l.client && (
         <div className="mt-4 flex flex-wrap items-center gap-3">
           {canProject
-            ? <Button variant={l.projects.length ? "secondary" : "primary"} onClick={() => nav(projectUrl(l.client.id))}>{l.projects.length ? "Add another project" : "Set up the project"}</Button>
+            ? <Button variant={l.projects.length ? "secondary" : "primary"} onClick={() => nav(projectUrl(l.client.id))}>{l.projects.length ? "Add another project" : `Create project for ${l.client.name}`}</Button>
             : <><Button variant={l.projects.length ? "secondary" : "primary"} busy={busy} onClick={requestProject}>Ask for the project to be set up</Button><span className="text-[13px] text-[var(--muted)]">Project Managers and admins get a link with the form filled in from this lead.</span></>}
         </div>
       )}
