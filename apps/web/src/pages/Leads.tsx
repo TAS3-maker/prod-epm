@@ -17,8 +17,8 @@ import {
 } from "../components/ui";
 
 const label = (s: string) => LEAD_STATUS_LABEL[s] ?? s;
-/** Stages on the pipeline board, in order. Rejected leads (from when leads were approved) aren't in the pipeline. */
-const BOARD = ["new", "contacted", "follow_up", "qualified", "proposal_sent", "negotiation", "converted", "lost"];
+/** Stages on the pipeline board, in order. Rejected leads (from when leads were approved) aren't in the pipeline, and won leads leave it: they're under Converted in the list. */
+const BOARD = ["new", "contacted", "follow_up", "qualified", "proposal_sent", "negotiation", "lost"];
 /** The stage bar on a lead: follow-up is a kind of Contacted, so it lights up that step. */
 const BAR = ["new", "contacted", "qualified", "proposal_sent", "negotiation", "converted", "onboarded"];
 const barIndex = (s: string) => (s === "follow_up" ? BAR.indexOf("contacted") : BAR.indexOf(s));
@@ -51,7 +51,7 @@ export function Leads() {
     { key: "n", header: "Calls", cell: (l) => l.call_count, sort: (l) => l.call_count, align: "right", optional: true },
     { key: "f", header: "Next follow-up", cell: (l) => (l.next_follow_up_at ? fmtDateTime(l.next_follow_up_at) : "—"), sort: (l) => l.next_follow_up_at ?? "" },
     { key: "c", header: "Added", cell: (l) => fmtDate(l.created_at), sort: (l) => l.created_at ?? "", optional: true },
-    { key: "s", header: "Stage", cell: (l) => <>{<Pill status={l.status}>{label(l.status)}</Pill>}{l.status === "lost" && l.lost_reason_name && <div className="mt-0.5 text-[12px] text-[var(--muted)]">{l.lost_reason_name}</div>}{l.status === "rejected" && l.rejection_comment && <div className="mt-0.5 max-w-56 truncate text-[12px] text-[var(--muted)]" title={l.rejection_comment}>{l.rejection_comment}</div>}</>, sort: (l) => BOARD.indexOf(l.status), filter: (l) => label(l.status) },
+    { key: "s", header: "Stage", cell: (l) => <>{<Pill status={l.status}>{label(l.status)}</Pill>}{l.status === "lost" && l.lost_reason_name && <div className="mt-0.5 text-[12px] text-[var(--muted)]">{l.lost_reason_name}</div>}{l.status === "rejected" && l.rejection_comment && <div className="mt-0.5 max-w-56 truncate text-[12px] text-[var(--muted)]" title={l.rejection_comment}>{l.rejection_comment}</div>}</>, sort: (l) => Object.keys(LEAD_STATUS_LABEL).indexOf(l.status), filter: (l) => label(l.status) },
   ];
   const tabs = [
     { id: "open", label: "All leads", count: openRows.length },
@@ -79,8 +79,8 @@ export function Leads() {
 }
 
 /**
- * The pipeline, on the same board as Projects. Dropping a lead on a stage saves it straight away; Converted asks for the
- * closing note and Lost for the reason. A lost lead can be dragged back into the pipeline.
+ * The pipeline, on the same board as Projects. Dropping a lead on a stage saves it straight away; Lost asks for the
+ * reason, and a lost lead can be dragged back. A lead is won from its own page (Mark won) and then leaves the board.
  */
 function LeadBoard({ leads, currency }: { leads: any[]; currency: string }) {
   const nav = useNavigate();
@@ -90,14 +90,14 @@ function LeadBoard({ leads, currency }: { leads: any[]; currency: string }) {
   const uid = me!.user.id;
   // Where a card was just dropped, shown until the server's answer is in.
   const [local, setLocal] = useState<Record<string, string>>({});
-  const [closing, setClosing] = useState<{ lead: any; to: "converted" | "lost" } | null>(null);
+  const [losing, setLosing] = useState<any>(null);
   const stage = (l: any) => local[l.id] ?? l.status;
-  const canMove = (l: any) => (l.bringer_id === uid || can("leads.manage")) && !["converted", "onboarded"].includes(stage(l));
+  const canMove = (l: any) => l.bringer_id === uid || can("leads.manage");
   const refresh = (id: string) => Promise.all([qc.invalidateQueries({ queryKey: ["leads"] }), qc.invalidateQueries({ queryKey: ["lead", id] }), qc.invalidateQueries({ queryKey: ["record-activity", `/leads/${id}`] })]);
   const move = async (id: string, to: string) => {
     const l = leads.find((x) => x.id === id);
     if (!l || stage(l) === to) return;
-    if (to === "converted" || to === "lost") { setClosing({ lead: l, to }); return; }
+    if (to === "lost") { setLosing(l); return; }
     setLocal((m) => ({ ...m, [id]: to }));
     try { await put(`/leads/${id}`, { status: to }); await refresh(id); }
     catch (e: any) { toast(e?.message ?? "Couldn't move it", "err"); }
@@ -105,7 +105,7 @@ function LeadBoard({ leads, currency }: { leads: any[]; currency: string }) {
   };
   return (
     <>
-      <Board foldKey="eszy.leads.board.folded" columns={BOARD.map((s) => ({ id: s, name: label(s), tone: LEAD_TONES[s] }))}
+      <Board compact foldKey="eszy.leads.board.folded" columns={BOARD.map((s) => ({ id: s, name: SHORT[s] ?? label(s), tone: LEAD_TONES[s] }))}
         itemsIn={(s) => leads.filter((l) => stage(l) === s)} canMove={canMove} onMove={move} onOpen={(l) => nav(`/leads/${l.id}`)} empty="Drop a lead here"
         card={(l, s) => {
           const people = [[l.bringer_id, l.bringer_name, "Brought by"], [l.caller_id, l.caller_name, "Caller"]].filter(([id], i, a) => id && a.findIndex(([x]) => x === id) === i);
@@ -116,11 +116,11 @@ function LeadBoard({ leads, currency }: { leads: any[]; currency: string }) {
             <>
               <h4 className="line-clamp-2 text-[13px] font-medium leading-snug" title={l.title}>{l.company || l.title}</h4>
               {sub && <p className="truncate text-[12px] text-[var(--muted)]">{sub}</p>}
-              <div className="mt-1.5 flex min-w-0 items-center gap-1.5">
+              <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
                 <span className="flex shrink-0 -space-x-1.5">
                   {people.map(([id, name, what]) => <span key={id} title={`${what}: ${name}`} className="rounded-full ring-2 ring-[var(--card)]"><Avatar id={id} name={name} size={22} /></span>)}
                 </span>
-                <span className="flex h-[18px] min-w-0 flex-1 flex-wrap gap-1 overflow-hidden">
+                <span className="flex min-w-0 max-w-full flex-1 basis-[84px] flex-wrap gap-1">
                   {due && <Chip text="follow-up due" tone="#b45309" />}
                   {s === "lost" && l.lost_reason_name && <Chip text={l.lost_reason_name} tone="#64748b" />}
                   {l.source_name && <Chip text={l.source_name} />}
@@ -130,8 +130,7 @@ function LeadBoard({ leads, currency }: { leads: any[]; currency: string }) {
             </>
           );
         }} />
-      <WonModal open={closing?.to === "converted"} lead={closing?.lead} onClose={() => setClosing(null)} onDone={() => refresh(closing!.lead.id)} />
-      <LostModal open={closing?.to === "lost"} lead={closing?.lead} onClose={() => setClosing(null)} onDone={() => refresh(closing!.lead.id)} />
+      <LostModal open={!!losing} lead={losing} onClose={() => setLosing(null)} onDone={() => refresh(losing.id)} />
     </>
   );
 }
