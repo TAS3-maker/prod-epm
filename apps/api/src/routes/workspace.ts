@@ -288,6 +288,10 @@ workspaceRouter.get("/inbox/count", h(async (req, db) => {
 workspaceRouter.post("/inbox/read", h(async (req, db) => {
   const b = z.object({ ids: z.array(uuid).max(500).optional(), read: z.boolean().default(true) }).parse(req.body ?? {});
   await db.query(`UPDATE inbox_items SET read_at = CASE WHEN $3 THEN coalesce(read_at, now()) ELSE NULL END WHERE user_id = $1 AND ($2::uuid[] IS NULL OR id = ANY($2))`, [userId(req), b.ids ?? null, b.read]);
+  // The bell has the same messages: read here is read there.
+  if (b.read) await db.query(
+    `UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL AND link LIKE '/inbox?c=%'
+       AND ($2::uuid[] IS NULL OR link IN (SELECT '/inbox?c=' || coalesce(comment_id, id) FROM inbox_items WHERE user_id = $1 AND id = ANY($2)))`, [userId(req), b.ids ?? null]);
   return { ok: true };
 }));
 workspaceRouter.delete("/comments/:id", h(async (req, db) => {

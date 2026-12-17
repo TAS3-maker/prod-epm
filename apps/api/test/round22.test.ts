@@ -70,13 +70,16 @@ describe("mentions", () => {
     const back = await arrives(sales, async () => ok(await api("post", `/leads/${lead}/comments`, ann).send({ body: "@Sam Sales ok" })));
     expect(back).toMatchObject({ kind: "mention", source: null, who: "Ann Lee" });
   });
-  it("show when you tag yourself, without a notification", async () => {
+  it("show when you tag yourself, in the Inbox and the bell, and reading one reads both", async () => {
     const x = await arrives(owner, async () => ok(await api("post", `/projects/${pid}/comments`, owner).send({ body: "@Olive check this" })));
     expect(x.kind).toBe("mention");
     const n = (await inbox(ann)).length;
     ok(await api("post", `/projects/${pid}/comments`, owner).send({ body: "> @Ann Lee said so\n\nNoted" })); // only quoted
     expect((await inbox(ann)).length).toBe(n);
-    expect(JSON.stringify(ok(await api("get", "/notifications", owner)))).not.toContain("check this");
+    const bell = async () => (ok(await api("get", "/notifications", owner)) as any[]).find((y) => y.body.includes("check this"));
+    expect(await bell()).toMatchObject({ title: "You mentioned yourself on Site", read_at: null, link: `/inbox?c=${x.comment_id}` });
+    ok(await api("post", "/inbox/read", owner).send({ ids: [x.id] }));
+    expect((await bell()).read_at).toBeTruthy();
   });
   it("reach an Account Manager on a project outside their accounts, who can read and answer", async () => {
     const x = await arrives(am, async () => ok(await api("post", `/projects/${pid}/comments`, owner).send({ body: "Over to @Amy Manager" })));

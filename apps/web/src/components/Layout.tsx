@@ -416,6 +416,11 @@ function Notifications() {
   const { me } = useSession();
   const q = useQuery({ queryKey: ["notifications"], queryFn: () => get<any[]>("/notifications"), refetchInterval: 60_000 });
   const unread = q.data?.filter((n) => !n.read_at).length ?? me?.unreadNotifications ?? 0;
+  useEffect(() => {
+    const h = () => { qc.invalidateQueries({ queryKey: ["notifications"] }); qc.invalidateQueries({ queryKey: ["inbox"] }); };
+    window.addEventListener("eszy:mentioned", h);
+    return () => window.removeEventListener("eszy:mentioned", h);
+  }, [qc]);
   const markAll = async () => { await post("/notifications/read"); qc.invalidateQueries({ queryKey: ["notifications"] }); };
   // Close on a click anywhere outside, or Esc. (A full-screen backdrop can't do it here: the blurred header traps
   // "fixed" elements inside itself, so the backdrop only covered the header.)
@@ -430,7 +435,7 @@ function Notifications() {
   }, [open]);
   return (
     <div className="relative" ref={box}>
-      <button onClick={() => setOpen((o) => !o)} aria-label={`Notifications, ${unread} unread`} className="relative grid size-9 place-items-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10">
+      <button onClick={() => { if (!open) q.refetch(); setOpen((o) => !o); }} aria-label={`Notifications, ${unread} unread`} className="relative grid size-9 place-items-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10">
         <Bell className="size-[18px]" />
         {unread > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full bg-[#b4441f] px-1 text-center text-[10.5px] font-bold leading-[18px] text-white tabnum">{unread > 99 ? "99+" : unread}</span>}
       </button>

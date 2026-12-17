@@ -102,7 +102,9 @@ export async function saveComment(req: any, db: any, t: Target, raw: unknown) {
     return fresh;
   };
   const m = await add(mentioned, "mention");
-  await notify(db, m.filter((x) => x !== me), { kind: "comment.mention", title: `${req.user!.name} mentioned you on ${place}`, body: (t.lead_id ? masked(b.body) : b.body).slice(0, 200), link });
+  const note = { kind: "comment.mention", body: (t.lead_id ? masked(b.body) : b.body).slice(0, 200), link };
+  await notify(db, m.filter((x) => x !== me), { ...note, title: `${req.user!.name} mentioned you on ${place}` });
+  if (m.includes(me)) await notify(db, [me], { ...note, title: `You mentioned yourself on ${place}`, inAppOnly: true });
   if (parent) {
     const thread = (await db.query("SELECT DISTINCT created_by FROM comments WHERE (id = $1 OR parent_id = $1) AND created_by IS NOT NULL", [parent.id])).rows.map((r: any) => r.created_by);
     const r = await add(thread.filter((x: string) => !m.includes(x)), "reply");
