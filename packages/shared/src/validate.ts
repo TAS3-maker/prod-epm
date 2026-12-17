@@ -33,13 +33,15 @@ export function taxIdError(country: string | null | undefined, value: string | n
 export interface LeadFields {
   title?: string; contactName?: string; company?: string; email?: string; phone?: string; website?: string;
   sourceId?: string | null; source?: string; estimatedValueMinor?: number | null; budgetCurrency?: string; nextFollowUpAt?: string | null; notes?: string;
+  /** An existing client the lead is for: their contact details are already on file. */
+  clientId?: string | null;
 }
 export function validateLead(v: LeadFields, opts: { isNew: boolean; now?: Date } = { isNew: true }): Errors {
   const e: Errors = {};
   if (blank(v.contactName) && blank(v.company)) e.contactName = "Enter the contact's name or the company";
   if ((v.contactName ?? "").trim().length > 120) e.contactName = "Keep the name under 120 characters";
   if ((v.company ?? "").trim().length > 160) e.company = "Keep the company under 160 characters";
-  if (blank(v.email) && blank(v.phone)) e.email = "Enter an email or a phone number";
+  if (blank(v.email) && blank(v.phone) && !v.clientId) e.email = "Enter an email or a phone number";
   contact(e, v);
   if (opts.isNew && !v.sourceId && blank(v.source)) e.sourceId = "Pick where the lead came from";
   if ((v.title ?? "").trim().length > 200) e.title = "Keep the title under 200 characters";

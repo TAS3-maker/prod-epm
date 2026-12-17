@@ -131,7 +131,8 @@ salesRouter.get("/leads/:id", requireFeature("sales_crm"), h(async (req, db) => 
     `SELECT p.id, p.name, p.status, p.nda_status, p.msa_status, p.onboarding,
        EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.role IN ('tl','member')) AS has_team
      FROM projects p WHERE p.lead_id = $1 OR p.id = $2 OR ($3::uuid IS NOT NULL AND p.client_id = $3) ORDER BY p.created_at DESC LIMIT 20`,
-    [l.id, l.project_id, l.client_id])).rows;
+    // An existing client's older projects didn't come from this lead.
+    [l.id, l.project_id, l.existing_client ? null : l.client_id])).rows;
   const suggestedClient = !l.client_id && ["converted", "onboarded"].includes(l.status) ? await suggestClient(db, l) : null;
   return seesContact(req, l) ? { ...l, calls, people, client, projects, suggestedClient } : { ...withoutContact(l), calls: masked(calls), people, client, projects, suggestedClient };
 }));
@@ -147,6 +148,13 @@ async function resolveSource(db: any, sourceId: string | null | undefined, sourc
   const match = text ? (await db.query("SELECT id, name FROM project_sources WHERE lower(name) = lower($1)", [text])).rows[0] : null;
   return { sourceId: (match?.id ?? null) as string | null, source: match?.name ?? text };
 }
+/** The existing client picked for a lead: one this person can see. */
+async function pickedClient(req: any, db: any, id: string) {
+  const c = can(req, "clients.view") || can(req, "projects.view_all") || can(req, "clients.manage")
+    ? (await db.query("SELECT id, name FROM clients WHERE id = $1 AND NOT is_system", [id])).rows[0] : null;
+  if (!c) throw badRequest("Pick a client from the list");
+  return c;
+}
 async function leadTitle(db: any, b: { title?: string; company?: string; contactName?: string; serviceIds?: string[] }) {
   if (b.title?.trim()) return b.title.trim();
   const svc = b.serviceIds?.length ? (await db.query("SELECT name FROM services WHERE id = ANY($1) ORDER BY name LIMIT 1", [b.serviceIds])).rows[0]?.name : null;
@@ -158,14 +166,15 @@ salesRouter.post("/leads", requireFeature("sales_crm"), requirePerm("leads.creat
   const b = leadCreateSchema.parse(req.body);
   check(validateLead(b, { isNew: true }));
   const uid = userId(req);
+  if (b.clientId) await pickedClient(req, db, b.clientId);
   const src = await resolveSource(db, b.sourceId, b.source);
   const title = await leadTitle(db, b);
   const l = (await db.query(
     `INSERT INTO leads (tenant_id, title, contact_name, email, phone, company, country, source, notes, estimated_value_minor, bringer_id, caller_id, next_follow_up_at,
-       status, direction, source_id, source_detail, external_ref, website, industry_id, service_ids, budget_currency, priority, consent, consent_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'new',$14,$15,$16,$17,$18,$19,$20,$21,$22,$23, CASE WHEN $23 THEN now() END) RETURNING *`,
+       status, direction, source_id, source_detail, external_ref, website, industry_id, service_ids, budget_currency, priority, consent, client_id, existing_client, consent_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'new',$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24, $24::uuid IS NOT NULL, CASE WHEN $23 THEN now() END) RETURNING *`,
     [req.tenant!.id, title, b.contactName, b.email, b.phone, b.company, (b.country.length === 2 ? b.country.toUpperCase() : b.country), src.source, b.notes, b.estimatedValueMinor ?? null, uid, b.callerId ?? null, b.nextFollowUpAt ?? null,
-      b.direction, src.sourceId, b.sourceDetail, b.externalRef, b.website, b.industryId ?? null, b.serviceIds, b.budgetCurrency.toUpperCase(), b.priority, b.consent],
+      b.direction, src.sourceId, b.sourceDetail, b.externalRef, b.website, b.industryId ?? null, b.serviceIds, b.budgetCurrency.toUpperCase(), b.priority, b.consent, b.clientId ?? null],
   )).rows[0];
   if (l.caller_id && l.caller_id !== uid) await notify(db, [l.caller_id], { kind: "lead.assigned", title: `New lead to call: ${title}`, link: `/leads/${l.id}`, email: true });
   const tls = (await usersWithRole(db, ["sales_tl"])).filter((x) => x !== uid && x !== l.caller_id);
@@ -200,7 +209,7 @@ salesRouter.put("/leads/:id", requireFeature("sales_crm"), h(async (req, db) => 
   // The lead as it would be after this change, checked only on the fields being changed.
   check(validateLead({
     contactName: b.contactName ?? l.contact_name, company: b.company ?? l.company, email: b.email ?? l.email, phone: b.phone ?? l.phone, website: b.website ?? l.website,
-    title: b.title ?? l.title, estimatedValueMinor: b.estimatedValueMinor !== undefined ? b.estimatedValueMinor : l.estimated_value_minor,
+    title: b.title ?? l.title, clientId: b.clientId !== undefined ? b.clientId : l.client_id, estimatedValueMinor: b.estimatedValueMinor !== undefined ? b.estimatedValueMinor : l.estimated_value_minor,
     budgetCurrency: (b.budgetCurrency ?? l.budget_currency) || (await getSettings(db)).locale.currency,
   }, { isNew: false }), Object.keys(raw).concat(raw.email !== undefined || raw.phone !== undefined ? ["email"] : []));
   if (b.status && b.status !== l.status) {
@@ -212,6 +221,11 @@ salesRouter.put("/leads/:id", requireFeature("sales_crm"), h(async (req, db) => 
   const cols: [keyof typeof b, string][] = [["contactName", "contact_name"], ["email", "email"], ["phone", "phone"], ["company", "company"], ["notes", "notes"],
     ["sourceDetail", "source_detail"], ["direction", "direction"], ["externalRef", "external_ref"], ["website", "website"], ["serviceIds", "service_ids"], ["priority", "priority"], ["status", "status"]];
   for (const [k, col] of cols) if (k in raw && b[k] !== undefined) set(col, b[k]);
+  if ("clientId" in raw && (b.clientId ?? null) !== l.client_id) {
+    if (["converted", "onboarded"].includes(l.status)) throw badRequest("This lead is already won. Its client can't be changed here.");
+    if (b.clientId) await pickedClient(req, db, b.clientId);
+    set("client_id", b.clientId ?? null); set("existing_client", !!b.clientId);
+  }
   if ("title" in raw && b.title?.trim()) set("title", b.title.trim());
   if ("country" in raw && b.country !== undefined) set("country", b.country.length === 2 ? b.country.toUpperCase() : b.country);
   if ("budgetCurrency" in raw && b.budgetCurrency !== undefined) set("budget_currency", b.budgetCurrency.toUpperCase());
@@ -277,7 +291,7 @@ salesRouter.post("/leads/:id/calls", requireFeature("sales_crm"), h(async (req, 
   }
   if (status === "converted") {
     const tls = await usersWithRole(db, ["sales_tl"]);
-    await notify(db, [l.bringer_id, ...tls].filter((x) => x !== uid), { kind: "lead.converted", title: `Lead converted: ${l.title}`, body: "Ready to onboard as a client and project.", link: `/leads/${l.id}` });
+    await notify(db, [l.bringer_id, ...tls].filter((x) => x !== uid), { kind: "lead.converted", title: `Lead converted: ${l.title}`, body: l.existing_client ? "From an existing client: ready to set up the project." : "Ready to onboard as a client and project.", link: `/leads/${l.id}` });
   }
   // Handed to someone else, the lead is no longer on this person's list (unless they brought it or see every lead).
   return { ok: true, status, stillYours: can(req, "leads.view_all") || l.bringer_id === uid || next === uid };
@@ -362,7 +376,7 @@ salesRouter.post("/leads/:id/link-client", requireFeature("sales_crm"), requireP
   const { clientId } = z.object({ clientId: uuid }).parse(req.body);
   const c = (await db.query("SELECT id FROM clients WHERE id = $1", [clientId])).rows[0];
   if (!c) throw notFound("Client not found");
-  await db.query("UPDATE leads SET client_id = $2, updated_at = now() WHERE id = $1", [l.id, clientId]);
+  await db.query("UPDATE leads SET client_id = $2, existing_client = true, updated_at = now() WHERE id = $1", [l.id, clientId]);
   await db.query("UPDATE clients SET lead_id = coalesce(lead_id, $2) WHERE id = $1", [clientId, l.id]);
   await audit(db, req, "lead.link_client", "lead", l.id, { clientId });
   return { ok: true };
@@ -581,7 +595,7 @@ salesRouter.put("/clients/:id", requirePerm("clients.manage"), h(async (req, db)
     if (k in raw) await db.query(`UPDATE clients SET ${col} = $2 WHERE id = $1`, [id, (b as any)[k] ?? null]);
   }
   if ("leadId" in raw) {
-    await db.query("UPDATE leads SET client_id = NULL WHERE client_id = $1 AND status = 'converted' AND id IS DISTINCT FROM $2", [id, b.leadId ?? null]);
+    await db.query("UPDATE leads SET client_id = NULL WHERE client_id = $1 AND status = 'converted' AND NOT existing_client AND id IS DISTINCT FROM $2", [id, b.leadId ?? null]);
     await db.query("UPDATE clients SET lead_id = $2 WHERE id = $1", [id, b.leadId ?? null]);
     if (b.leadId) await linkLead(db, b.leadId, id);
   }

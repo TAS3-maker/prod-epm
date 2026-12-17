@@ -57,6 +57,8 @@ export const userInputSchema = z.object({
 });
 
 export const leadInputSchema = z.object({
+  /** Set for a lead from an existing client; null or left out for a new one (the client is made once it's won). */
+  clientId: id.nullable().optional(),
   /** A short name for the opportunity. Left empty, it becomes "Company · first service". */
   title: z.string().trim().max(200, "Title is too long").default(""),
   contactName: z.string().trim().default(""),
@@ -85,7 +87,7 @@ export const leadInputSchema = z.object({
 export const leadCreateSchema = leadInputSchema.superRefine((l, ctx) => {
   const err = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
   if (!l.contactName && !l.company) err("contactName", "Enter the contact's name or the company");
-  if (!l.email && !l.phone) err("email", "Enter an email or a phone number");
+  if (!l.email && !l.phone && !l.clientId) err("email", "Enter an email or a phone number");
   if (!l.sourceId && !l.source.trim()) err("sourceId", "Pick where the lead came from");
 });
 export const leadLostSchema = z.object({ lostReasonId: id, note: z.string().max(2000).default("") });
