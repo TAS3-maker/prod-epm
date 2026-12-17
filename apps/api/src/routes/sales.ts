@@ -13,6 +13,7 @@ import { validateCall, validateClient, validateLead } from "../../../../packages
 import { audit, notify, usersWithPermission, usersWithRole } from "../lib/audit.ts";
 import { keepNewAccount, newAccountId } from "../lib/accounts.ts";
 import { PROJECT_RATES_SQL } from "../services/rates.ts";
+import { billingPeople, checkBillingPerson, clientManager, managerFromLead, setClientManager, tellManager } from "../services/clientManager.ts";
 import { commentRows, saveComment, withItemReactions } from "../services/comments.ts";
 
 export const salesRouter = Router();
@@ -33,7 +34,7 @@ const masked = <T,>(v: T): T => {
 const withoutContact = (l: any) => ({ ...l, email: "", phone: "", notes: masked(l.notes), contact_hidden: true });
 
 // ---------- leads ----------
-// A lead keeps the person who brought it (locked) and the person who converted it (whoever logs the successful call).
+// A lead keeps the person who brought it (locked) and the person who converted it (the deal winner, picked when it is won).
 // A new lead starts in New and can be worked on straight away. (Rejected is only on old leads, from when new leads were approved.)
 // The bringer assigns a caller; the Sales TL can step in. A caller only sees leads assigned to them.
 const leadScope = (req: any) => (can(req, "leads.view_all") ? "TRUE" : "(l.bringer_id = $U OR l.caller_id = $U)");
@@ -45,10 +46,10 @@ const emailDomain = (email: string) => {
   const d = (email.split("@")[1] ?? "").toLowerCase().trim();
   return d && !FREE_EMAIL_DOMAINS.includes(d) ? d : "";
 };
-const LEAD_COLS = `l.*, b.name AS bringer_name, c.name AS caller_name, v.name AS converter_name, rv.name AS reviewer_name,
+const LEAD_COLS = `l.*, b.name AS bringer_name, c.name AS caller_name, v.name AS converter_name, am.name AS account_manager_name, rv.name AS reviewer_name,
   coalesce(src.name, nullif(l.source, '')) AS source_name, ind.name AS industry_name, lr.name AS lost_reason_name,
   coalesce((SELECT array_agg(sv.name ORDER BY sv.name) FROM services sv WHERE sv.id = ANY(l.service_ids)), '{}') AS service_names`;
-const LEAD_JOINS = `FROM leads l JOIN users b ON b.id = l.bringer_id LEFT JOIN users c ON c.id = l.caller_id LEFT JOIN users v ON v.id = l.converter_id
+const LEAD_JOINS = `FROM leads l JOIN users b ON b.id = l.bringer_id LEFT JOIN users c ON c.id = l.caller_id LEFT JOIN users v ON v.id = l.converter_id LEFT JOIN users am ON am.id = l.account_manager_id
   LEFT JOIN users rv ON rv.id = l.reviewed_by LEFT JOIN project_sources src ON src.id = l.source_id
   LEFT JOIN industries ind ON ind.id = l.industry_id LEFT JOIN lost_reasons lr ON lr.id = l.lost_reason_id`;
 
@@ -134,7 +135,9 @@ salesRouter.get("/leads/:id", requireFeature("sales_crm"), h(async (req, db) => 
     // An existing client's older projects didn't come from this lead.
     [l.id, l.project_id, l.existing_client ? null : l.client_id])).rows;
   const suggestedClient = !l.client_id && ["converted", "onboarded"].includes(l.status) ? await suggestClient(db, l) : null;
-  return seesContact(req, l) ? { ...l, calls, people, client, projects, suggestedClient } : { ...withoutContact(l), calls: masked(calls), people, client, projects, suggestedClient };
+  // Who bills this client now: the won form starts with them.
+  const client_manager_id = l.client_id ? (await clientManager(db, l.client_id))?.id ?? null : null;
+  return { ...(seesContact(req, l) ? { ...l, calls } : { ...withoutContact(l), calls: masked(calls) }), people, client, projects, suggestedClient, client_manager_id };
 }));
 
 /** Resolves the lead's source: a picked list item (its name is kept as text too) or old free text matched to the list. */
@@ -254,7 +257,8 @@ salesRouter.post("/leads/:id/assign", requireFeature("sales_crm"), h(async (req,
 }));
 
 /**
- * Logs a call. A "converted" outcome sets the converter to whoever logged it. On a lead still in New, Contacted or
+ * Logs a call. A "converted" outcome wins the lead: it saves the deal winner (whoever logged it, unless someone else is
+ * picked) and who does the client's billing. On a lead still in New, Contacted or
  * Follow-up the outcome sets the stage as before; from Qualified on, the lead keeps its stage unless it's won or lost.
  */
 salesRouter.post("/leads/:id/calls", requireFeature("sales_crm"), h(async (req, db) => {
@@ -269,6 +273,10 @@ salesRouter.post("/leads/:id/calls", requireFeature("sales_crm"), h(async (req, 
   const ends = b.outcome === "converted" || b.outcome === "not_interested";
   const next: string | null = ends || b.callerId === undefined ? l.caller_id : b.callerId;
   if (next && next !== l.caller_id && !(await db.query("SELECT 1 FROM users WHERE id = $1 AND status <> 'disabled'", [next])).rowCount) throw badRequest("Pick a caller who still works here");
+  const won = b.outcome === "converted";
+  const winner = won && b.winnerId ? b.winnerId : uid;
+  if (winner !== uid && !(await db.query("SELECT 1 FROM users WHERE id = $1 AND status <> 'disabled'", [winner])).rowCount) throw badRequest("Pick a deal winner who still works here");
+  if (won && b.accountManagerId) await checkBillingPerson(db, b.accountManagerId);
   await db.query("INSERT INTO lead_calls (tenant_id, lead_id, caller_id, outcome, notes, next_follow_up_at, next_caller_id) VALUES ($1,$2,$3,$4,$5,$6,$7)", [
     req.tenant!.id, l.id, uid, b.outcome, b.notes, b.nextFollowUpAt ?? null, !ends && (b.nextFollowUpAt || next !== l.caller_id) ? next : null,
   ]);
@@ -282,14 +290,19 @@ salesRouter.post("/leads/:id/calls", requireFeature("sales_crm"), h(async (req, 
        lost_at = CASE WHEN $2 = 'lost' AND status <> 'lost' THEN now() WHEN $2 <> 'lost' THEN NULL ELSE lost_at END,
        lost_note = CASE WHEN $2 = 'lost' AND status <> 'lost' THEN $5 WHEN $2 <> 'lost' THEN '' ELSE lost_note END,
        lost_reason_id = CASE WHEN $2 = 'lost' THEN lost_reason_id ELSE NULL END WHERE id = $1`,
-    [l.id, status, b.nextFollowUpAt ?? null, uid, b.notes, next],
+    [l.id, status, b.nextFollowUpAt ?? null, winner, b.notes, next],
   );
   if (!ends && next && next !== uid && (next !== l.caller_id || b.nextFollowUpAt)) {
     const tz = (await getSettings(db)).locale.timezone;
     const when = b.nextFollowUpAt ? new Date(b.nextFollowUpAt).toLocaleString("en-GB", { timeZone: tz, day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }) : null;
     await notify(db, [next], { kind: "lead.assigned", title: `Lead to call: ${l.title}`, body: when ? `Follow up on ${when}.` : "", link: `/leads/${l.id}`, email: true });
   }
-  if (status === "converted") {
+  if (won) {
+    if (b.accountManagerId) {
+      await db.query("UPDATE leads SET account_manager_id = $2 WHERE id = $1", [l.id, b.accountManagerId]);
+      // A new client gets its account manager when it's created from the lead.
+      if (l.client_id) { await setClientManager(db, req, l.client_id, b.accountManagerId); await tellManager(db, req, b.accountManagerId, l.title, l.client_id); }
+    }
     const tls = await usersWithRole(db, ["sales_tl"]);
     await notify(db, [l.bringer_id, ...tls].filter((x) => x !== uid), { kind: "lead.converted", title: `Lead converted: ${l.title}`, body: l.existing_client ? "From an existing client: ready to set up the project." : "Ready to onboard as a client and project.", link: `/leads/${l.id}` });
   }
@@ -366,6 +379,7 @@ salesRouter.post("/leads/:id/client", requireFeature("sales_crm"), h(async (req,
   await keepNewAccount(db, c.id);
   await audit(db, req, "client.create", "client", c.id, { name: c.name, fromLead: l.id });
   await db.query("UPDATE leads SET client_id = $2, updated_at = now() WHERE id = $1", [l.id, c.id]);
+  await managerFromLead(db, req, l, c.id);
   return c;
 }));
 
@@ -378,11 +392,14 @@ salesRouter.post("/leads/:id/link-client", requireFeature("sales_crm"), requireP
   if (!c) throw notFound("Client not found");
   await db.query("UPDATE leads SET client_id = $2, existing_client = true, updated_at = now() WHERE id = $1", [l.id, clientId]);
   await db.query("UPDATE clients SET lead_id = coalesce(lead_id, $2) WHERE id = $1", [clientId, l.id]);
+  await managerFromLead(db, req, l, clientId);
   await audit(db, req, "lead.link_client", "lead", l.id, { clientId });
   return { ok: true };
 }));
 
 // ---------- clients ----------
+/** Who can be a client's account manager. Names only: a salesperson picks one when a lead is won. */
+salesRouter.get("/account-managers", h(async (_req, db) => billingPeople(db)));
 salesRouter.get("/clients", requirePerm("clients.view", "projects.view_all", "invoices.view"), h(async (req, db) => {
   const money = can(req, "money.view");
   // Totals are grouped once for all clients; the old version re-ran the project rates for every client.
@@ -426,6 +443,8 @@ salesRouter.get("/clients/:id", requirePerm("clients.view", "projects.view_all",
      FROM clients c LEFT JOIN project_sources src ON src.id = c.source_id LEFT JOIN project_accounts acc ON acc.id = c.account_id
      LEFT JOIN leads l ON l.id = c.lead_id LEFT JOIN users cb ON cb.id = c.created_by WHERE c.id = $1`, [uuid.parse(req.params.id)])).rows[0];
   if (!c) throw notFound();
+  const manager = await clientManager(db, c.id);
+  c.account_manager_id = manager?.id ?? null; c.account_manager_name = manager?.name ?? null;
   const projects = (await db.query(
     `SELECT p.id, p.name, p.code, p.type, p.billing_type, p.fixed_option, p.status, p.start_date, pm.name AS pm_name, p.currency, p.invoice_mode, p.invoice_frequency, p.billing_channel, p.marketplace, p.retainer_kind, p.is_internal,
        (SELECT coalesce(sum(minutes),0)::int FROM billing_lines bl WHERE bl.project_id = p.id) AS cap_minutes,
@@ -534,12 +553,13 @@ salesRouter.get("/leads/:id/activity", requireFeature("sales_crm"), h(async (req
   const rows = await withItemReactions(db, [...(await commentRows(db, "lead_id", l.id)), ...calls, ...(await changeRows(db, "lead", l.id))].sort((a, b) => +new Date(b.at) - +new Date(a.at)));
   return seesContact(req, l) ? rows : masked(rows);
 }));
-async function linkLead(db: any, leadId: string, clientId: string) {
-  const l = (await db.query("SELECT id, status FROM leads WHERE id = $1", [leadId])).rows[0];
+async function linkLead(db: any, req: any, leadId: string, clientId: string) {
+  const l = (await db.query("SELECT id, status, title, account_manager_id FROM leads WHERE id = $1", [leadId])).rows[0];
   if (!l) throw notFound("Lead not found");
   if (l.status !== "converted" && l.status !== "onboarded") throw badRequest("Only converted leads can be linked to a client");
   await db.query("UPDATE leads SET client_id = $2, updated_at = now() WHERE id = $1", [leadId, clientId]);
   await db.query("UPDATE clients SET lead_id = $2 WHERE id = $1", [clientId, leadId]);
+  await managerFromLead(db, req, l, clientId);
 }
 /** In India the client's state (for CGST + SGST or IGST) comes from the first two digits of the GSTIN when not given. */
 const stateFor = (country: string, state: string | undefined, taxId: string | undefined) => (state?.trim() ? state : country.toUpperCase() === "IN" ? gstState(taxId) ?? "" : state ?? "");
@@ -556,7 +576,8 @@ salesRouter.post("/clients", requirePerm("clients.manage"), h(async (req, db) =>
       b.communicationTypeIds, b.contactName, b.website, b.preferredBilling ?? null, b.notes, b.status, b.taxNotRegistered, b.legalName, b.dueDays ?? null, await newAccountId(db, "client")],
   )).rows[0];
   await keepNewAccount(db, c.id);
-  if (b.leadId) await linkLead(db, b.leadId, c.id);
+  if (b.accountManagerId) await setClientManager(db, req, c.id, b.accountManagerId);
+  if (b.leadId) await linkLead(db, req, b.leadId, c.id);
   await audit(db, req, "client.create", "client", c.id, { name: b.name });
   return c;
 }));
@@ -597,8 +618,9 @@ salesRouter.put("/clients/:id", requirePerm("clients.manage"), h(async (req, db)
   if ("leadId" in raw) {
     await db.query("UPDATE leads SET client_id = NULL WHERE client_id = $1 AND status = 'converted' AND NOT existing_client AND id IS DISTINCT FROM $2", [id, b.leadId ?? null]);
     await db.query("UPDATE clients SET lead_id = $2 WHERE id = $1", [id, b.leadId ?? null]);
-    if (b.leadId) await linkLead(db, b.leadId, id);
+    if (b.leadId) await linkLead(db, req, b.leadId, id);
   }
+  if (b.accountManagerId !== undefined) await setClientManager(db, req, id, b.accountManagerId);
   await audit(db, req, "client.update", "client", id, b);
   return { ok: true };
 }));

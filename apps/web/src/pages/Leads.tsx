@@ -2,7 +2,7 @@ import { ActivityLog } from "../components/ActivityLog";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, Building2, CalendarClock, CalendarDays, Check, ChevronDown, Factory, Flag, Globe, Link2, Mail, MapPin, Package, Pencil, Phone, PhoneCall, Plus, Tag, Trophy, Upload, User, UserPlus, Wallet, X } from "lucide-react";
+import { ArrowLeftRight, Building2, CalendarClock, CalendarDays, Check, ChevronDown, Factory, Flag, Globe, Link2, Mail, MapPin, Package, Pencil, Phone, PhoneCall, Plus, Tag, Trophy, Upload, User, UserCog, UserPlus, Wallet, X } from "lucide-react";
 import { ImportModal } from "./People";
 import { Avatar } from "../components/Avatar";
 import { Board } from "../components/Board";
@@ -10,7 +10,7 @@ import { Chip, PropRow, RecordActivityPanel, RecordHeader } from "./ProjectParts
 import { validateCall, validateLead, LEAD_CLOSED, LEAD_MANUAL_STAGES, LEAD_STATUS_LABEL, countryCurrency, countryName, formatMoney, onboardingState } from "@eszy/shared";
 import { get, post, put, qs } from "../lib/api";
 import { useSession } from "../lib/session";
-import { CountrySelect, CurrencyPicker, IndustryPicker, LostReasonPicker, ServicePicker, SourcePicker, UserPicker } from "../components/Masters";
+import { CountrySelect, CurrencyPicker, IndustryPicker, LostReasonPicker, ServicePicker, SourcePicker, AccountManagerPicker, UserPicker } from "../components/Masters";
 import {
   asFieldErrors, focusFirstError, Choose, Button, Card, Combobox, cx, DataTable, ErrorNote, Field, Input, Modal, MoneyInput, PageHeader, Pill, Segmented, Spinner, Tabs, Textarea,
   fmtDate, fmtDateTime, useToast, RichText, type Column,
@@ -46,7 +46,7 @@ export function Leads() {
     { key: "ind", header: "Industry · services", optional: true, cell: (l) => <>{l.industry_name ?? "—"}{l.service_names?.length > 0 && <div className="text-[12.5px] text-[var(--muted)]">{l.service_names.join(", ")}</div>}</>, text: (l) => `${l.industry_name ?? ""} ${(l.service_names ?? []).join(" ")}`, filter: (l) => l.industry_name ?? "None" },
     { key: "co", header: "Country", optional: true, cell: (l) => countryName(l.country) || "—", filter: (l) => countryName(l.country) || "None" },
     { key: "bud", header: "Budget", cell: (l) => budget(l, cur) ?? <span className="text-[var(--muted)]">—</span>, sort: (l) => Number(l.estimated_value_minor ?? -1), align: "right", filter: false },
-    { key: "cv", header: "Converted by", cell: (l) => l.converter_name ?? "—", sort: (l) => l.converter_name ?? "", optional: true },
+    { key: "cv", header: "Deal winner", cell: (l) => l.converter_name ?? "—", sort: (l) => l.converter_name ?? "", optional: true },
     { key: "cli", header: "Client", cell: (l) => (l.client_id ? <Link to={`/clients/${l.client_id}`} onClick={(e) => e.stopPropagation()} className="font-medium text-[var(--brand)] hover:underline dark:text-[var(--accent)]">{l.client_name}</Link> : <span className="text-[var(--muted)]">—</span>), sort: (l) => l.client_name ?? "", text: (l) => l.client_name ?? "", filter: false, optional: true },
     { key: "n", header: "Calls", cell: (l) => l.call_count, sort: (l) => l.call_count, align: "right", optional: true },
     { key: "f", header: "Next follow-up", cell: (l) => (l.next_follow_up_at ? fmtDateTime(l.next_follow_up_at) : "—"), sort: (l) => l.next_follow_up_at ?? "" },
@@ -415,6 +415,7 @@ export function LeadDetail() {
   const refresh = () => { qc.invalidateQueries({ queryKey: ["lead", id] }); qc.invalidateQueries({ queryKey: ["leads"] }); qc.invalidateQueries({ queryKey: ["record-activity", `/leads/${id}`] }); };
   const run = async (fn: () => Promise<any>, msg: string) => { setBusy(true); setErr(null); try { await fn(); toast(msg); refresh(); } catch (e) { setErr(e); } finally { setBusy(false); } };
   const at = barIndex(l.status);
+  const steps = rejected ? ["new", "rejected"] : BAR;
   const callChecks = validateCall(call);
   // Who makes the next call: whoever calls now, until someone else is picked. A won or lost lead has no next call.
   const nextCaller = call.callerId ?? l.caller_id ?? uid;
@@ -423,6 +424,7 @@ export function LeadDetail() {
   const saveCall = () => {
     setCallTried(true);
     if (Object.keys(callChecks).length) return;
+    if (call.outcome === "converted") { setModal("won"); return; } // asks for the deal winner and account manager first
     const { callerId: _, ...c } = call;
     run(async () => {
       const r = await post<any>(`/leads/${l.id}/calls`, { ...c, ...(hasNext ? { callerId: nextCaller } : {}), nextFollowUpAt: call.nextFollowUpAt ? new Date(call.nextFollowUpAt).toISOString() : null });
@@ -469,27 +471,29 @@ export function LeadDetail() {
 
         {/* The pipeline: where the lead is, moving it, and closing it. Each stage has its own colour. */}
         <div className="mb-4 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4">
-          <ol className="scrollbar-none flex gap-1 overflow-x-auto" aria-label="Lead stage">
-            {(rejected ? ["new", "rejected"] : BAR).map((st, i) => {
+          <ol className="scrollbar-none flex overflow-x-auto rounded-md" aria-label="Lead stage">
+            {steps.map((st, i) => {
               const done = rejected ? i === 0 : l.status !== "lost" && i < at;
               const now = rejected ? i === 1 : l.status !== "lost" && i === at;
-              const clickable = canStage && (LEAD_MANUAL_STAGES as readonly string[]).includes(st) && !now && !busy;
+              const win = st === "converted" && canCall;
+              const clickable = win || canStage && (LEAD_MANUAL_STAGES as readonly string[]).includes(st) && !now && !busy;
+              const last = i === steps.length - 1;
               const text = st === "contacted" && l.status === "follow_up" ? "Follow-up" : SHORT[st] ?? label(st);
-              const c = LEAD_TONES[st] ?? "#64748b";
               return (
-                <li key={st} className="min-w-[72px] flex-1">
-                  <button type="button" disabled={!clickable} title={clickable ? `Move to ${label(st)}` : undefined}
-                    onClick={() => run(() => put(`/leads/${l.id}`, { status: st }), `Moved to ${label(st)}`)}
-                    className={cx("flex w-full items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[12px] font-semibold transition [&>svg]:shrink-0", clickable && "cursor-pointer hover:brightness-110", !now && !done && "hover:bg-[var(--bg)]")}
-                    style={now ? { background: c, color: "#fff" } : done ? { background: `${c}1f`, color: c } : { color: "var(--muted)", boxShadow: "inset 0 0 0 1px var(--line)" }}>
-                    {done ? <Check className="size-3.5" /> : <span className="size-2 rounded-full" style={{ background: now ? "#fff" : c }} />}{text}
+                <li key={st} aria-current={now ? "step" : undefined} className={cx("min-w-[84px] flex-1", i > 0 && "-ml-[7px]")}>
+                  <button type="button" disabled={!clickable} title={win ? "Mark won" : clickable ? `Move to ${label(st)}` : STAGE_INFO[st]}
+                    onClick={() => (win ? setModal("won") : run(() => put(`/leads/${l.id}`, { status: st }), `Moved to ${label(st)}`))}
+                    className={cx("flex h-11 w-full items-center justify-center whitespace-nowrap text-[12px] font-semibold outline-none transition focus-visible:underline sm:text-[12.5px]", last ? "pr-1" : "pr-2.5", i ? "pl-3" : "pl-1",
+                      clickable && "cursor-pointer hover:brightness-95", !now && !done && "bg-[#eceef3] text-[var(--muted)] dark:bg-white/[.07]", done && "text-[var(--text)]")}
+                    style={{ clipPath: arrow(i === 0, last), ...(now ? { background: tone, color: "#fff" } : done ? { background: `color-mix(in srgb, ${tone} 28%, var(--card))` } : {}) }}>
+                    {text}{done && <span className="sr-only"> (done)</span>}
                   </button>
                 </li>
               );
             })}
           </ol>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[12.5px] text-[var(--muted)]">{canStage ? "Calls move a new lead along. Click a stage to move it by hand." : closed ? "This lead is closed." : ""}</p>
+            <p className="text-[12.5px] text-[var(--muted)]">{canStage ? "Calls move a new lead along. Click a stage to move it by hand." : l.status === "converted" ? "Won. It moves to Onboarded by itself once its project is created." : l.status === "onboarded" ? "Won, and its project is set up." : closed ? "This lead is closed." : ""}</p>
             {canStage && (
               <div className="flex flex-wrap gap-2">
                 {["contacted", "follow_up"].includes(l.status) && <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => put(`/leads/${l.id}`, { status: l.status === "follow_up" ? "contacted" : "follow_up" }), l.status === "follow_up" ? "Follow-up done" : "Marked for follow-up")}>{l.status === "follow_up" ? "Follow-up done" : "Needs follow-up"}</Button>}
@@ -506,7 +510,8 @@ export function LeadDetail() {
           <PropRow icon={<Building2 />} color="#9333ea" label="Client">{l.client ? <span className="flex flex-wrap items-center gap-1.5">{can("clients.view", "projects.view_all") ? <Link to={`/clients/${l.client.id}`} className={linkCls}>{l.client.name}</Link> : l.client.name}{l.existing_client && <Chip text="existing" tone="#64748b" />}</span> : "New client"}</PropRow>
           <PropRow icon={<Wallet />} color="#16a34a" label="Budget">{budget(l, cur) ?? <span className="text-[var(--muted)]">Not given</span>}</PropRow>
           <PropRow icon={<Flag />} color={l.priority === "high" ? "#dc2626" : l.priority === "low" ? "#64748b" : "#ca8a04"} label="Priority"><span className="rounded-full px-2 py-0.5 text-[11.5px] font-bold uppercase text-white" style={{ background: l.priority === "high" ? "#dc2626" : l.priority === "low" ? "#64748b" : "#ca8a04" }}>{l.priority === "high" ? "High" : l.priority === "low" ? "Low" : "Normal"}</span></PropRow>
-          <PropRow icon={<Trophy />} color="#16a34a" label="Converted by">{name(l.converter_id) ?? <span className="text-[var(--muted)]">Not yet</span>}</PropRow>
+          <PropRow icon={<Trophy />} color="#16a34a" label="Deal winner">{name(l.converter_id) ?? <span className="text-[var(--muted)]">Not won yet</span>}</PropRow>
+          {l.account_manager_name && <PropRow icon={<UserCog />} color="#0f766e" label="Account manager">{l.account_manager_name}</PropRow>}
           <PropRow icon={<CalendarClock />} color={overdue ? "#dc2626" : "#ea580c"} label="Next follow-up">{followUp ? <span className={cx(overdue && "font-semibold text-[#b4441f]")}>{fmtDateTime(l.next_follow_up_at)}{overdue && " · overdue"}</span> : <span className="text-[var(--muted)]">None set</span>}</PropRow>
           <PropRow icon={<Tag />} color="#be123c" label="Source">{l.source_name ? <span className="flex flex-wrap gap-1"><Chip text={l.source_name} big />{l.source_detail && <span className="text-[var(--muted)]">{l.source_detail}</span>}</span> : null}</PropRow>
           <PropRow icon={<PhoneCall />} color="#4f46e5" label="Calls"><b>{l.calls.length}</b> <span className="text-[var(--muted)]">· {ageDays === 0 ? "added today" : `${ageDays} day${ageDays > 1 ? "s" : ""} old`}</span></PropRow>
@@ -540,8 +545,8 @@ export function LeadDetail() {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
-                  <Button busy={busy} onClick={saveCall}>Save call</Button>
-                  {call.outcome === "converted" && <span className="text-[13px] text-[var(--muted)]">The lead is marked won and you're recorded as the person who converted it.</span>}
+                  <Button busy={busy} onClick={saveCall}>{call.outcome === "converted" ? "Continue" : "Save call"}</Button>
+                  {call.outcome === "converted" && <span className="text-[13px] text-[var(--muted)]">Next you pick the deal winner and the account manager.</span>}
                 </div>
               </div>
             </Card>
@@ -551,7 +556,7 @@ export function LeadDetail() {
       </div>
       <RecordActivityPanel base={`/leads/${l.id}`} created={l.created_at} kinds={[["comment", "Comments"], ["call", "Calls"], ["change", "Changes"]]} />
       <LeadForm open={modal === "edit"} onClose={() => setModal(null)} lead={l} />
-      <WonModal open={modal === "won"} lead={l} onClose={() => setModal(null)} onDone={refresh} />
+      <WonModal open={modal === "won"} lead={l} said={call.outcome === "converted" ? call.notes : ""} onClose={() => setModal(null)} onDone={() => { setCall(blankCall); setCallTried(false); refresh(); }} />
       <LostModal open={modal === "lost"} lead={l} onClose={() => setModal(null)} onDone={refresh} />
     </div>
   );
@@ -559,24 +564,52 @@ export function LeadDetail() {
 
 /** Short stage names so the whole pipeline fits on one line. */
 const SHORT: Record<string, string> = { proposal_sent: "Proposal", negotiation: "Negotiate" };
+/** What the last two stages mean; neither is set by hand. */
+const STAGE_INFO: Record<string, string> = { converted: "The deal is won", onboarded: "Set by itself once the won lead's project is created" };
+/** The arrow shape of a step in the stage bar: flat at the start of the first one and the end of the last one. */
+const arrow = (first: boolean, last: boolean) => `polygon(0 0, ${last ? "100% 0, 100% 100%" : "calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%"}, 0 100%${first ? "" : ", 10px 50%"})`;
 /** Lead stage colours, like ClickUp statuses. */
 const LEAD_TONES: Record<string, string> = {
   new: "#2563eb", contacted: "#0891b2", follow_up: "#ea580c", qualified: "#7c3aed", proposal_sent: "#db2777", negotiation: "#c2410c",
   converted: "#16a34a", onboarded: "#0d9488", lost: "#dc2626", rejected: "#64748b",
 };
 
-/** Won by hand when the proposal is signed: logged as a converted call, so the converter and sales stats stay right. */
-function WonModal({ open, lead: l, onClose, onDone }: { open: boolean; lead: any; onClose: () => void; onDone: () => void }) {
+/**
+ * Marks a lead won, as a converted call so the sales stats stay right. Asks who won the deal and who does the client's
+ * billing: an existing client starts with its current account manager, for a new client one has to be chosen.
+ */
+function WonModal({ open, lead: l, said, onClose, onDone }: { open: boolean; lead: any; said: string; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
-  const [note, setNote] = useState("Proposal signed");
+  const qc = useQueryClient();
+  const { me } = useSession();
+  const blank = { winner: undefined as string | undefined, manager: undefined as string | undefined, note: undefined as string | undefined };
+  const [f, setF] = useState(blank);
+  const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
+  const winner = f.winner ?? me!.user.id, manager = f.manager ?? l.client_manager_id ?? null, note = f.note ?? (said || "Proposal signed");
+  const client = l.client?.name;
+  const close = () => { setF(blank); setTried(false); setErr(null); onClose(); };
+  const save = async () => {
+    setTried(true); setErr(null);
+    if (!manager) return;
+    setBusy(true);
+    try {
+      await post(`/leads/${l.id}/calls`, { outcome: "converted", notes: note, winnerId: winner, accountManagerId: manager });
+      toast(l.client_id ? "Lead won · now set up the project" : "Lead won · now create the client");
+      qc.invalidateQueries({ queryKey: ["client"] }); onDone(); close();
+    } catch (e) { setErr(e); } finally { setBusy(false); }
+  };
   return (
-    <Modal open={open} onClose={onClose} title="Mark won"
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button busy={busy} onClick={async () => { setBusy(true); setErr(null); try { await post(`/leads/${l.id}/calls`, { outcome: "converted", notes: note }); toast(l.client_id ? "Lead won · now set up the project" : "Lead won · now create the client"); onDone(); onClose(); } catch (e) { setErr(e); } finally { setBusy(false); } }}>Mark won</Button></>}>
+    <Modal open={open} onClose={close} title="Mark won" footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button busy={busy} onClick={save}>Mark won</Button></>}>
       <div className="grid gap-4">
-        <p className="text-[13.5px] text-[var(--muted)]">You're recorded as the person who converted it. {l?.client_id ? <>Next: create the project under {l.client?.name ?? "this client"}.</> : "Next: create the client, then the project."}</p>
-        <Field label="Note"><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <Field label="Deal winner" required hint="Who gets the credit for this deal."><UserPicker value={winner} onChange={(x) => setF({ ...f, winner: x ?? undefined })} /></Field>
+        <Field label="Account manager (billing)" required error={tried && !manager ? "Choose who does the billing" : undefined}
+          hint={!client ? "Who does the billing for this new client." : !l.client_manager_id ? `${client} has no account manager yet.` : manager === l.client_manager_id ? `Already manages ${client}. Pick someone else to change it.` : `Becomes ${client}'s account manager.`}>
+          <AccountManagerPicker value={manager} onChange={(x) => setF({ ...f, manager: x ?? undefined })} />
+        </Field>
+        <Field label="Note"><Input value={note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
+        <p className="text-[13px] text-[var(--muted)]">{client ? <>Next: create the project under {client}.</> : "Next: create the client, then the project."}</p>
         <ErrorNote error={err} />
       </div>
     </Modal>

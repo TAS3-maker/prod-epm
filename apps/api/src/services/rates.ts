@@ -72,14 +72,17 @@ export async function salesStats(db: Db, from: string, to: string) {
     `WITH pr AS (${PROJECT_RATES_SQL}),
      brought AS (SELECT bringer_id AS uid, count(*) AS leads, count(*) FILTER (WHERE status IN ('converted','onboarded')) AS converted
                  FROM leads WHERE created_at::date BETWEEN $1 AND $2 GROUP BY bringer_id),
-     calls AS (SELECT caller_id AS uid, count(*) AS calls, count(*) FILTER (WHERE outcome = 'converted') AS conversions
-               FROM lead_calls WHERE called_at::date BETWEEN $1 AND $2 GROUP BY caller_id),
+     -- A won call counts for the deal winner, who may not be the person who logged it.
+     calls AS (SELECT uid, sum(made) AS calls, sum(won) AS conversions FROM (
+                 SELECT caller_id AS uid, 1 AS made, 0 AS won FROM lead_calls WHERE called_at::date BETWEEN $1 AND $2
+                 UNION ALL SELECT coalesce(l.converter_id, lc.caller_id), 0, 1 FROM lead_calls lc JOIN leads l ON l.id = lc.lead_id
+                   WHERE lc.outcome = 'converted' AND lc.called_at::date BETWEEN $1 AND $2) x GROUP BY uid),
      rev AS (SELECT l.bringer_id AS uid, sum(pr.revenue_minor) AS revenue FROM leads l JOIN pr ON pr.project_id = l.project_id GROUP BY l.bringer_id)
      SELECT u.id AS user_id, u.name,
        coalesce(b.leads,0)::int AS leads_brought, coalesce(b.converted,0)::int AS leads_converted,
        CASE WHEN coalesce(b.leads,0) > 0 THEN round(100.0 * b.converted / b.leads, 1) END AS conversion_pct,
        coalesce(c.calls,0)::int AS calls_made, coalesce(c.conversions,0)::int AS calls_converted,
-       CASE WHEN coalesce(c.calls,0) > 0 THEN round(100.0 * c.conversions / c.calls, 1) END AS call_conversion_pct,
+       CASE WHEN coalesce(c.calls,0) > 0 THEN least(100, round(100.0 * c.conversions / c.calls, 1)) END AS call_conversion_pct,
        coalesce(rev.revenue,0)::bigint AS revenue_from_leads_minor
      FROM users u LEFT JOIN brought b ON b.uid = u.id LEFT JOIN calls c ON c.uid = u.id LEFT JOIN rev ON rev.uid = u.id
      WHERE b.uid IS NOT NULL OR c.uid IS NOT NULL OR rev.uid IS NOT NULL
