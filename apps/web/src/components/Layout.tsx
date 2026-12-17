@@ -295,13 +295,11 @@ export function Layout() {
         </header>
         <LoadingBar />
         <CommandPalette open={palette} onClose={() => setPalette(false)} pages={visible.flatMap((g) => g.items)} />
-        <AnimatePresence mode="wait">
-          <motion.main key={loc.pathname} className="mx-auto max-w-[1380px] px-4 py-5 has-[[data-board]]:max-w-none lg:px-8"
-            initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? undefined : { opacity: 0, y: -4 }} transition={{ duration: 0.22, ease: [0.2, 0.7, 0.2, 1] }}>
-            {/* A page's code loads on first visit: keep the sidebar and show the page's skeleton meanwhile. */}
-            <HeaderSlot.Provider value={slot}><PageErrorBoundary key={loc.pathname}><Suspense fallback={<Spinner page />}><Outlet /></Suspense></PageErrorBoundary></HeaderSlot.Provider>
-          </motion.main>
-        </AnimatePresence>
+        {/* A plain CSS fade, not an exit animation: waiting for the old page to finish leaving could lose the new one when moving quickly, showing an empty page. */}
+        <main key={loc.pathname} className="mx-auto max-w-[1380px] px-4 py-5 motion-safe:animate-[page-in_.22s_cubic-bezier(.2,.7,.2,1)] has-[[data-board]]:max-w-none lg:px-8">
+          {/* A page's code loads on first visit: keep the sidebar and show the page's skeleton meanwhile. */}
+          <HeaderSlot.Provider value={slot}><PageErrorBoundary key={loc.pathname}><Suspense fallback={<Spinner page />}><Outlet /></Suspense></PageErrorBoundary></HeaderSlot.Provider>
+        </main>
       </div>
       {info.data?.enabled && <AstraPanel open={astra} onClose={() => setAstra(false)} info={info.data} />}
     </div>
