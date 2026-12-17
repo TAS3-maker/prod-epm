@@ -298,6 +298,7 @@ salesRouter.post("/leads/:id/calls", requireFeature("sales_crm"), h(async (req, 
     await notify(db, [next], { kind: "lead.assigned", title: `Lead to call: ${l.title}`, body: when ? `Follow up on ${when}.` : "", link: `/leads/${l.id}`, email: true });
   }
   if (won) {
+    if (b.estimatedValueMinor !== undefined) await db.query("UPDATE leads SET estimated_value_minor = $2, budget_currency = coalesce($3, budget_currency) WHERE id = $1", [l.id, b.estimatedValueMinor, b.budgetCurrency ?? null]);
     if (b.accountManagerId) {
       await db.query("UPDATE leads SET account_manager_id = $2 WHERE id = $1", [l.id, b.accountManagerId]);
       // A new client gets its account manager when it's created from the lead.

@@ -59,11 +59,20 @@ describe("winning a lead", () => {
     const b = await newLead({ clientId: acme, company: "Acme", title: "Acme app" });
     expect((await lead(b)).client_manager_id).toBe(am2.id);
   });
+  it("saves the agreed budget, and keeps the lead's own when none is sent", async () => {
+    const a = await newLead({ clientId: acme, company: "Acme", estimatedValueMinor: 500_00, budgetCurrency: "USD" });
+    expect((await win(a, { estimatedValueMinor: -1 })).status).toBe(400);
+    ok(await win(a, { estimatedValueMinor: 750_00, budgetCurrency: "EUR", winnerId: owner.id }));
+    expect(await lead(a)).toMatchObject({ estimated_value_minor: 750_00, budget_currency: "EUR" });
+    const b = await newLead({ clientId: acme, company: "Acme", estimatedValueMinor: 500_00, budgetCurrency: "USD" });
+    ok(await win(b, { winnerId: owner.id }));
+    expect(await lead(b)).toMatchObject({ estimated_value_minor: 500_00, budget_currency: "USD" });
+  });
   it("counts a won deal for the winner, not for who logged it", async () => {
     const m = new Date().toISOString().slice(0, 10);
     const rows = ok(await api("get", `/performance/sales?from=${m}&to=${m}`, owner));
     const won = Object.fromEntries(rows.people.map((r: any) => [r.name, r.calls_converted]));
-    expect(won).toEqual({ Ed: 1, Sam: 1 });
+    expect(won).toEqual({ Ed: 1, Sam: 1, Olive: 2 });
   });
   it("can be changed on the client, but not by an Account Manager", async () => {
     expect((await api("put", `/clients/${acme}`, am2).send({ accountManagerId: am.id })).status).toBe(403);
