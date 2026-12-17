@@ -4,7 +4,7 @@ import { ActivityLog } from "../components/ActivityLog";
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Briefcase, Building2, CalendarClock, CalendarDays, Clock3, FileText, Globe, Mail, MapPin, Pencil, Percent, Phone, Plus, Receipt, Tag, Target, Upload, User, Wallet } from "lucide-react";
+import { Briefcase, Building2, CalendarClock, CalendarDays, Clock3, FileText, Globe, Mail, MapPin, Pencil, Percent, Phone, Plus, Receipt, Tag, Target, Upload, User, UserCog, Wallet } from "lucide-react";
 import { Chip, PropRow, RecordActivityPanel, RecordHeader } from "./ProjectParts";
 import { STATUS_TONES } from "../lib/colors";
 import { TAX_ID, countryName, formatMinutes, taxIdInfo, taxIdWarning, validateClient } from "@eszy/shared";
@@ -16,7 +16,7 @@ import {
   focusFirstError, Button, Card, Checkbox, DataTable, DetailList, Empty, ErrorNote, Field, Input, LinkButton, Modal, PageHeader, Pill, Select, Spinner, Stat, StatGrid,
   Tabs, Textarea, fmtDate, fmtDateTime, hrs, useToast, type Column, RichText } from "../components/ui";
 import { ImportModal } from "./People";
-import { CountrySelect, DueDaysPicker } from "../components/Masters";
+import { AccountManagerPicker, CountrySelect, DueDaysPicker } from "../components/Masters";
 import { fmtAmounts, sumAmounts, amountsSort } from "../lib/money";
 
 
@@ -80,7 +80,7 @@ export function ClientForm({ client, onClose, onCreated }: { client: any; onClos
   const home = (me?.settings as any)?.tax?.country || countryOf(me?.settings?.locale?.currency) || "IN";
   const v = f ?? {
     name: client?.name ?? "", country: client?.country ?? home, contactName: client?.contact_name ?? "", email: client?.email ?? "", legalName: client?.legal_name ?? "",
-    taxId: client?.tax_id ?? "", taxNotRegistered: !!client?.tax_not_registered, dueDays: client?.due_days ?? 7, address: client?.address ?? "",
+    taxId: client?.tax_id ?? "", taxNotRegistered: !!client?.tax_not_registered, dueDays: client?.due_days ?? 7, address: client?.address ?? "", accountManagerId: client?.account_manager_id ?? null,
   };
   const set = (p: any) => setF({ ...v, ...p });
   const close = () => { setF(null); setErr(null); setTried(false); onClose(); };
@@ -94,7 +94,7 @@ export function ClientForm({ client, onClose, onCreated }: { client: any; onClos
     if (Object.keys(checks).length) { focusFirstError(); return; }
     setBusy(thenProject ? "project" : "save");
     try {
-      const body = { ...v, name: v.name.trim(), taxId: v.taxNotRegistered ? "" : v.taxId.trim().toUpperCase(), dueDays: Number(v.dueDays) };
+      const body = { ...v, name: v.name.trim(), taxId: v.taxNotRegistered ? "" : v.taxId.trim().toUpperCase(), dueDays: Number(v.dueDays), accountManagerId: f && "accountManagerId" in f && f.accountManagerId !== (client?.account_manager_id ?? null) ? f.accountManagerId : undefined };
       if (isNew) {
         const c = await post("/clients", body);
         toast(`${c.name} created`); qc.invalidateQueries({ queryKey: ["clients"] });
@@ -132,6 +132,7 @@ export function ClientForm({ client, onClose, onCreated }: { client: any; onClos
           <Field label="Default due days" error={fe.dueDays?.[0]} hint="Payment terms for this client's invoices. Type a number for other terms.">
             <DueDaysPicker value={Number(v.dueDays)} onChange={(d) => set({ dueDays: d })} short />
           </Field>
+          {!me?.user.accountLimited && <Field label="Account manager" info="Who does this client's billing. An Account Manager gets the client in their accounts."><AccountManagerPicker value={v.accountManagerId} onChange={(x) => set({ accountManagerId: x })} /></Field>}
         </div>
         <ErrorNote error={err} />
       </div>
@@ -185,6 +186,7 @@ export function ClientDetail() {
           {moneyOn && <PropRow icon={<Percent />} color="#ca8a04" label="Average rate"><RateBadge value={c.totals.avg_rates?.length ? fmtAmounts(c.totals.avg_rates, "—", "/h") : null} /> {c.totals.approved_minutes ? <span className="text-[var(--muted)]">· {hrs(c.totals.approved_minutes)} approved</span> : null}</PropRow>}
           <PropRow icon={<Target />} color="#9333ea" label="From lead">{c.lead_id ? <Link to={`/leads/${c.lead_id}`} className={linkCls}>{c.lead_title ?? "Open lead"}</Link> : "Created directly"}</PropRow>
           <PropRow icon={<CalendarClock />} color="#0369a1" label="Due days">{c.due_days != null ? `${c.due_days} days` : null}</PropRow>
+          <PropRow icon={<UserCog />} color="#0f766e" label="Account manager">{c.account_manager_name}</PropRow>
           {(c.source_name || c.account_name) && <PropRow icon={<Tag />} color="#be123c" label="Source"><span className="flex flex-wrap gap-1">{[c.source_name, c.account_name].filter(Boolean).map((t: string) => <Chip key={t} text={t} big />)}</span></PropRow>}
           {c.address && <PropRow icon={<Building2 />} color="#475569" label="Address">{c.address}</PropRow>}
         </div>

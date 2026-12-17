@@ -101,6 +101,9 @@ export const leadCallSchema = z.object({
   nextFollowUpAt: z.string().nullable().optional(),
   /** Who makes the next call. Left out: the lead keeps its caller. */
   callerId: id.nullable().optional(),
+  /** Won only: who won the deal (left out: whoever logs it) and who does the client's billing. */
+  winnerId: id.optional(),
+  accountManagerId: id.optional(),
 });
 
 export const clientInputSchema = z.object({
@@ -127,6 +130,8 @@ export const clientInputSchema = z.object({
   legalName: z.string().trim().default(""),
   /** Default payment terms for this client's projects. */
   dueDays: z.number().int().min(0).max(365).nullable().optional(),
+  /** Who does this client's billing. */
+  accountManagerId: id.nullable().optional(),
   /** The converted lead this client came from. */
   leadId: id.nullable().optional(),
 });

@@ -17,7 +17,7 @@ const PHRASE: Record<string, string> = {
   "task.create": "added a task to", "task.update": "changed a task on", "file.add": "attached a file to", "file.remove": "removed a file from", "link.add": "added a link to", "note.create": "commented on",
   "billing_line.create": "added a billing line to", "billing_line.update": "changed a billing line on", "billing_line.delete": "removed a billing line from", "extra_hours.add": "added extra hours to",
   "invoice.create": "created invoice", "invoice.update": "changed invoice", "invoice.cancel": "cancelled invoice", "invoice.send": "sent invoice", "invoice.refund": "refunded invoice", "invoice.correct": "corrected invoice",
-  "payment.record": "recorded a payment on", "payment.delete": "removed a payment from", "client.create": "added the client", "client.update": "changed the client",
+  "payment.record": "recorded a payment on", "payment.delete": "removed a payment from", "client.create": "added the client", "client.update": "changed the client", "client.account_manager": "changed the account manager of",
   "lead.create": "added the lead", "lead.assign": "assigned the lead", "lead.approve": "approved the lead", "lead.reject": "rejected the lead",
   "lead.stage": "moved the lead to a new stage", "lead.lost": "marked the lead lost", "lead.enquiry": "added a new enquiry to the lead", "lead.request_project": "asked for the project to be set up",
   "client.enquiry": "added a new enquiry to the client", "project.onboarding": "updated contracts and onboarding", "team.create": "created the team", "team.update": "changed the team", "role.create": "created the role", "role.update": "changed the role",

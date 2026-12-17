@@ -143,6 +143,8 @@ async function accountManager(db: any, req: any, uid: string, access?: { clientI
     if (ids.length) await db.query(
       `INSERT INTO account_access (tenant_id, user_id, ${col}, created_by) SELECT $1, $2, x.id, $3 FROM ${table} x WHERE x.id = ANY($4::uuid[]) ON CONFLICT DO NOTHING`,
       [req.tenant.id, uid, userId(req), ids]);
+  // A client taken out of their accounts needs another account manager.
+  await db.query("UPDATE clients SET account_manager_id = NULL WHERE account_manager_id = $1 AND id <> ALL(SELECT client_id FROM account_access WHERE user_id = $1 AND client_id IS NOT NULL)", [uid]);
   const after = await accountAccess(db, uid);
   const names = (a: typeof after) => [...a.clients, ...a.projects, ...a.teams, ...a.departments].map((x) => x.name).sort();
   if (names(before).join() !== names(after).join()) await audit(db, req, "user.accounts", "user", uid, { changes: { accounts: [names(before).join(", "), names(after).join(", ")] } });

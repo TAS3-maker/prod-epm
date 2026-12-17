@@ -110,6 +110,12 @@ export function UserPicker({ value, onChange, empty, placeholder = "Choose a per
   return <Combobox value={value ?? (empty ? "" : null)} onChange={(v) => onChange(v || null)} options={options} clearable={false} disabled={disabled} placeholder={placeholder} searchPlaceholder="Search by name or email" />;
 }
 
+/** Who does a client's billing: Account Managers first, then everyone else who can create invoices. */
+export function AccountManagerPicker({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
+  const people = useQuery({ queryKey: ["account-managers"], queryFn: () => get<any[]>("/account-managers") });
+  return <Combobox value={value} onChange={(v) => onChange(v || null)} options={(people.data ?? []).map((u) => ({ value: u.id, label: u.name, sub: u.roles ?? undefined }))} clearable={false} placeholder="Choose an account manager" searchPlaceholder="Search by name" />;
+}
+
 /**
  * The client, searchable. "+ New client" (or typing a name that isn't there and choosing Add) opens the New client form
  * right here, and the new client is picked once it's saved.
