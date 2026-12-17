@@ -389,6 +389,19 @@ export function LeadDetail() {
   const [modal, setModal] = useState<null | "edit" | "won" | "lost">(null);
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  if (q.isError && !q.data) {
+    const gone = [403, 404].includes((q.error as any)?.status);
+    return (
+      <Card className="mx-auto mt-16 max-w-md text-center">
+        <p className="text-[15px] font-bold">{gone ? "This lead isn't available" : "This lead couldn't load"}</p>
+        <p className="mt-1.5 text-[13px] text-[var(--muted)]">{gone ? "It may have been deleted, or it isn't shared with you." : "Check your connection and try again."}</p>
+        <div className="mt-4 flex justify-center gap-2">
+          <Button variant="ghost" onClick={() => nav("/leads")}>Back to leads</Button>
+          {!gone && <Button onClick={() => q.refetch()}>Try again</Button>}
+        </div>
+      </Card>
+    );
+  }
   if (q.isLoading || !q.data) return <Spinner page />;
   const l = q.data;
   const cur = me!.settings.locale.currency;
