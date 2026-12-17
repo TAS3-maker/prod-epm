@@ -182,6 +182,8 @@ export function Combobox({ value, onChange, options, placeholder = "Select", cle
   const pop = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   useOutside(ref, () => setOpen(false), pop);
+  // Typing searches straight after opening. Inside a field's label the browser puts the focus back on the button, so autoFocus alone isn't enough.
+  useEffect(() => { if (!open) return; const t = setTimeout(() => pop.current?.querySelector("input")?.focus({ preventScroll: true }), 0); return () => clearTimeout(t); }, [open]);
   const sel = options.find((o) => o.value === value);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const list = options.filter((o) => { const t = `${o.label} ${o.sub ?? ""}`.toLowerCase(); return words.every((w) => t.includes(w)); }).slice(0, 200);

@@ -7,7 +7,7 @@ import { ImportModal } from "./People";
 import { Avatar } from "../components/Avatar";
 import { Board } from "../components/Board";
 import { Chip, PropRow, RecordActivityPanel, RecordHeader } from "./ProjectParts";
-import { validateCall, validateLead, LEAD_CLOSED, LEAD_MANUAL_STAGES, LEAD_STATUS_LABEL, countryCurrency, countryName, formatMoney, onboardingState } from "@eszy/shared";
+import { validateCall, validateLead, LEAD_CLOSED, LEAD_MANUAL_STAGES, LEAD_STATUS_LABEL, countryName, formatMoney, onboardingState } from "@eszy/shared";
 import { get, post, put, qs } from "../lib/api";
 import { useSession } from "../lib/session";
 import { CountrySelect, CurrencyPicker, IndustryPicker, LostReasonPicker, ServicePicker, SourcePicker, AccountManagerPicker, UserPicker } from "../components/Masters";
@@ -22,6 +22,8 @@ const BOARD = ["new", "contacted", "follow_up", "qualified", "proposal_sent", "n
 /** The stage bar on a lead: follow-up is a kind of Contacted, so it lights up that step. */
 const BAR = ["new", "contacted", "qualified", "proposal_sent", "negotiation", "converted", "onboarded"];
 const barIndex = (s: string) => (s === "follow_up" ? BAR.indexOf("contacted") : BAR.indexOf(s));
+/** A budget is in dollars until another currency is picked. One already entered keeps the currency it was entered in. */
+const budgetCur = (l: any, home: string): string => (l?.estimated_value_minor == null ? "USD" : l.budget_currency || home);
 const budget = (l: any, fallback: string) => (l.estimated_value_minor == null ? null : formatMoney(l.estimated_value_minor, l.budget_currency || fallback));
 
 export function Leads() {
@@ -145,7 +147,7 @@ const draftOf = (l: any, cur: string): LeadDraft => ({
   existing: !!l?.existing_client, clientId: l?.existing_client ? l.client_id : null,
   title: l?.title ?? "", contactName: l?.contact_name ?? "", company: l?.company ?? "", email: l?.email ?? "", phone: l?.phone ?? "", country: l?.country ?? "",
   sourceId: l?.source_id ?? null, sourceDetail: l?.source_detail ?? "", direction: l?.direction ?? "inbound", externalRef: l?.external_ref ?? "", website: l?.website ?? "",
-  industryId: l?.industry_id ?? null, serviceIds: l?.service_ids ?? [], estimatedValueMinor: l?.estimated_value_minor ?? null, budgetCurrency: l?.budget_currency || cur,
+  industryId: l?.industry_id ?? null, serviceIds: l?.service_ids ?? [], estimatedValueMinor: l?.estimated_value_minor ?? null, budgetCurrency: budgetCur(l, cur),
   priority: l?.priority ?? "normal", notes: l?.notes ?? "",
 });
 
@@ -198,8 +200,7 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
     const c = (clients.data ?? []).find((x: any) => x.id === cid);
     // Their details are filled in from the client; on a saved lead only where it has none.
     const fill = (key: "contactName" | "company" | "email" | "phone" | "country" | "website", val?: string) => ({ [key]: lead && v[key] ? v[key] : val || "" });
-    set({ existing: true, clientId: cid, ...(c ? { ...fill("contactName", c.contact_name || c.name), ...fill("company", c.company || c.name), ...fill("email", c.email), ...fill("phone", c.phone), ...fill("country", c.country), ...fill("website", c.website),
-      ...(!lead && countryCurrency(c.country) && !v.estimatedValueMinor ? { budgetCurrency: countryCurrency(c.country)! } : {}) } : {}) });
+    set({ existing: true, clientId: cid, ...(c ? { ...fill("contactName", c.contact_name || c.name), ...fill("company", c.company || c.name), ...fill("email", c.email), ...fill("phone", c.phone), ...fill("country", c.country), ...fill("website", c.website) } : {}) });
   };
   const checks = validateLead({ ...v, budgetCurrency: v.budgetCurrency || cur }, { isNew: !lead });
   if (canPick && v.existing && !v.clientId) checks.clientId = "Choose the client";
@@ -337,7 +338,7 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
           </button>
           {moreOpen && (
             <div className="grid grid-cols-[minmax(0,1fr)] gap-4 border-t border-[var(--line)] p-4 sm:grid-cols-2">
-              <Field label="Country" info="Also sets the budget currency."><CountrySelect allowEmpty value={v.country} onChange={(c) => set({ country: c, ...(!lead && countryCurrency(c) && !v.estimatedValueMinor ? { budgetCurrency: countryCurrency(c)! } : {}) })} /></Field>
+              <Field label="Country"><CountrySelect allowEmpty value={v.country} onChange={(c) => set({ country: c })} /></Field>
               <Field label="Website" error={fe.website?.[0]}><Input value={v.website} onChange={(e) => set({ website: e.target.value })} placeholder="company.com" /></Field>
               <Field label="Industry"><IndustryPicker value={v.industryId} onChange={(x) => set({ industryId: x })} /></Field>
               <Field label="Source detail"><Input value={v.sourceDetail} onChange={(e) => set({ sourceDetail: e.target.value })} placeholder="Campaign, job post or who referred them" /></Field>
@@ -589,7 +590,7 @@ function WonModal({ open, lead: l, said, onClose, onDone }: { open: boolean; lea
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const winner = f.winner ?? me!.user.id, manager = f.manager ?? l.client_manager_id ?? null, note = f.note ?? (said || "Proposal signed");
-  const cur = me!.settings.locale.currency, value = f.value !== undefined ? f.value : l.estimated_value_minor ?? null, currency = f.currency ?? (l.budget_currency || cur);
+  const cur = me!.settings.locale.currency, value = f.value !== undefined ? f.value : l.estimated_value_minor ?? null, currency = f.currency ?? budgetCur(l, cur);
   const client = l.client?.name;
   const close = () => { setF(blank); setTried(false); setErr(null); onClose(); };
   const save = async () => {
@@ -606,7 +607,7 @@ function WonModal({ open, lead: l, said, onClose, onDone }: { open: boolean; lea
     <Modal open={open} onClose={close} title="Mark won" footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button busy={busy} onClick={save}>Mark won</Button></>}>
       <div className="grid gap-4">
         <Field label="Deal winner" required hint="Who gets the credit for this deal."><UserPicker value={winner} onChange={(x) => setF({ ...f, winner: x ?? undefined })} /></Field>
-        <Field label="Account manager (billing)" required error={tried && !manager ? "Choose who does the billing" : undefined}
+        <Field label="Account manager" required error={tried && !manager ? "Choose who does the billing" : undefined}
           hint={!client ? "Who does the billing for this new client." : !l.client_manager_id ? `${client} has no account manager yet.` : manager === l.client_manager_id ? `Already manages ${client}. Pick someone else to change it.` : `Becomes ${client}'s account manager.`}>
           <AccountManagerPicker value={manager} onChange={(x) => setF({ ...f, manager: x ?? undefined })} />
         </Field>
