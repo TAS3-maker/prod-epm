@@ -50,6 +50,8 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   }
   const body = r.headers.get("content-type")?.includes("json") ? await r.json() : await r.text();
   if (!r.ok) throw new ApiError(r.status, body?.error?.message ?? "Something went wrong", body?.error?.code ?? "error", body);
+  // Saved text with an "@" may have tagged you: the bell and Inbox check straight away instead of within a minute.
+  if (opts.body !== undefined && JSON.stringify(opts.body).includes("@")) window.dispatchEvent(new Event("eszy:mentioned"));
   return body as T;
 }
 

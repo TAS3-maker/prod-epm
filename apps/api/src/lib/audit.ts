@@ -17,7 +17,7 @@ export async function audit(db: Db, req: Request | null, action: string, entity:
 export async function notify(
   db: Db,
   userIds: (string | null | undefined)[],
-  n: { kind: string; title: string; body?: string; link?: string; email?: boolean },
+  n: { kind: string; title: string; body?: string; link?: string; email?: boolean; inAppOnly?: boolean },
 ) {
   const ids = [...new Set(userIds.filter(Boolean) as string[])];
   if (!ids.length) return;
@@ -27,7 +27,7 @@ export async function notify(
   const cfg = (await getSettings(db)).notifications;
   const pick = ev ? cfg.events[ev.key] ?? { inApp: true, email: ev.email } : { inApp: true, email: false };
   const inApp = n.email || n.kind.startsWith("alert.") ? true : pick.inApp;
-  const email = cfg.emailEnabled && (n.email || pick.email);
+  const email = !n.inAppOnly && cfg.emailEnabled && (n.email || pick.email);
   for (const id of ids) {
     if (inApp) await db.query(
       "INSERT INTO notifications (tenant_id, user_id, kind, title, body, link) VALUES (current_setting('app.tenant_id')::uuid, $1,$2,$3,$4,$5)",

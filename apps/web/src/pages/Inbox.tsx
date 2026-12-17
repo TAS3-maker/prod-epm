@@ -41,7 +41,7 @@ export function InboxPage() {
   const rows = q.data ?? [];
   const sel = params.get("c");
   const open = rows.find((r) => keyOf(r) === sel) ?? null;
-  const refresh = () => qc.invalidateQueries({ queryKey: ["inbox"] });
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["inbox"] }); qc.invalidateQueries({ queryKey: ["notifications"] }); };
   const mark = async (ids: string[] | undefined, read = true) => { await post("/inbox/read", { ids, read }); refresh(); };
   // Opening an item marks it read.
   useEffect(() => { if (open && !open.read_at) mark([open.id]); }, [open?.id]); // eslint-disable-line react-hooks/exhaustive-deps

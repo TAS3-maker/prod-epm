@@ -49,6 +49,6 @@ export async function saveMentions(req: any, db: any, t: Target & { task_id?: st
     const item = (await db.query(
       `INSERT INTO inbox_items (tenant_id, user_id, kind, source, body, created_by, project_id, task_id, client_id, lead_id) VALUES ($1,$2,'mention',$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
       [req.tenant.id, u, source, body, me, t.project_id ?? null, t.task_id ?? null, t.client_id ?? null, t.lead_id ?? null])).rows[0];
-    if (u !== me) await notify(db, [u], { kind: "comment.mention", title: `${req.user.name} mentioned you in the ${source} of ${place}`, body: (t.lead_id ? masked(body) : body).slice(0, 200), link: `/inbox?c=${item.id}` });
+    await notify(db, [u], { kind: "comment.mention", inAppOnly: u === me, title: `${u === me ? "You mentioned yourself" : `${req.user.name} mentioned you`} in the ${source} of ${place}`, body: (t.lead_id ? masked(body) : body).slice(0, 200), link: `/inbox?c=${item.id}` });
   }
 }
