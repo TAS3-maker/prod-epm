@@ -582,12 +582,13 @@ function WonModal({ open, lead: l, said, onClose, onDone }: { open: boolean; lea
   const toast = useToast();
   const qc = useQueryClient();
   const { me } = useSession();
-  const blank = { winner: undefined as string | undefined, manager: undefined as string | undefined, note: undefined as string | undefined };
+  const blank = { winner: undefined as string | undefined, manager: undefined as string | undefined, note: undefined as string | undefined, value: undefined as number | null | undefined, currency: undefined as string | undefined };
   const [f, setF] = useState(blank);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const winner = f.winner ?? me!.user.id, manager = f.manager ?? l.client_manager_id ?? null, note = f.note ?? (said || "Proposal signed");
+  const cur = me!.settings.locale.currency, value = f.value !== undefined ? f.value : l.estimated_value_minor ?? null, currency = f.currency ?? (l.budget_currency || cur);
   const client = l.client?.name;
   const close = () => { setF(blank); setTried(false); setErr(null); onClose(); };
   const save = async () => {
@@ -595,7 +596,7 @@ function WonModal({ open, lead: l, said, onClose, onDone }: { open: boolean; lea
     if (!manager) return;
     setBusy(true);
     try {
-      await post(`/leads/${l.id}/calls`, { outcome: "converted", notes: note, winnerId: winner, accountManagerId: manager });
+      await post(`/leads/${l.id}/calls`, { outcome: "converted", notes: note, winnerId: winner, accountManagerId: manager, estimatedValueMinor: value, budgetCurrency: currency === cur ? "" : currency });
       toast(l.client_id ? "Lead won · now set up the project" : "Lead won · now create the client");
       qc.invalidateQueries({ queryKey: ["client"] }); onDone(); close();
     } catch (e) { setErr(e); } finally { setBusy(false); }
@@ -608,7 +609,13 @@ function WonModal({ open, lead: l, said, onClose, onDone }: { open: boolean; lea
           hint={!client ? "Who does the billing for this new client." : !l.client_manager_id ? `${client} has no account manager yet.` : manager === l.client_manager_id ? `Already manages ${client}. Pick someone else to change it.` : `Becomes ${client}'s account manager.`}>
           <AccountManagerPicker value={manager} onChange={(x) => setF({ ...f, manager: x ?? undefined })} />
         </Field>
-        <Field label="Note"><Input value={note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
+        <Field label="Budget" hint="The amount agreed. It's saved on the lead.">
+          <div className="grid grid-cols-[minmax(0,1fr)_110px] gap-2">
+            <MoneyInput currency={currency} value={value} onChange={(m) => setF({ ...f, value: m })} />
+            <CurrencyPicker aria-label="Budget currency" value={currency} onChange={(c) => setF({ ...f, currency: c })} />
+          </div>
+        </Field>
+        <Field label="Note"><Textarea value={note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
         <p className="text-[13px] text-[var(--muted)]">{client ? <>Next: create the project under {client}.</> : "Next: create the client, then the project."}</p>
         <ErrorNote error={err} />
       </div>

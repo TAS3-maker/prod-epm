@@ -104,6 +104,9 @@ export const leadCallSchema = z.object({
   /** Won only: who won the deal (left out: whoever logs it) and who does the client's billing. */
   winnerId: id.optional(),
   accountManagerId: id.optional(),
+  /** Won only: the agreed budget, replacing the lead's estimate. Left out: the lead keeps its budget. */
+  estimatedValueMinor: money.nullable().optional(),
+  budgetCurrency: z.string().trim().toUpperCase().regex(/^([A-Z]{3})?$/, "Pick the budget currency").optional(),
 });
 
 export const clientInputSchema = z.object({
