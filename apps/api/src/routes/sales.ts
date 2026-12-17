@@ -14,24 +14,12 @@ import { audit, notify, usersWithPermission, usersWithRole } from "../lib/audit.
 import { keepNewAccount, newAccountId } from "../lib/accounts.ts";
 import { PROJECT_RATES_SQL } from "../services/rates.ts";
 import { billingPeople, checkBillingPerson, clientManager, managerFromLead, setClientManager, tellManager } from "../services/clientManager.ts";
-import { commentRows, saveComment, withItemReactions } from "../services/comments.ts";
+import { masked, seesContact, withoutContact } from "../lib/contacts.ts";
+import { saveMentions } from "../services/mentions.ts";
+import { asInvited, commentRows, saveComment, withItemReactions } from "../services/comments.ts";
 
 export const salesRouter = Router();
 const uuid = z.string().uuid();
-
-// ---------- who sees phone numbers and emails ----------
-/** Sales roles ("leads.contacts"), and for their own lead the person who brought it and its caller, who has to ring them. */
-const seesContact = (req: any, l: any) => can(req, "leads.contacts") || l.bringer_id === userId(req) || l.caller_id === userId(req);
-const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
-const PHONE = /(?<![\w-])(?!\d{4}-\d{2}-\d{2})\+?\(?\d[\d\s().-]{7,}\d(?![\w-])/g;
-/** Notes and history can have a number or email typed into them. */
-const masked = <T,>(v: T): T => {
-  if (typeof v === "string") return v.replace(EMAIL, "[hidden]").replace(PHONE, (m) => (m.replace(/\D/g, "").length >= 8 ? "[hidden]" : m)) as T;
-  if (Array.isArray(v)) return v.map(masked) as T;
-  if (v && typeof v === "object" && !(v instanceof Date)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, /^(email|phone)$/.test(k) && x ? "[hidden]" : /(^|_)id$|Id$|At$|_at$/.test(k) ? x : masked(x)])) as T;
-  return v;
-};
-const withoutContact = (l: any) => ({ ...l, email: "", phone: "", notes: masked(l.notes), contact_hidden: true });
 
 // ---------- leads ----------
 // A lead keeps the person who brought it (locked) and the person who converted it (the deal winner, picked when it is won).
@@ -182,6 +170,7 @@ salesRouter.post("/leads", requireFeature("sales_crm"), requirePerm("leads.creat
   if (l.caller_id && l.caller_id !== uid) await notify(db, [l.caller_id], { kind: "lead.assigned", title: `New lead to call: ${title}`, link: `/leads/${l.id}`, email: true });
   const tls = (await usersWithRole(db, ["sales_tl"])).filter((x) => x !== uid && x !== l.caller_id);
   await notify(db, tls, { kind: "lead.created", title: `New lead: ${title}`, body: `Added by ${req.user!.name ?? "a salesperson"}.`, link: `/leads/${l.id}` });
+  await saveMentions(req, db, { lead_id: l.id }, "notes", b.notes);
   await audit(db, req, "lead.create", "lead", l.id, { title });
   return l;
 }));
@@ -195,6 +184,7 @@ salesRouter.post("/leads/:id/enquiry", requireFeature("sales_crm"), requirePerm(
   const note = `**New enquiry** (${new Date().toISOString().slice(0, 10)}, added by ${req.user!.name ?? "a colleague"}): ${who || "same contact"}${b.notes ? `\n\n${b.notes}` : ""}`;
   await db.query("UPDATE leads SET notes = CASE WHEN notes = '' THEN $2 ELSE notes || E'\\n\\n' || $2 END, updated_at = now() WHERE id = $1", [l.id, note]);
   await notify(db, [l.bringer_id, l.caller_id].filter((x) => x && x !== userId(req)), { kind: "lead.enquiry", title: `New enquiry on ${l.title}`, body: who, link: `/leads/${l.id}` });
+  await saveMentions(req, db, { lead_id: l.id }, "notes", b.notes);
   await audit(db, req, "lead.enquiry", "lead", l.id, { who });
   return { ok: true, id: l.id, title: l.title };
 }));
@@ -239,6 +229,7 @@ salesRouter.put("/leads/:id", requireFeature("sales_crm"), h(async (req, db) => 
   if ("sourceId" in raw || "source" in raw) { const src = await resolveSource(db, b.sourceId, b.source ?? (b.sourceId === null ? "" : l.source)); set("source_id", src.sourceId); set("source", src.source); }
   if (b.status && l.status === "lost") sets.push("lost_at = NULL", "lost_note = ''", "lost_reason_id = NULL");
   if (sets.length) await db.query(`UPDATE leads SET ${sets.join(", ")}, updated_at = now() WHERE id = $1`, vals);
+  if ("notes" in raw) await saveMentions(req, db, { lead_id: l.id }, "notes", b.notes, l.notes);
   if (b.status && b.status !== l.status) await audit(db, req, "lead.stage", "lead", l.id, { from: l.status, to: b.status });
   return { ok: true };
 }));
@@ -280,6 +271,7 @@ salesRouter.post("/leads/:id/calls", requireFeature("sales_crm"), h(async (req, 
   await db.query("INSERT INTO lead_calls (tenant_id, lead_id, caller_id, outcome, notes, next_follow_up_at, next_caller_id) VALUES ($1,$2,$3,$4,$5,$6,$7)", [
     req.tenant!.id, l.id, uid, b.outcome, b.notes, b.nextFollowUpAt ?? null, !ends && (b.nextFollowUpAt || next !== l.caller_id) ? next : null,
   ]);
+  await saveMentions(req, db, { lead_id: l.id }, won ? "won note" : "call notes", b.notes);
   const early = LEAD_EARLY_STAGES.includes(l.status) || l.status === "lost";
   const status = b.outcome === "converted" ? "converted" : b.outcome === "not_interested" ? "lost"
     : !early ? l.status : b.outcome === "follow_up" ? "follow_up" : "contacted";
@@ -321,6 +313,7 @@ salesRouter.post("/leads/:id/lost", requireFeature("sales_crm"), h(async (req, d
   const r = (await db.query("SELECT id, name FROM lost_reasons WHERE id = $1", [b.lostReasonId])).rows[0];
   if (!r) throw badRequest("Pick a reason from the list");
   await db.query("UPDATE leads SET status = 'lost', lost_reason_id = $2, lost_note = $3, lost_at = now(), updated_at = now() WHERE id = $1", [l.id, r.id, b.note]);
+  await saveMentions(req, db, { lead_id: l.id }, "lost note", b.note);
   await audit(db, req, "lead.lost", "lead", l.id, { reason: r.name, note: b.note });
   return { ok: true };
 }));
@@ -508,8 +501,10 @@ salesRouter.post("/clients/:id/enquiry", requireFeature("sales_crm"), requirePer
 /** Comments on a client or a lead: @mentions, replies and reactions, the same as on a project. */
 salesRouter.post("/clients/:id/comments", h(async (req, db) => {
   const id = uuid.parse(req.params.id);
-  if (!(await db.query("SELECT 1 FROM clients WHERE id = $1", [id])).rowCount) throw notFound("Client not found");
-  return saveComment(req, db, { client_id: id }, req.body);
+  return asInvited(req, db, { client_id: id }, async () => {
+    if (!(await db.query("SELECT 1 FROM clients WHERE id = $1", [id])).rowCount) throw notFound("Client not found");
+    return saveComment(req, db, { client_id: id }, req.body);
+  });
 }));
 salesRouter.post("/leads/:id/comments", requireFeature("sales_crm"), h(async (req, db) => {
   const id = uuid.parse(req.params.id);
@@ -579,6 +574,7 @@ salesRouter.post("/clients", requirePerm("clients.manage"), h(async (req, db) =>
   await keepNewAccount(db, c.id);
   if (b.accountManagerId) await setClientManager(db, req, c.id, b.accountManagerId);
   if (b.leadId) await linkLead(db, req, b.leadId, c.id);
+  await saveMentions(req, db, { client_id: c.id }, "notes", b.notes);
   await audit(db, req, "client.create", "client", c.id, { name: b.name });
   return c;
 }));
@@ -586,9 +582,11 @@ salesRouter.put("/clients/:id", requirePerm("clients.manage"), h(async (req, db)
   const raw = req.body ?? {};
   const b = clientInputSchema.partial().parse(raw);
   const id = uuid.parse(req.params.id);
+  let oldNotes = "";
   {
     const c = (await db.query("SELECT * FROM clients WHERE id = $1", [id])).rows[0];
     if (!c) throw notFound("Client not found");
+    oldNotes = c.notes;
     // Checked as the client would be after the change, only on the fields this request sends.
     const notReg = "taxNotRegistered" in raw ? !!b.taxNotRegistered : c.tax_not_registered;
     check(validateClient({
@@ -622,6 +620,7 @@ salesRouter.put("/clients/:id", requirePerm("clients.manage"), h(async (req, db)
     if (b.leadId) await linkLead(db, req, b.leadId, id);
   }
   if (b.accountManagerId !== undefined) await setClientManager(db, req, id, b.accountManagerId);
+  if ("notes" in raw) await saveMentions(req, db, { client_id: id }, "notes", b.notes, oldNotes);
   await audit(db, req, "client.update", "client", id, b);
   return { ok: true };
 }));

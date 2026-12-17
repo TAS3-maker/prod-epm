@@ -191,7 +191,7 @@ export function NewProject() {
       <div className="grid gap-4 sm:grid-cols-2">
         {isC && <Field label="Client" required error={E.clientId}><ClientPicker value={f.clientId || null} onChange={(x) => set({ clientId: x ?? "" })} /></Field>}
         <Field label="Project name" required error={E.name} className={isC ? "" : "sm:col-span-2"}><Input value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder={isC ? "e.g. Website redesign" : "e.g. TAS website, lookOn v2"} /></Field>
-        <Field label="Description" className="sm:col-span-2"><Textarea rows={5} value={f.description} onChange={(e) => set({ description: e.target.value })} placeholder="Scope, goals and what is delivered." /></Field>
+        <Field label="Description" className="sm:col-span-2"><Textarea mention rows={5} value={f.description} onChange={(e) => set({ description: e.target.value })} placeholder="Scope, goals and what is delivered." /></Field>
         {isC
           ? <Field label="Source" hint={prefill.data ? "Copied from the lead." : "Where this project came from. Not there? Type it and choose Add."}><SourcePicker value={f.sourceId} onChange={(x) => set({ sourceId: x, accountId: null })} placeholder="Choose…" /></Field>
           : <Field label="Activity tag" hint="Every hour on this project gets this tag."><Combobox value={f.internalTag} clearable={false} onChange={(x) => set({ internalTag: x ?? "In-House" })} onCreate={async (n) => n} options={[...new Set(["In-House", "Product-Lab", f.internalTag])].map((t) => ({ value: t, label: t }))} /></Field>}

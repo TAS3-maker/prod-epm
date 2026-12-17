@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { Bold, Code, Eye, Heading2, Italic, Link2, List, ListOrdered, Pencil, Quote, Strikethrough } from "lucide-react";
+import { useMentionable, useMentionPicker } from "./Mentions";
 
 /**
  * Text areas with a small formatting bar: bold, italic, strike, heading, bullet and numbered lists, quote, code and links,
@@ -8,9 +9,13 @@ import { Bold, Code, Eye, Heading2, Italic, Link2, List, ListOrdered, Pencil, Qu
  */
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
-type Props = TextareaHTMLAttributes<HTMLTextAreaElement> & { inputClassName?: string };
+type Props = TextareaHTMLAttributes<HTMLTextAreaElement> & {
+  inputClassName?: string;
+  /** Typing @ offers people to mention: true for everyone, or a project id to list its team first. The server must put them in the Inbox (saveMentions). */
+  mention?: boolean | string;
+};
 
-export const RichEditor = forwardRef<HTMLTextAreaElement, Props>(function RichEditor({ className, inputClassName, value, onChange, disabled, rows, ...p }, ref) {
+export const RichEditor = forwardRef<HTMLTextAreaElement, Props>(function RichEditor({ className, inputClassName, value, onChange, disabled, rows, mention, ...p }, ref) {
   const ta = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref, () => ta.current!);
   const [preview, setPreview] = useState(false);
@@ -19,6 +24,7 @@ export const RichEditor = forwardRef<HTMLTextAreaElement, Props>(function RichEd
     onChange?.({ target: { value: next }, currentTarget: { value: next } } as any);
     requestAnimationFrame(() => { const el = ta.current; if (el) { el.focus(); el.setSelectionRange(selStart, selEnd); } });
   };
+  const tag = useMentionPicker(ta, { projectId: typeof mention === "string" ? mention : null, enabled: !!mention && !disabled, onText: (v) => onChange?.({ target: { value: v }, currentTarget: { value: v } } as any) });
   /** Wrap the selection, e.g. **bold**; with nothing selected, insert the markers around a placeholder. */
   const wrap = (before: string, after = before, placeholder = "text") => {
     const el = ta.current; if (!el) return;
@@ -46,6 +52,7 @@ export const RichEditor = forwardRef<HTMLTextAreaElement, Props>(function RichEd
   };
   // Continue lists when pressing Enter inside one; keyboard shortcuts for bold, italic and link.
   const onKeyDown = (ev: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mention && tag.onKey(ev)) return;
     p.onKeyDown?.(ev);
     if (ev.defaultPrevented) return;
     const mod = ev.metaKey || ev.ctrlKey;
@@ -86,9 +93,12 @@ export const RichEditor = forwardRef<HTMLTextAreaElement, Props>(function RichEd
       {preview ? (
         <div className="min-h-24 px-3 py-2 text-[13.5px]">{text.trim() ? <RichText text={text} /> : <p className="text-[var(--muted)]">Nothing to preview yet.</p>}</div>
       ) : (
-        <textarea ref={ta} value={value} onChange={onChange} disabled={disabled} rows={rows ?? 4} {...p} onKeyDown={onKeyDown}
+        <textarea ref={ta} value={value} disabled={disabled} rows={rows ?? 4} {...p} onKeyDown={onKeyDown}
+          onChange={(e) => { onChange?.(e); if (mention) requestAnimationFrame(tag.look); }}
+          onClick={(e) => { p.onClick?.(e); if (mention) tag.look(); }} onBlur={(e) => { p.onBlur?.(e); if (mention) tag.close(); }}
           className={cx("block w-full resize-y bg-transparent px-3 py-2 text-[13.5px] leading-relaxed outline-none placeholder:text-[var(--muted)]/70", inputClassName)} />
       )}
+      {tag.popup}
     </div>
   );
 });
@@ -160,6 +170,11 @@ export function RichText({ text, className, mentions }: { text: string; classNam
     html = html.split(`@${e}`).join(`<span class="mention">@${e}</span>`);
   }
   return <div className={cx("rich-text break-words leading-relaxed", className)} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+/** Text that can tag people, with their names shown as coloured tags. */
+export function TaggedText({ text, className, projectId }: { text: string; className?: string; projectId?: string | null }) {
+  const people = useMentionable(projectId, text.includes("@"));
+  return <RichText text={text} className={className} mentions={(people.data ?? []).map((x) => x.name)} />;
 }
 /** The same text without formatting marks, for one-line places (table cells, notifications). */
 export const plainText = (s: string | null | undefined) =>
