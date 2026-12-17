@@ -2,7 +2,7 @@ import { ActivityLog } from "../components/ActivityLog";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, Building2, CalendarClock, CalendarDays, Check, Factory, Flag, Globe, Link2, Mail, MapPin, Package, Pencil, Phone, PhoneCall, Plus, ShieldCheck, Tag, Trophy, Upload, User, UserPlus, Wallet, X } from "lucide-react";
+import { ArrowLeftRight, Building2, CalendarClock, CalendarDays, Check, ChevronDown, Factory, Flag, Globe, Link2, Mail, MapPin, Package, Pencil, Phone, PhoneCall, Plus, ShieldCheck, Tag, Trophy, Upload, User, UserPlus, Wallet, X } from "lucide-react";
 import { ImportModal } from "./People";
 import { Avatar } from "../components/Avatar";
 import { Board } from "../components/Board";
@@ -149,8 +149,27 @@ const draftOf = (l: any, cur: string): LeadDraft => ({
   priority: l?.priority ?? "normal", consent: !!l?.consent, notes: l?.notes ?? "",
 });
 
+/** One of the two big choices at the top of the lead form. */
+function ClientChoice({ checked, onPick, icon, title, sub }: { checked: boolean; onPick: () => void; icon: ReactNode; title: string; sub: string }) {
+  return (
+    <label className={cx("flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--brand)]/40",
+      checked ? "border-[var(--brand)] bg-[var(--brand)]/[.05] dark:border-[var(--accent)]" : "border-[var(--line)] hover:border-[var(--brand)]/40")}>
+      <input type="radio" name="lead-client" className="sr-only" checked={checked} onChange={onPick} />
+      <span className={cx("grid size-9 shrink-0 place-items-center rounded-lg [&_svg]:size-[18px]", checked ? "bg-[var(--brand)] text-white" : "bg-[var(--bg)] text-[var(--muted)]")}>{icon}</span>
+      <span className="min-w-0"><span className="block text-[13.5px] font-semibold">{title}</span><span className="block text-[12.5px] text-[var(--muted)]">{sub}</span></span>
+    </label>
+  );
+}
+/** A titled group of fields in the lead form. */
+const FormPart = ({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) => (
+  <section className="grid grid-cols-[minmax(0,1fr)] gap-3">
+    <div><h3 className="text-[14px] font-bold">{title}</h3>{sub && <p className="text-[12.5px] text-[var(--muted)]">{sub}</p>}</div>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">{children}</div>
+  </section>
+);
+
 /**
- * New lead or edit. Only three things are required: a name, one contact detail and the source. Before a new lead is
+ * New lead or edit. Only three things are required: a name or company, one contact detail and the source; the footer says what is missing. Before a new lead is
  * saved, eszy looks for the same email, phone or company and offers to add the enquiry to what already exists.
  */
 function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void; lead?: any }) {
@@ -167,8 +186,10 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
   const [busy, setBusy] = useState(false);
   const v = f ?? draftOf(lead, cur);
   const set = (p: Partial<LeadDraft>) => { setF({ ...v, ...p }); setDups(null); };
-  const close = () => { setF(null); setDups(null); setErr(null); setTried(false); onClose(); };
+  const close = () => { setF(null); setDups(null); setErr(null); setTried(false); setMore(false); setEditContact(false); onClose(); };
   const [tried, setTried] = useState(false);
+  const [more, setMore] = useState(false);
+  const [editContact, setEditContact] = useState(false);
   const hidden = !!lead?.contact_hidden; // phone and email are for sales: not shown, not changed
   // New or existing client, until the lead is won (then the client is set on the lead's page).
   const canPick = can("clients.view", "projects.view_all", "clients.manage") && !["converted", "onboarded"].includes(lead?.status);
@@ -185,6 +206,16 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
   if (hidden) { delete checks.email; delete checks.phone; }
   const fe: Record<string, string[] | undefined> = { ...((err as any)?.fields ?? (err as any)?.body?.error?.fields ?? {}), ...(tried ? asFieldErrors(checks) : {}) };
   const { existing: _, clientId, ...fields } = v;
+  // Less used fields stay closed until opened, or until one of them needs fixing.
+  const filled = ([["country", v.country], ["website", v.website], ["industry", v.industryId], ["source detail", v.sourceDetail], ["profile link", v.externalRef], ["consent", v.consent]] as const).filter(([, x]) => x).map(([n]) => n);
+  const moreOpen = more || !!fe.website;
+  const folded = canPick && v.existing && !!v.clientId && !editContact && !["contactName", "company", "email", "phone"].some((k) => fe[k]);
+  const missing = [checks.clientId && "client", !checks.clientId && checks.contactName && !v.contactName.trim() && "name or company", !checks.clientId && checks.email && !v.email.trim() && "email or phone", checks.sourceId && "source"].filter(Boolean) as string[];
+  const setKind = (existing: boolean) => {
+    if (existing === v.existing) return;
+    setEditContact(false);
+    set({ existing, clientId: null, ...(!lead && v.clientId ? { contactName: "", company: "", email: "", phone: "", country: "", website: "" } : {}) });
+  };
   const body = () => ({ ...fields, ...(canPick ? { clientId: v.existing ? clientId : null } : {}), country: v.country, budgetCurrency: v.budgetCurrency === cur ? "" : v.budgetCurrency });
   const enquiry = { contactName: v.contactName, company: v.company, email: v.email, phone: v.phone, notes: v.notes };
   const done = () => { qc.invalidateQueries({ queryKey: ["leads"] }); close(); };
@@ -219,8 +250,8 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
 
   return (
     <Modal open={open} onClose={close} title={lead ? "Edit lead" : "New lead"} wide
-      footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button busy={busy} onClick={() => save(false)}>{lead ? "Save" : "Save lead"}</Button></>}>
-      <div className="grid gap-5">
+      footer={<>{missing.length > 0 && <span className="mr-auto hidden self-center text-[12.5px] text-[var(--muted)] sm:block">Still needed: {missing.join(", ")}</span>}<Button variant="secondary" onClick={close}>Cancel</Button><Button busy={busy} onClick={() => save(false)}>{lead ? "Save" : "Save lead"}</Button></>}>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
         {dups && (
           <div ref={dupRef} className="scroll-mt-4 rounded-xl border border-[#f0c36d]/70 bg-[#fff7e6] p-4 text-[13.5px] text-[#5c3a00] dark:bg-[#7a4b00]/20 dark:text-[#f5d08a]">
             <b>This looks like someone you already have.</b> Add the enquiry to the existing record instead of creating a second one.
@@ -244,48 +275,76 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
             <Button className="mt-3" size="sm" variant="ghost" busy={busy} onClick={() => save(true)}>It's different, save as a new lead</Button>
           </div>
         )}
-        {!lead && <p className="text-[13px] text-[var(--muted)]">Only three things are required: a name, one contact detail and the source.</p>}
         {canPick && (
-          <section className="grid gap-4 sm:grid-cols-2">
-            <Field label="Who is it from?" hint={v.existing ? "Once it's won, the project is created under this client." : "Once it's won, you create the client and then the project."}>
-              <Segmented<"new" | "existing"> value={v.existing ? "existing" : "new"} onChange={(x) => x !== (v.existing ? "existing" : "new") && set({ existing: x === "existing", clientId: null, ...(!lead && v.clientId ? { contactName: "", company: "", email: "", phone: "", country: "", website: "" } : {}) })} options={[{ id: "new", label: "New client" }, { id: "existing", label: "Existing client" }]} />
-            </Field>
+          <div className="grid gap-4">
+            <div role="radiogroup" aria-label="Who is the lead from?" className="grid gap-3 sm:grid-cols-2">
+              <ClientChoice checked={!v.existing} onPick={() => setKind(false)} icon={<UserPlus />} title="New client" sub="Create the client once it's won" />
+              <ClientChoice checked={v.existing} onPick={() => setKind(true)} icon={<Building2 />} title="Existing client" sub="The project goes under this client" />
+            </div>
             {v.existing && (
               <Field label="Client" required error={fe.clientId?.[0]}>
                 <Combobox value={v.clientId} onChange={pickClient} clearable={false} placeholder="Choose a client" searchPlaceholder="Search clients"
                   options={(clients.data ?? []).map((c: any) => ({ value: c.id, label: c.name, sub: [c.company !== c.name && c.company, countryName(c.country)].filter(Boolean).join(" · ") }))} />
               </Field>
             )}
-          </section>
+          </div>
         )}
-        <section className="grid gap-4 sm:grid-cols-2">
-          <Field label="Contact name" required error={fe.contactName?.[0]}><Input value={v.contactName} onChange={(e) => set({ contactName: e.target.value })} placeholder="Full name" /></Field>
-          <Field label="Company" error={fe.company?.[0]}><Input value={v.company} onChange={(e) => set({ company: e.target.value })} /></Field>
-          {hidden ? <p className="self-center text-[13px] text-[var(--muted)] sm:col-span-2">The email and phone number are visible to sales only.</p> : <>
-          <Field label="Email" required={!v.existing} error={fe.email?.[0]} hint={v.existing ? undefined : "An email or a phone number is required."}><Input type="email" value={v.email} onChange={(e) => set({ email: e.target.value })} /></Field>
-          <Field label="Phone with country code" error={fe.phone?.[0]}><Input value={v.phone} onChange={(e) => set({ phone: e.target.value })} placeholder="+44 20 7946 0000" /></Field>
-          </>}
-          <Field label="Source" required error={fe.sourceId?.[0]} hint="Leads and projects share this list. Not there? Type it and choose Add."><SourcePicker value={v.sourceId} onChange={(x) => set({ sourceId: x })} /></Field>
-          <Field label="Source detail"><Input value={v.sourceDetail} onChange={(e) => set({ sourceDetail: e.target.value })} placeholder="Campaign, job post or who referred them" /></Field>
-          <Field label="Direction"><Choose value={v.direction} onChange={(x) => set({ direction: x })} options={[["inbound", "Inbound: they contacted us"], ["outbound", "Outbound: we reached out"]]} /></Field>
-          <Field label="ID or profile link" hint="On the platform it came from, e.g. the Upwork job or LinkedIn profile."><Input value={v.externalRef} onChange={(e) => set({ externalRef: e.target.value })} /></Field>
-        </section>
-        <section className="grid gap-4 sm:grid-cols-2">
-          <h3 className="text-[13px] font-bold text-[var(--muted)] sm:col-span-2">What they want</h3>
-          <Field label="Country" hint="Sets the budget currency."><CountrySelect allowEmpty value={v.country} onChange={(c) => set({ country: c, ...(!lead && countryCurrency(c) && !v.estimatedValueMinor ? { budgetCurrency: countryCurrency(c)! } : {}) })} /></Field>
-          <Field label="Website" error={fe.website?.[0]}><Input value={v.website} onChange={(e) => set({ website: e.target.value })} placeholder="company.com" /></Field>
-          <Field label="Industry"><IndustryPicker value={v.industryId} onChange={(x) => set({ industryId: x })} /></Field>
-          <Field label="Services interested in"><ServicePicker value={v.serviceIds} onChange={(x) => set({ serviceIds: x })} /></Field>
+        {folded ? (
+          // Already on file: one line, opened only to change something for this lead.
+          <div className="flex items-center gap-3 rounded-xl border border-[var(--line)] bg-[var(--bg)]/60 px-3.5 py-3">
+            <Avatar id={v.clientId!} name={v.contactName || v.company} size={34} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13.5px] font-semibold">{[v.contactName, v.company !== v.contactName && v.company].filter(Boolean).join(" · ")}</p>
+              <p className="truncate text-[12.5px] text-[var(--muted)]">{hidden ? "Email and phone are visible to sales only" : [v.email, v.phone].filter(Boolean).join(" · ") || "No email or phone on file"}</p>
+            </div>
+            <Button size="sm" variant="ghost" onClick={() => setEditContact(true)}><Pencil />Change</Button>
+          </div>
+        ) : !(canPick && v.existing && !v.clientId) && (
+          <FormPart title="Contact" sub={v.existing ? "Changes here are for this lead only." : "A name or company, and an email or phone number."}>
+            <Field label="Contact name" error={fe.contactName?.[0]}><Input value={v.contactName} onChange={(e) => set({ contactName: e.target.value })} placeholder="Full name" autoComplete="off" /></Field>
+            <Field label="Company" error={fe.company?.[0]}><Input value={v.company} onChange={(e) => set({ company: e.target.value })} placeholder="Company name" autoComplete="off" /></Field>
+            {hidden ? <p className="text-[13px] text-[var(--muted)] sm:col-span-2">The email and phone number are visible to sales only.</p> : <>
+              <Field label="Email" error={fe.email?.[0]}><Input type="email" value={v.email} onChange={(e) => set({ email: e.target.value })} placeholder="name@company.com" autoComplete="off" /></Field>
+              <Field label="Phone" error={fe.phone?.[0]} info="Start with the country code, e.g. +44 for the UK."><Input type="tel" value={v.phone} onChange={(e) => set({ phone: e.target.value })} placeholder="+44 20 7946 0000" autoComplete="off" /></Field>
+            </>}
+          </FormPart>
+        )}
+        <FormPart title="The lead">
+          <Field label="Source" required error={fe.sourceId?.[0]} info="Where it came from. Not in the list? Type it and choose Add."><SourcePicker value={v.sourceId} onChange={(x) => set({ sourceId: x })} /></Field>
+          <Field label="Who made contact?">
+            <Segmented value={v.direction} onChange={(x) => set({ direction: x })} options={[{ id: "inbound", label: "They did" }, { id: "outbound", label: "We did" }]} />
+          </Field>
+          <Field label="Services"><ServicePicker value={v.serviceIds} onChange={(x) => set({ serviceIds: x })} /></Field>
           <Field label="Budget" error={fe.estimatedValueMinor?.[0]}>
             <div className="grid grid-cols-[minmax(0,1fr)_110px] gap-2">
               <MoneyInput currency={v.budgetCurrency} value={v.estimatedValueMinor} onChange={(m) => set({ estimatedValueMinor: m })} />
               <CurrencyPicker aria-label="Budget currency" value={v.budgetCurrency} onChange={(c) => set({ budgetCurrency: c })} />
             </div>
           </Field>
-          <Field label="Priority"><Choose value={v.priority} onChange={(x) => set({ priority: x })} options={[["high", "High"], ["normal", "Normal"], ["low", "Low"]]} /></Field>
-          <Field label="Title" error={fe.title?.[0]} hint="A short name for the opportunity. Left empty: “Company · Service”."><Input value={v.title} onChange={(e) => set({ title: e.target.value })} placeholder="e.g. Shopify store rebuild" /></Field>
+          <Field label="Title" error={fe.title?.[0]} info="A short name for the lead. Left empty, it's made from the company and service."><Input value={v.title} onChange={(e) => set({ title: e.target.value })} placeholder="e.g. Shopify store rebuild" /></Field>
+          <Field label="Priority">
+            <Segmented value={v.priority} onChange={(x) => set({ priority: x })} options={[{ id: "low", label: "Low" }, { id: "normal", label: "Normal" }, { id: "high", label: "High" }]} />
+          </Field>
           <Field label="Notes" className="sm:col-span-2"><Textarea value={v.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
-          <div className="sm:col-span-2"><Checkbox label="Consent to contact given" hint="The date is saved with it (GDPR)." checked={v.consent} onChange={(x) => set({ consent: x })} /></div>
+        </FormPart>
+        <section className="rounded-xl border border-[var(--line)]">
+          <button type="button" aria-expanded={moreOpen} onClick={() => setMore(!moreOpen)} className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left hover:bg-black/[.02] dark:hover:bg-white/[.03]">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13.5px] font-semibold">More details</span>
+              <span className="block truncate text-[12.5px] text-[var(--muted)]">{filled.length ? `Filled in: ${filled.join(", ")}` : "Country, website, industry, source detail, profile link, consent"}</span>
+            </span>
+            <ChevronDown className={cx("size-4 shrink-0 text-[var(--muted)] transition-transform", moreOpen && "rotate-180")} />
+          </button>
+          {moreOpen && (
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 border-t border-[var(--line)] p-4 sm:grid-cols-2">
+              <Field label="Country" info="Also sets the budget currency."><CountrySelect allowEmpty value={v.country} onChange={(c) => set({ country: c, ...(!lead && countryCurrency(c) && !v.estimatedValueMinor ? { budgetCurrency: countryCurrency(c)! } : {}) })} /></Field>
+              <Field label="Website" error={fe.website?.[0]}><Input value={v.website} onChange={(e) => set({ website: e.target.value })} placeholder="company.com" /></Field>
+              <Field label="Industry"><IndustryPicker value={v.industryId} onChange={(x) => set({ industryId: x })} /></Field>
+              <Field label="Source detail"><Input value={v.sourceDetail} onChange={(e) => set({ sourceDetail: e.target.value })} placeholder="Campaign, job post or who referred them" /></Field>
+              <Field label="ID or profile link" className="sm:col-span-2"><Input value={v.externalRef} onChange={(e) => set({ externalRef: e.target.value })} placeholder="e.g. the Upwork job or LinkedIn profile" /></Field>
+              <div className="sm:col-span-2"><Checkbox label="Consent to contact given" hint="The date is saved with it (GDPR)." checked={v.consent} onChange={(x) => set({ consent: x })} /></div>
+            </div>
+          )}
         </section>
         <ErrorNote error={err} />
       </div>
