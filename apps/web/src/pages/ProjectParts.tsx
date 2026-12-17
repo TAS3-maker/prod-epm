@@ -15,7 +15,7 @@ import { Avatar } from "../components/Avatar";
 import { Board, STAGE_TONES } from "../components/Board";
 import { toneFor } from "../lib/colors";
 import { AboutPicker, MentionBox, Reactions, useMentionable } from "../components/Comments";
-import { ANY_RANGE, Button, Card, Combobox, DateRange, Empty, ErrorNote, Field, Input, Modal, MultiSelect, Pill, Segmented, Select, Spinner, Textarea, cx, fmtDate, hrs, useConfirm, useToast, RichText, type Range } from "../components/ui";
+import { ANY_RANGE, Button, Card, Combobox, DateRange, Empty, ErrorNote, Field, Input, Modal, MultiSelect, Pill, Segmented, Select, Spinner, Textarea, cx, fmtDate, hrs, useConfirm, useToast, RichText, TaggedText, type Range } from "../components/ui";
 
 // ------------------------------------------------------------------------------------------------ people cards
 type Role = "pm" | "tl" | "member";
@@ -175,7 +175,7 @@ export function ProjectDescription({ project: p, onChange, canEdit }: { project:
       actions={canEdit && !edit ? <Button size="sm" variant="secondary" onClick={() => { setV(htmlToMd(p.description)); setEdit(true); }}><Pencil />Edit</Button> : undefined}>
       {edit ? (
         <div className="grid gap-3">
-          <RichEditor value={v} onChange={(e) => setV(e.target.value)} rows={12} placeholder={template} autoFocus />
+          <RichEditor mention={p.id} value={v} onChange={(e) => setV(e.target.value)} rows={12} placeholder={template} autoFocus />
           <p className="text-[12.5px] text-[var(--muted)]">Use the bar for bold, headings, lists and links (or Ctrl+B, Ctrl+I, Ctrl+K). Links you paste become clickable.</p>
           {!v && <div><Button size="sm" variant="ghost" onClick={() => setV(template)}>Use the hiring details template</Button></div>}
           <ErrorNote error={act.err} />
@@ -184,7 +184,7 @@ export function ProjectDescription({ project: p, onChange, canEdit }: { project:
             <Button variant="secondary" onClick={() => setEdit(false)}>Cancel</Button>
           </div>
         </div>
-      ) : p.description ? <RichText text={p.description} /> : (
+      ) : p.description ? <TaggedText text={p.description} projectId={p.id} /> : (
         <Empty icon={<FileText />} title="No description yet"
           action={canEdit ? <Button size="sm" onClick={() => { setV(template); setEdit(true); }}><Plus />Add description</Button> : undefined}>
           {canEdit ? "Add how the client hired you, who took the call, the estimate and the links the team needs." : "The PM hasn't added one yet."}
@@ -441,7 +441,7 @@ function Headline({ a, taskView }: { a: any; taskView?: boolean }) {
 }
 function Body({ a, compact, taskView, names }: { a: any; compact?: boolean; taskView?: boolean; names?: string[] }) {
   if (a.kind === "comment") return <RichText className="mt-1" text={a.body} mentions={names} />;
-  if (a.kind === "call") return a.body ? <RichText className="mt-1 rounded-lg border-l-2 border-[#2a5db0]/30 bg-[var(--bg)]/70 px-3 py-1.5" text={a.body} /> : null;
+  if (a.kind === "call") return a.body ? <RichText className="mt-1 rounded-lg border-l-2 border-[#2a5db0]/30 bg-[var(--bg)]/70 px-3 py-1.5" text={a.body} mentions={names} /> : null;
   if (a.kind === "sheet" && a.action === "submitted" && a.entries?.length) {
     const list = compact ? a.entries.slice(0, 2) : a.entries;
     return (

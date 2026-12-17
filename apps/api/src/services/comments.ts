@@ -2,12 +2,14 @@ import { z } from "zod";
 import { can, userId } from "../lib/context.ts";
 import { forbidden, notFound } from "../lib/errors.ts";
 import { notify } from "../lib/audit.ts";
+import { wholeCompany } from "../lib/accounts.ts";
+import { masked } from "../lib/contacts.ts";
+import { mentionsIn, taggable, type Target } from "./mentions.ts";
 
 /**
  * Comments are the same on projects, clients and leads: @mentions, one level of replies, emoji reactions and the
  * Inbox. This file holds the parts they share, so a comment on a lead behaves exactly like one on a project.
  */
-export type Target = { project_id?: string; client_id?: string; lead_id?: string };
 const uuid = z.string().uuid();
 export const commentInput = z.object({ body: z.string().min(1).max(5000), taskId: uuid.nullable().optional(), parentId: uuid.nullable().optional(), mentionIds: z.array(uuid).max(50).optional() });
 
@@ -17,6 +19,19 @@ export const REACTIONS_SQL = `(SELECT coalesce(json_agg(json_build_object('emoji
 /** Was this person tagged or replied to anywhere in the thread? Then they may read and answer it. */
 export async function invitedTo(req: any, db: any, rootId: string) {
   return !!(await db.query("SELECT 1 FROM inbox_items i JOIN comments x ON x.id = i.comment_id WHERE i.user_id = $1 AND (x.id = $2 OR x.parent_id = $2) LIMIT 1", [userId(req), rootId])).rowCount;
+}
+
+/** Was this person tagged in a text of this record (its notes, a description, a call)? Then they may answer with a comment. */
+async function invitedOn(req: any, db: any, t: Target) {
+  return !!(await db.query("SELECT 1 FROM inbox_items WHERE user_id = $1 AND (project_id = $2 OR client_id = $3 OR lead_id = $4) LIMIT 1", [userId(req), t.project_id ?? null, t.client_id ?? null, t.lead_id ?? null])).rowCount;
+}
+/** An Account Manager tagged on a record outside their accounts can answer there, like anyone else who is tagged. */
+export async function asInvited<T>(req: any, db: any, t: Target, fn: () => Promise<T>): Promise<T> {
+  if (!req.user.accountLimited) return fn();
+  const on = await wholeCompany(db, async () => (await invitedOn(req, db, t)) || !!(await db.query(
+    "SELECT 1 FROM inbox_items i JOIN comments x ON x.id = i.comment_id WHERE i.user_id = $1 AND (x.project_id = $2 OR x.client_id = $3 OR x.lead_id = $4) LIMIT 1",
+    [userId(req), t.project_id ?? null, t.client_id ?? null, t.lead_id ?? null])).rowCount);
+  return on ? wholeCompany(db, fn) : fn();
 }
 
 /** Whether the person can see what a comment is attached to: the project, the client, or the lead. */
@@ -70,12 +85,10 @@ export async function saveComment(req: any, db: any, t: Target, raw: unknown) {
     if (parent.parent_id) parent = (await db.query("SELECT * FROM comments WHERE id = $1", [parent.parent_id])).rows[0]; // one level of replies
     taskId = parent.task_id;
   }
-  if (!(parent && (await invitedTo(req, db, parent.id))) && !(await canSee(req, db, t))) throw forbidden();
-  const users = (await db.query("SELECT id, name FROM users WHERE status = 'active'")).rows as { id: string; name: string }[];
-  const text = b.body.toLowerCase();
-  const known = new Set(users.map((u) => u.id));
-  const typed = users.filter((u) => u.name && text.includes(`@${u.name.toLowerCase()}`)).map((u) => u.id);
-  const mentioned = [...new Set([...(b.mentionIds ?? []).filter((x) => known.has(x) && text.includes("@")), ...typed])].filter((x) => x !== me);
+  if (!(parent && (await invitedTo(req, db, parent.id))) && !(await canSee(req, db, t)) && !(await invitedOn(req, db, t))) throw forbidden();
+  // Names in a quoted message were tagged when it was written, not by this reply.
+  const own = b.body.split("\n").filter((x) => !x.startsWith(">")).join("\n");
+  const mentioned = mentionsIn(await taggable(db), own, b.mentionIds);
   const c = (await db.query(
     "INSERT INTO comments (tenant_id, project_id, task_id, client_id, lead_id, parent_id, body, created_by, mentions) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",
     [req.tenant!.id, t.project_id ?? null, taskId, t.client_id ?? null, t.lead_id ?? null, parent?.id ?? null, b.body, me, mentioned])).rows[0];
@@ -83,16 +96,17 @@ export async function saveComment(req: any, db: any, t: Target, raw: unknown) {
   const { place, assignee } = await placeOf(db, t, taskId);
   const link = `/inbox?c=${c.id}`;
   const add = async (ids: string[], kind: "mention" | "reply" | "assigned") => {
-    const fresh = [...new Set(ids)].filter((x) => x && x !== me);
+    // A reply or comment of your own isn't news to you; tagging yourself is a reminder you asked for.
+    const fresh = [...new Set(ids)].filter((x) => x && (x !== me || kind === "mention"));
     for (const u of fresh) await db.query("INSERT INTO inbox_items (tenant_id, user_id, kind, comment_id) VALUES ($1,$2,$3,$4) ON CONFLICT (user_id, comment_id) DO NOTHING", [req.tenant!.id, u, kind, c.id]);
     return fresh;
   };
   const m = await add(mentioned, "mention");
-  await notify(db, m, { kind: "comment.mention", title: `${req.user!.name} mentioned you on ${place}`, body: b.body.slice(0, 200), link });
+  await notify(db, m.filter((x) => x !== me), { kind: "comment.mention", title: `${req.user!.name} mentioned you on ${place}`, body: (t.lead_id ? masked(b.body) : b.body).slice(0, 200), link });
   if (parent) {
     const thread = (await db.query("SELECT DISTINCT created_by FROM comments WHERE (id = $1 OR parent_id = $1) AND created_by IS NOT NULL", [parent.id])).rows.map((r: any) => r.created_by);
     const r = await add(thread.filter((x: string) => !m.includes(x)), "reply");
-    await notify(db, r, { kind: "comment.reply", title: `${req.user!.name} replied on ${place}`, body: b.body.slice(0, 200), link });
+    await notify(db, r, { kind: "comment.reply", title: `${req.user!.name} replied on ${place}`, body: (t.lead_id ? masked(b.body) : b.body).slice(0, 200), link });
   }
   if (assignee && !m.includes(assignee)) await add([assignee], "assigned");
   return c;

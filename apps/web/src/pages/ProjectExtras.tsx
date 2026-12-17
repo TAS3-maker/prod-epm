@@ -6,7 +6,7 @@ import { del, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
 import { AccountPicker, ChannelPicker, SourcePicker } from "../components/Masters";
 import { ProjectActivityFeed } from "./ProjectParts";
-import { Choose, Button, Card, Checkbox, ErrorNote, Field, Input, Pill, Table, Textarea, cx, fmtDate, useToast, RichText } from "../components/ui";
+import { Choose, Button, Card, Checkbox, ErrorNote, Field, Input, Pill, Table, Textarea, cx, fmtDate, useToast, TaggedText } from "../components/ui";
 
 
 /** The activity timeline (sheets, approvals, comments, changes) next to the project notes (pinned first). */
@@ -27,7 +27,7 @@ export function ProjectActivity({ project, notesOnly = false }: { project: any; 
       <div className={notesOnly ? "" : "xl:sticky xl:top-20"}><Card title="Notes" sub="Logins, decisions and client preferences. Pinned notes stay at the top.">
         <div className="mb-4 grid gap-2">
           <Input placeholder="Title" value={note.title} onChange={(e) => setNote({ ...note, title: e.target.value })} />
-          <Textarea placeholder="Logins, decisions, client preferences…" value={note.body} onChange={(e) => setNote({ ...note, body: e.target.value })} />
+          <Textarea mention={project.id} placeholder="Logins, decisions, client preferences…" value={note.body} onChange={(e) => setNote({ ...note, body: e.target.value })} />
           <div className="flex items-center justify-between"><Checkbox label="Pin to top" checked={note.pinned} onChange={(v) => setNote({ ...note, pinned: v })} />
             <Button size="sm" disabled={!note.title} onClick={async () => { await post(`/projects/${project.id}/notes`, note); setNote({ title: "", body: "", pinned: false }); refresh(); }}>Add note</Button></div>
         </div>
@@ -41,7 +41,7 @@ export function ProjectActivity({ project, notesOnly = false }: { project: any; 
                   {(n.created_by === me!.user.id || can("projects.manage")) && <button aria-label="Delete note" onClick={async () => { await del(`/notes/${n.id}`); refresh(); }}><Trash2 className="size-3.5" /></button>}
                 </span>
               </div>
-              {n.body && <RichText className="mt-1 text-[13.5px]" text={n.body} />}
+              {n.body && <TaggedText className="mt-1 text-[13.5px]" text={n.body} projectId={project.id} />}
               <div className="mt-1 text-[12px] text-[var(--muted)]">{n.author} · {new Date(n.updated_at).toLocaleDateString()}</div>
             </li>
           ))}

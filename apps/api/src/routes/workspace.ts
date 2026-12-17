@@ -9,7 +9,10 @@ import { getSettings } from "../lib/settings.ts";
 import { addDays, periodBounds, todayIn } from "../lib/dates.ts";
 import { approverFor } from "../services/time.ts";
 import { ALERT_EVENTS } from "../lib/alerts.ts";
-import { REACTIONS_SQL, requireThread, saveComment, withItemReactions } from "../services/comments.ts";
+import { wholeCompany } from "../lib/accounts.ts";
+import { masked, seesContact } from "../lib/contacts.ts";
+import { saveMentions } from "../services/mentions.ts";
+import { asInvited, invitedTo, REACTIONS_SQL, requireThread, saveComment, withItemReactions } from "../services/comments.ts";
 
 /** Features carried over from the current EPM: departments, lists, project notes and activity, standups, calendar, accessories, profiles, charts. */
 export const workspaceRouter = Router();
@@ -166,6 +169,7 @@ workspaceRouter.post("/projects/:id/notes", h(async (req, db) => {
   const p = await projectVisible(req, db, uuid.parse(req.params.id));
   const b = noteSchema.parse(req.body);
   const n = (await db.query("INSERT INTO project_notes (tenant_id, project_id, title, body, pinned, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *", [req.tenant!.id, p.id, b.title, b.body, b.pinned, userId(req)])).rows[0];
+  await saveMentions(req, db, { project_id: p.id }, "project notes", b.body);
   await audit(db, req, "note.create", "project", p.id, { title: b.title });
   return n;
 }));
@@ -175,6 +179,7 @@ workspaceRouter.put("/notes/:id", h(async (req, db) => {
   if (n.created_by !== userId(req) && !can(req, "projects.manage")) throw forbidden();
   const b = noteSchema.partial().parse(req.body);
   await db.query("UPDATE project_notes SET title = coalesce($2,title), body = coalesce($3,body), pinned = coalesce($4,pinned), updated_at = now() WHERE id = $1", [n.id, b.title ?? null, b.body ?? null, b.pinned ?? null]);
+  if (b.body !== undefined) await saveMentions(req, db, { project_id: n.project_id }, "project notes", b.body, n.body);
   return { ok: true };
 }));
 workspaceRouter.delete("/notes/:id", h(async (req, db) => {
@@ -188,12 +193,13 @@ workspaceRouter.delete("/notes/:id", h(async (req, db) => {
 /** People who can be @mentioned on a project: its team first, then everyone else who's active. */
 workspaceRouter.get("/projects/:id/mentionable", h(async (req, db) => {
   const pid = uuid.parse(req.params.id);
-  const tagged = (await db.query("SELECT 1 FROM inbox_items i JOIN comments x ON x.id = i.comment_id WHERE i.user_id = $1 AND x.project_id = $2 LIMIT 1", [userId(req), pid])).rowCount;
-  const p = tagged ? (await db.query("SELECT * FROM projects WHERE id = $1", [pid])).rows[0] : await projectVisible(req, db, pid);
+  const tagged = await wholeCompany(db, async () => (await db.query(
+    `SELECT p.id, p.pm_user_id FROM projects p WHERE p.id = $2 AND EXISTS (SELECT 1 FROM inbox_items i LEFT JOIN comments x ON x.id = i.comment_id WHERE i.user_id = $1 AND coalesce(x.project_id, i.project_id) = p.id)`, [userId(req), pid])).rows[0]);
+  const p = tagged ?? await projectVisible(req, db, pid);
   return (await db.query(
     `SELECT u.id, u.name, u.has_photo, u.designation,
        (EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = $1 AND m.user_id = u.id) OR u.id = $2) AS on_project
-     FROM users u WHERE u.status = 'active' ORDER BY 5 DESC, u.name`, [p.id, p.pm_user_id],
+     FROM users u WHERE u.status <> 'disabled' ORDER BY 5 DESC, u.name`, [p.id, p.pm_user_id],
   )).rows;
 }));
 
@@ -203,13 +209,15 @@ workspaceRouter.get("/projects/:id/mentionable", h(async (req, db) => {
  */
 workspaceRouter.post("/projects/:id/comments", h(async (req, db) => {
   const pid = uuid.parse(req.params.id);
-  if (!(await db.query("SELECT 1 FROM projects WHERE id = $1", [pid])).rowCount) throw notFound("Project not found");
-  return saveComment(req, db, { project_id: pid }, req.body);
+  return asInvited(req, db, { project_id: pid }, async () => {
+    if (!(await db.query("SELECT 1 FROM projects WHERE id = $1", [pid])).rowCount) throw notFound("Project not found");
+    return saveComment(req, db, { project_id: pid }, req.body);
+  });
 }));
 
 /** Everyone active, for the @ picker on clients and leads. */
 workspaceRouter.get("/mentionable", h(async (_req, db) => {
-  return (await db.query("SELECT u.id, u.name, u.has_photo, u.designation, false AS on_project FROM users u WHERE u.status = 'active' ORDER BY u.name")).rows;
+  return (await db.query("SELECT u.id, u.name, u.has_photo, u.designation, false AS on_project FROM users u WHERE u.status <> 'disabled' ORDER BY u.name")).rows;
 }));
 
 /** React to a feed item that isn't a comment (a sheet, an approval, a change…); the same emoji again takes it back. */
@@ -230,33 +238,48 @@ workspaceRouter.post("/comments/:id/reactions", h(async (req, db) => {
   return { ok: true, on: !gone };
 }));
 
-/** The person's inbox: mentions, replies in their threads, and comments on tasks assigned to them. */
+/**
+ * The person's inbox: mentions (in comments, and in notes, descriptions, task details and calls), replies in their threads,
+ * and comments on tasks assigned to them. What was sent to someone shows even if they can't open the record itself.
+ */
 workspaceRouter.get("/inbox", h(async (req, db) => {
   const q = z.object({ kind: z.enum(["all", "mention", "reply", "assigned"]).optional(), unread: z.coerce.boolean().optional() }).parse(req.query);
-  return (await db.query(
-    `SELECT i.id, i.kind, i.read_at, i.created_at, c.id AS comment_id, c.body, c.parent_id, c.project_id, c.task_id,
-       coalesce(p.name, cl.name, ld.title) AS project_name, t.title AS task_title, c.client_id, c.lead_id,
-       CASE WHEN c.project_id IS NOT NULL THEN '/projects/' || c.project_id WHEN c.client_id IS NOT NULL THEN '/clients/' || c.client_id ELSE '/leads/' || c.lead_id END AS place_link,
-       CASE WHEN c.project_id IS NOT NULL THEN 'project' WHEN c.client_id IS NOT NULL THEN 'client' ELSE 'lead' END AS place_kind, u.id AS who_id, u.name AS who, u.has_photo AS who_photo,
+  const rows = await wholeCompany(db, async () => (await db.query(
+    `SELECT i.id, i.kind, i.read_at, i.created_at, c.id AS comment_id, i.source, coalesce(c.body, i.body) AS body, c.parent_id, p.id AS project_id, t.id AS task_id,
+       coalesce(p.name, cl.name, ld.title) AS project_name, t.title AS task_title, cl.id AS client_id, ld.id AS lead_id, ld.bringer_id, ld.caller_id,
+       CASE WHEN t.id IS NOT NULL THEN '/projects/' || p.id || '?tab=tasks' WHEN p.id IS NOT NULL THEN '/projects/' || p.id WHEN cl.id IS NOT NULL THEN '/clients/' || cl.id ELSE '/leads/' || ld.id END AS place_link,
+       CASE WHEN p.id IS NOT NULL THEN 'project' WHEN cl.id IS NOT NULL THEN 'client' ELSE 'lead' END AS place_kind, u.id AS who_id, u.name AS who, u.has_photo AS who_photo,
        pc.body AS parent_body, pu.name AS parent_who,
        (SELECT count(*)::int FROM comments r WHERE r.parent_id = coalesce(c.parent_id, c.id)) AS replies,
        (SELECT coalesce(json_agg(json_build_object('emoji', x.emoji, 'user_id', x.user_id, 'name', xu.name)), '[]') FROM comment_reactions x JOIN users xu ON xu.id = x.user_id WHERE x.comment_id = c.id) AS reactions
-     FROM inbox_items i JOIN comments c ON c.id = i.comment_id LEFT JOIN projects p ON p.id = c.project_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN leads ld ON ld.id = c.lead_id LEFT JOIN tasks t ON t.id = c.task_id
-       LEFT JOIN users u ON u.id = c.created_by LEFT JOIN comments pc ON pc.id = c.parent_id LEFT JOIN users pu ON pu.id = pc.created_by
+     FROM inbox_items i LEFT JOIN comments c ON c.id = i.comment_id LEFT JOIN projects p ON p.id = coalesce(c.project_id, i.project_id) LEFT JOIN clients cl ON cl.id = coalesce(c.client_id, i.client_id)
+       LEFT JOIN leads ld ON ld.id = coalesce(c.lead_id, i.lead_id) LEFT JOIN tasks t ON t.id = coalesce(c.task_id, i.task_id)
+       LEFT JOIN users u ON u.id = coalesce(c.created_by, i.created_by) LEFT JOIN comments pc ON pc.id = c.parent_id LEFT JOIN users pu ON pu.id = pc.created_by
      WHERE i.user_id = $1 AND ($2::text IS NULL OR i.kind = $2) AND (NOT $3 OR i.read_at IS NULL)
      ORDER BY i.created_at DESC LIMIT 300`, [userId(req), q.kind && q.kind !== "all" ? q.kind : null, !!q.unread],
-  )).rows;
+  )).rows);
+  return rows.map(({ bringer_id, caller_id, ...r }: any) => (r.lead_id && !seesContact(req, { bringer_id, caller_id }) ? { ...r, body: masked(r.body), parent_body: masked(r.parent_body) } : r));
 }));
 /** One comment thread (the first comment and its replies). Open to the project's people and to anyone it was sent to. */
 workspaceRouter.get("/comments/:id/thread", h(async (req, db) => {
-  const c = (await db.query("SELECT * FROM comments WHERE id = $1", [uuid.parse(req.params.id)])).rows[0];
+  const cid = uuid.parse(req.params.id);
+  const tagged = req.user!.accountLimited && await wholeCompany(db, async () => {
+    const x = (await db.query("SELECT id, parent_id FROM comments WHERE id = $1", [cid])).rows[0];
+    return !!x && invitedTo(req, db, x.parent_id ?? x.id);
+  });
+  const read = async () => {
+  const c = (await db.query("SELECT * FROM comments WHERE id = $1", [cid])).rows[0];
   await requireThread(req, db, c);
   const root = c.parent_id ?? c.id;
-  return (await db.query(
+  const lead = c.lead_id ? (await db.query("SELECT bringer_id, caller_id FROM leads WHERE id = $1", [c.lead_id])).rows[0] : null;
+  const rows = (await db.query(
     `SELECT c.id, c.body, c.created_at AS at, c.parent_id, c.created_by, u.name AS who, u.has_photo,
        (SELECT coalesce(json_agg(json_build_object('emoji', x.emoji, 'user_id', x.user_id, 'name', xu.name)), '[]') FROM comment_reactions x JOIN users xu ON xu.id = x.user_id WHERE x.comment_id = c.id) AS reactions
      FROM comments c LEFT JOIN users u ON u.id = c.created_by WHERE c.id = $1 OR c.parent_id = $1 ORDER BY c.created_at`, [root],
   )).rows;
+  return lead && !seesContact(req, lead) ? rows.map((r: any) => ({ ...r, body: masked(r.body) })) : rows;
+  };
+  return tagged ? wholeCompany(db, read) : read();
 }));
 workspaceRouter.get("/inbox/count", h(async (req, db) => {
   return (await db.query("SELECT count(*) FILTER (WHERE read_at IS NULL)::int AS unread, count(*) FILTER (WHERE read_at IS NULL AND kind = 'mention')::int AS mentions FROM inbox_items WHERE user_id = $1", [userId(req)])).rows[0];

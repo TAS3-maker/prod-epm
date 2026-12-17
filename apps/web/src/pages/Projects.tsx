@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ProjectAbout, ProjectNotes, ProjectOnboarding } from "./ProjectExtras";
 import { STAGE_TONES } from "../components/Board";
-import { Chip, PillSelect, ProjectActivityFeed, ProjectBoard, ProjectCommentsPanel, ProjectDescription, ProjectFiles, ProjectPeople, RichText, StageSelect } from "./ProjectParts";
+import { Chip, PillSelect, ProjectActivityFeed, ProjectBoard, ProjectCommentsPanel, ProjectDescription, ProjectFiles, ProjectPeople, StageSelect } from "./ProjectParts";
 import { STATUS_TONES, toneFor } from "../lib/colors";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Gauge, Layers3, ListFilter, Radar, Trash2, UserCheck, CalendarDays, ChevronDown, ChevronRight, CircleDot, Clock3, Columns3, Eye, Briefcase, ListTodo, Tag, UserCog, Wallet, Rows3, Search, Building2, CalendarClock, LayoutGrid, List, Pencil, Plus, Timer, Upload, Users } from "lucide-react";
@@ -18,7 +18,7 @@ import { BarChart, CATS, RankList, SplitBar } from "../components/Charts";
 import { Avatar, Person } from "../components/Avatar";
 import {
   Button, Card, CapBar, ListSkeleton, Checkbox, Combobox, DataTable, DetailList, Drawer, Empty, ErrorNote, Field, HoursInput, Input, LinkButton, Modal, MoneyInput, MultiSelect,
-  Choose, PageHeader, Pill, Progress, Segmented, Select, Spinner, Stat, StatGrid, Table, Tabs, Textarea, cx, fmtDate, hrs, useConfirm, useToast, type Column,
+  Choose, TaggedText, PageHeader, Pill, Progress, Segmented, Select, Spinner, Stat, StatGrid, Table, Tabs, Textarea, cx, fmtDate, hrs, useConfirm, useToast, type Column,
 } from "../components/ui";
 import { ImportModal } from "./People";
 import { ServicePicker } from "../components/Masters";
@@ -377,7 +377,7 @@ export function ProjectDetail() {
         <div className="grid gap-5">
           {p.description && (
             <Card title="Description" actions={<button onClick={() => setTab("description")} className="text-[13px] font-semibold text-[var(--brand)] hover:underline dark:text-white">Open</button>}>
-              <div className="max-h-40 overflow-hidden [mask-image:linear-gradient(to_bottom,black_70%,transparent)]"><RichText text={p.description} /></div>
+              <div className="max-h-40 overflow-hidden [mask-image:linear-gradient(to_bottom,black_70%,transparent)]"><TaggedText text={p.description} projectId={p.id} /></div>
             </Card>
           )}
           {!p.is_internal && <ProjectOnboarding project={p} canEdit={amPm || p.sales_user_id === meId || can("clients.manage")} onChange={refresh} />}
@@ -527,7 +527,7 @@ function ProjectEditDrawer({ open, onClose, project: p, onDone }: { open: boolea
           <Field label="Project name" required><Input value={v.name} onChange={(e) => setF({ ...v, name: e.target.value })} /></Field>
           <Field label="Code"><Input value={v.code} onChange={(e) => setF({ ...v, code: e.target.value })} /></Field>
         </div>
-        <Field label="Description"><Textarea value={v.description} onChange={(e) => setF({ ...v, description: e.target.value })} /></Field>
+        <Field label="Description"><Textarea mention={p.id} value={v.description} onChange={(e) => setF({ ...v, description: e.target.value })} /></Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Start date"><Input type="date" value={v.startDate} onChange={(e) => setF({ ...v, startDate: e.target.value })} /></Field>
           <Field label="Delivery date"><Input type="date" value={v.deliveryDate} onChange={(e) => setF({ ...v, deliveryDate: e.target.value })} /></Field>
@@ -669,7 +669,7 @@ function TaskDrawer({ task, project, onClose, onDone }: { task: any; project: an
       </>}>
       <div className="grid gap-4">
         <Field label="Task" required><Input value={v.title} onChange={(e) => setF({ ...v, title: e.target.value })} placeholder="What needs doing" /></Field>
-        <Field label="Details"><Textarea value={v.description} onChange={(e) => setF({ ...v, description: e.target.value })} className="min-h-32" placeholder="Steps, acceptance criteria, links" /></Field>
+        <Field label="Details"><Textarea mention={project.id} value={v.description} onChange={(e) => setF({ ...v, description: e.target.value })} className="min-h-32" placeholder="Steps, acceptance criteria, links" /></Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Assignee"><Combobox value={v.assigneeId} onChange={(x) => setF({ ...v, assigneeId: x })} options={project.members.map((m: any) => ({ value: m.id, label: m.name }))} placeholder="Unassigned" /></Field>
           <Field label="Priority"><Choose value={v.priority} onChange={(x) => setF({ ...v, priority: x })} options={[["high", "High"], ["medium", "Medium"], ["low", "Low"]]} /></Field>

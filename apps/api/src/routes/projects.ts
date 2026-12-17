@@ -9,6 +9,7 @@ import { badRequest, check, conflict, forbidden, notFound } from "../lib/errors.
 import { audit, auditChange, notify, snapshot } from "../lib/audit.ts";
 import { getSettings } from "../lib/settings.ts";
 import { todayIn } from "../lib/dates.ts";
+import { saveMentions } from "../services/mentions.ts";
 import { createProject } from "../services/projects.ts";
 import { syncRoleHistory } from "../services/handover.ts";
 import { projectCap, projectRemaining, taskBudget } from "../services/time.ts";
@@ -150,6 +151,11 @@ projectsRouter.get("/projects/:id/remaining", h(async (req, db) => {
   return projectRemaining(db, p, date, s.locale.weekStartsOn);
 }));
 
+/** People tagged in a new project's description. One made from a lead starts with the lead's notes, whose people have already been told. */
+async function newProjectMentions(req: any, db: any, p: any) {
+  const lead = p.lead_id ? (await db.query("SELECT notes FROM leads WHERE id = $1", [p.lead_id])).rows[0] : null;
+  await saveMentions(req, db, { project_id: p.id }, "description", p.description, lead?.notes);
+}
 projectsRouter.post("/projects", requirePerm("projects.manage", "projects.billing"), h(async (req, db) => {
   // People who set up billing get the full checks (price, rate, milestones adding up…); others only the basics.
   const billingChecks = req.tenant!.features.has("projects_billing") && can(req, "projects.billing");
@@ -163,6 +169,7 @@ projectsRouter.post("/projects", requirePerm("projects.manage", "projects.billin
   }
   const s = await getSettings(db);
   const out = await createProject(db, req.tenant!.id, s, input, userId(req), todayIn(s.locale.timezone), req.tenant!.maxProjects);
+  await newProjectMentions(req, db, out.project);
   await audit(db, req, "project.create", "project", out.project.id, { name: input.name, type: input.type });
   await notify(db, input.memberIds.filter((m) => m !== userId(req)), { kind: "project.member", title: `You were added to ${input.name}`, link: `/projects/${out.project.id}` });
   return { project: strip(req, out.project), invoices: can(req, "invoices.view") ? out.invoices : [] };
@@ -176,6 +183,7 @@ projectsRouter.post("/projects/setup", requirePerm("projects.manage", "projects.
   if (b.kind === "client" && !can(req, "projects.billing") && !can(req, "projects.manage")) throw forbidden();
   const s = await getSettings(db);
   const out = await setupProject(db, req.tenant!.id, s, b, userId(req), todayIn(s.locale.timezone), req.tenant!.maxProjects);
+  await newProjectMentions(req, db, out.project);
   await audit(db, req, "project.create", "project", out.project.id, { name: out.project.name, type: out.project.type });
   return { project: strip(req, out.project), invoices: can(req, "invoices.view") ? out.invoices : [] };
 }));
@@ -188,6 +196,7 @@ projectsRouter.put("/projects/:id/setup", requirePerm("projects.manage", "projec
   if (b.kind === "client" && !can(req, "projects.billing") && !can(req, "projects.manage")) throw forbidden();
   const s = await getSettings(db);
   const out = await updateProjectSetup(db, s, p, b, userId(req), todayIn(s.locale.timezone));
+  await saveMentions(req, db, { project_id: p.id }, "description", out.project.description, p.description);
   await audit(db, req, "project.update", "project", p.id, { name: out.project.name });
   return { project: strip(req, out.project), invoices: can(req, "invoices.view") ? out.invoices : [] };
 }));
@@ -267,6 +276,7 @@ projectsRouter.put("/projects/:id", h(async (req, db) => {
   const before = await snapshot(db, "projects", p.id);
   if (sets.length) await db.query(`UPDATE projects SET ${sets.join(", ")} WHERE id = $1`, vals);
   if (g.pmUserId) await db.query("INSERT INTO project_members (tenant_id, project_id, user_id, role, assigned_by) VALUES ($1,$2,$3,'pm',$4) ON CONFLICT (project_id, user_id) DO UPDATE SET role = 'pm'", [req.tenant!.id, p.id, g.pmUserId, userId(req)]);
+  if (g.description !== undefined) await saveMentions(req, db, { project_id: p.id }, "description", g.description, p.description);
   await auditChange(db, req, "project.update", "projects", p.id, before);
   return { ok: true };
 }));
@@ -594,6 +604,7 @@ projectsRouter.post("/projects/:id/tasks", h(async (req, db) => {
     [req.tenant!.id, p.id, b.title, b.assigneeId ?? null, b.status ?? "todo", b.description ?? "", b.priority ?? "medium", b.dueDate ?? null, b.estimatedMinutes ?? null, b.links ?? [], userId(req)],
   )).rows[0];
   if (b.assigneeId && b.assigneeId !== userId(req)) await notify(db, [b.assigneeId], { kind: "task.assigned", title: `New task on ${p.name}: ${b.title}`, link: `/projects/${p.id}?tab=tasks` });
+  await saveMentions(req, db, { project_id: p.id, task_id: t.id }, "task details", b.description);
   await audit(db, req, "task.create", "project", p.id, { taskId: t.id, title: t.title });
   return t;
 }));
@@ -616,6 +627,7 @@ projectsRouter.put("/tasks/:id", h(async (req, db) => {
     id, b.title ?? null, b.status ?? null, b.assigneeId !== undefined, b.assigneeId ?? null, b.description ?? null, b.priority ?? null,
     b.dueDate !== undefined, b.dueDate ?? null, b.estimatedMinutes !== undefined, b.estimatedMinutes ?? null, b.links ?? null,
   ]);
+  if (b.description !== undefined) await saveMentions(req, db, { project_id: t.project_id, task_id: id }, "task details", b.description, t.description);
   const changes: Record<string, [unknown, unknown]> = {};
   if (b.status && b.status !== t.status) changes.status = [t.status, b.status];
   if (b.assigneeId !== undefined && b.assigneeId !== t.assignee_id) {

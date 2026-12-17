@@ -13,7 +13,7 @@ import { useSession } from "../lib/session";
 import { CountrySelect, CurrencyPicker, IndustryPicker, LostReasonPicker, ServicePicker, SourcePicker, AccountManagerPicker, UserPicker } from "../components/Masters";
 import {
   asFieldErrors, focusFirstError, Choose, Button, Card, Combobox, cx, DataTable, ErrorNote, Field, Input, Modal, MoneyInput, PageHeader, Pill, Segmented, Spinner, Tabs, Textarea,
-  fmtDate, fmtDateTime, useToast, RichText, type Column,
+  fmtDate, fmtDateTime, useToast, TaggedText, type Column,
 } from "../components/ui";
 
 const label = (s: string) => LEAD_STATUS_LABEL[s] ?? s;
@@ -325,7 +325,7 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
           <Field label="Priority">
             <Segmented value={v.priority} onChange={(x) => set({ priority: x })} options={[{ id: "low", label: "Low" }, { id: "normal", label: "Normal" }, { id: "high", label: "High" }]} />
           </Field>
-          <Field label="Notes" className="sm:col-span-2"><Textarea value={v.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
+          <Field label="Notes" className="sm:col-span-2"><Textarea mention value={v.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
         </FormPart>
         <section className="rounded-xl border border-[var(--line)]">
           <button type="button" aria-expanded={moreOpen} onClick={() => setMore(!moreOpen)} className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left hover:bg-black/[.02] dark:hover:bg-white/[.03]">
@@ -502,7 +502,8 @@ export function LeadDetail() {
               </div>
             )}
           </div>
-          {l.status === "lost" && <p className="mt-3 rounded-lg bg-[#fde8e4] px-3 py-2 text-[13px] text-[#a1301b]"><b>Lost</b>{l.lost_reason_name ? `: ${l.lost_reason_name}` : ""}{l.lost_note ? `. ${l.lost_note}` : ""}</p>}
+          {l.status === "lost" && <p className="mt-3 rounded-lg bg-[#fde8e4] px-3 py-2 text-[13px] text-[#a1301b]"><b>Lost</b>{l.lost_reason_name ? `: ${l.lost_reason_name}` : ""}</p>}
+          {l.status === "lost" && l.lost_note && <TaggedText className="mt-2 rounded-lg bg-[var(--bg)] px-3 py-2 text-[13px]" text={l.lost_note} />}
         </div>
 
         <div className="grid gap-x-8 border-b border-[var(--line)] pb-4 md:grid-cols-2">
@@ -538,7 +539,7 @@ export function LeadDetail() {
                   ))}
                 </div>
                 <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_230px]">
-                  <Field label="Notes" required={call.outcome === "not_interested"} error={callFe.notes}><Textarea value={call.notes} onChange={(e) => setCall({ ...call, notes: e.target.value })} /></Field>
+                  <Field label="Notes" required={call.outcome === "not_interested"} error={callFe.notes}><Textarea mention value={call.notes} onChange={(e) => setCall({ ...call, notes: e.target.value })} /></Field>
                   <div className="grid content-start gap-3">
                     <Field label="Next follow-up" required={call.outcome === "follow_up"} error={callFe.nextFollowUpAt}><Input type="datetime-local" value={call.nextFollowUpAt} onChange={(e) => setCall({ ...call, nextFollowUpAt: e.target.value })} /></Field>
                     {hasNext && <Field label="Caller" hint="Who makes the next call. They're told, and can see this lead."><UserPicker value={nextCaller} onChange={(x) => setCall({ ...call, callerId: x })} /></Field>}
@@ -551,7 +552,7 @@ export function LeadDetail() {
               </div>
             </Card>
           )}
-          {l.notes && <Card title="Notes"><RichText className="text-[13.5px]" text={l.notes} /></Card>}
+          {l.notes && <Card title="Notes"><TaggedText className="text-[13.5px]" text={l.notes} /></Card>}
         </div>
       </div>
       <RecordActivityPanel base={`/leads/${l.id}`} created={l.created_at} kinds={[["comment", "Comments"], ["call", "Calls"], ["change", "Changes"]]} />
@@ -615,7 +616,7 @@ function WonModal({ open, lead: l, said, onClose, onDone }: { open: boolean; lea
             <CurrencyPicker aria-label="Budget currency" value={currency} onChange={(c) => setF({ ...f, currency: c })} />
           </div>
         </Field>
-        <Field label="Note"><Textarea value={note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
+        <Field label="Note"><Textarea mention value={note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
         <p className="text-[13px] text-[var(--muted)]">{client ? <>Next: create the project under {client}.</> : "Next: create the client, then the project."}</p>
         <ErrorNote error={err} />
       </div>
@@ -634,7 +635,7 @@ function LostModal({ open, lead: l, onClose, onDone }: { open: boolean; lead: an
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" busy={busy} disabled={!reason} onClick={async () => { setBusy(true); setErr(null); try { await post(`/leads/${l.id}/lost`, { lostReasonId: reason, note }); toast("Marked as lost"); onDone(); onClose(); } catch (e) { setErr(e); } finally { setBusy(false); } }}>Mark lost</Button></>}>
       <div className="grid gap-4">
         <Field label="Reason" required hint="Saved for reports. A lost lead can still be called again later."><LostReasonPicker value={reason} onChange={setReason} /></Field>
-        <Field label="Note"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Went with a cheaper freelancer" /></Field>
+        <Field label="Note"><Textarea mention value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Went with a cheaper freelancer" /></Field>
         <ErrorNote error={err} />
       </div>
     </Modal>

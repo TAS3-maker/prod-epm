@@ -8,7 +8,7 @@ import { formatMinutes, parseHours, INVOICE_STATUS_LABEL } from "@eszy/shared";
 import { ApiError } from "../lib/api";
 import { AnimatePresence, NumberTicker, motion } from "./magic";
 import { RichEditor } from "./RichEditor";
-export { ClampText, RichText, plainText } from "./RichEditor";
+export { ClampText, RichText, TaggedText, plainText } from "./RichEditor";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -94,8 +94,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   return <select ref={ref} className={inputCls(cx("pr-8", className))} {...p}>{children}</select>;
 });
 /** Every text area has the formatting bar (bold, lists, links…). Pass `plain` for a bare box, e.g. very short notes. */
-export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement> & { plain?: boolean }>(function Textarea({ className, plain, ...p }, ref) {
-  if (plain) return <textarea ref={ref} className={inputCls(cx("min-h-24 py-2", className))} {...p} />;
+export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement> & { plain?: boolean; mention?: boolean | string }>(function Textarea({ className, plain, ...p }, ref) {
+  if (plain) { const { mention: _, ...rest } = p; return <textarea ref={ref} className={inputCls(cx("min-h-24 py-2", className))} {...rest} />; }
   const minH = /min-h-\S+/.exec(className ?? "")?.[0];
   return <RichEditor ref={ref} {...p} className={cx(className?.replace(/min-h-\S+/g, ""))} inputClassName={minH ?? "min-h-24"} />;
 });
