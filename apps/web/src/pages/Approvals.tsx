@@ -90,7 +90,7 @@ function Pending({ sheets, loading }: { sheets?: any[]; loading: boolean }) {
         <Stat label="Sheets waiting" value={list.length} icon={<ClipboardCheck />} />
         <Stat label="People" value={person ? 1 : people.length} icon={<Users />} />
         <Stat label="Hours waiting" value={hrs(total)} icon={<Clock3 />} />
-        <Stat label="Oldest" value={oldest ? fmtDate(oldest, { day: "numeric", month: "short" }) : "—"} tone={oldest && oldest < weekStart ? "amber" : undefined} icon={<CalendarClock />} sub={oldest && oldest < weekStart ? "From before this week" : undefined} />
+        <Stat label="Oldest" value={oldest ? fmtDate(oldest, oldest.slice(0, 4) === String(new Date().getFullYear()) ? { day: "numeric", month: "short" } : undefined) : "—"} tone={oldest && oldest < weekStart ? "amber" : undefined} icon={<CalendarClock />} sub={oldest && oldest < weekStart ? "From before this week" : undefined} />
       </StatGrid>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <SearchInput value={search} onChange={setSearch} placeholder="Search person, project, client, work type or date" className="w-full sm:w-96" />
@@ -165,6 +165,9 @@ const colorFor = (id: string) => PROJECT_COLORS[[...String(id)].reduce((a, c) =>
 
 function SheetCard({ s, showName, open, late, onToggle, selected, onSelect, onApprove, onReject, busy }: any) {
   const d = new Date(`${s.date}T00:00:00`);
+  // A day from another year says so: "3 Nov" alone can look like this year's, or like a mistake next to a later submit date.
+  const oldYear = d.getFullYear() !== new Date().getFullYear();
+  const sentAfter = s.submitted_at ? Math.floor((new Date(s.submitted_at).getTime() - d.getTime()) / 86_400_000) : 0;
   const er = useEntryReview();
   const decided = s.entries.filter((e: any) => e.review).length;
   const cats = CATS.map((c) => ({ ...c, m: s.entries.filter((e: any) => (e.category ?? "billable") === c.key).reduce((a: number, e: any) => a + e.minutes, 0) })).filter((c) => c.m > 0);
@@ -179,17 +182,19 @@ function SheetCard({ s, showName, open, late, onToggle, selected, onSelect, onAp
           <span className="text-[10.5px] font-semibold uppercase tracking-wide opacity-80">{d.toLocaleDateString(undefined, { weekday: "short" })}</span>
           <span className="mt-0.5 font-display text-[16px] font-bold">{d.getDate()}</span>
           <span className="text-[10.5px] font-semibold opacity-80">{d.toLocaleDateString(undefined, { month: "short" })}</span>
+          {oldYear && <span className="mt-0.5 text-[10.5px] font-semibold tabnum opacity-80">{d.getFullYear()}</span>}
         </span>
         <button onClick={onToggle} className="min-w-[12rem] flex-1 text-left" aria-expanded={open}>
           <span className="flex flex-wrap items-center gap-2">
-            <span className="text-[14px] font-bold">{showName ? <>{s.user_name}<DeactivatedTag id={s.user_id} /></> : fmtDate(s.date, { weekday: "long", day: "numeric", month: "long" })}</span>
+            <span className="text-[14px] font-bold">{showName ? <>{s.user_name}<DeactivatedTag id={s.user_id} /></> : fmtDate(s.date, { weekday: "long", day: "numeric", month: "long", ...(oldYear ? { year: "numeric" } : {}) })}</span>
             {s.wfh && <Pill status="wfh">WFH {s.wfh === "full" ? "full day" : s.wfh === "half" ? "half day" : "hours"}</Pill>}
             {late && <Pill status="amber">From an earlier week</Pill>}
           </span>
           <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-[var(--muted)]">
             <span>{s.entries.length} {s.entries.length === 1 ? "entry" : "entries"}</span>
             {decided > 0 && <span className="font-semibold text-[var(--text)]">{s.entries.filter((e: any) => e.review === "approved").length} approved{s.entries.some((e: any) => e.review === "rejected") ? `, ${s.entries.filter((e: any) => e.review === "rejected").length} rejected` : ""} · {s.entries.length - decided} to check</span>}
-            <span>Submitted {fmtDateTime(s.submitted_at)}</span>
+            {late && <span className="font-semibold text-[var(--text)]">Work of {fmtDate(s.date)}</span>}
+            <span>Submitted {late ? fmtDate(s.submitted_at) : fmtDateTime(s.submitted_at)}{sentAfter > 7 && `, ${sentAfter} days later`}</span>
             {offline > 0 && <span className="font-semibold text-[#9c3a19] dark:text-[#f3a98c]">{offline} offline</span>}
             {noNotes > 0 && <span className="font-semibold text-[#8a5300] dark:text-[#f0a531]">{noNotes} without narration</span>}
           </span>
