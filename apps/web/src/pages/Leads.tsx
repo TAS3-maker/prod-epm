@@ -2,7 +2,7 @@ import { ActivityLog } from "../components/ActivityLog";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, Building2, CalendarClock, CalendarDays, Check, ChevronDown, Factory, Flag, Globe, Link2, Mail, MapPin, Package, Pencil, Phone, PhoneCall, Plus, ShieldCheck, Tag, Trophy, Upload, User, UserPlus, Wallet, X } from "lucide-react";
+import { ArrowLeftRight, Building2, CalendarClock, CalendarDays, Check, ChevronDown, Factory, Flag, Globe, Link2, Mail, MapPin, Package, Pencil, Phone, PhoneCall, Plus, Tag, Trophy, Upload, User, UserPlus, Wallet, X } from "lucide-react";
 import { ImportModal } from "./People";
 import { Avatar } from "../components/Avatar";
 import { Board } from "../components/Board";
@@ -12,7 +12,7 @@ import { get, post, put, qs } from "../lib/api";
 import { useSession } from "../lib/session";
 import { CountrySelect, CurrencyPicker, IndustryPicker, LostReasonPicker, ServicePicker, SourcePicker, UserPicker } from "../components/Masters";
 import {
-  asFieldErrors, focusFirstError, Choose, Button, Card, Checkbox, Combobox, cx, DataTable, ErrorNote, Field, Input, Modal, MoneyInput, PageHeader, Pill, Segmented, Spinner, Tabs, Textarea,
+  asFieldErrors, focusFirstError, Choose, Button, Card, Combobox, cx, DataTable, ErrorNote, Field, Input, Modal, MoneyInput, PageHeader, Pill, Segmented, Spinner, Tabs, Textarea,
   fmtDate, fmtDateTime, useToast, RichText, type Column,
 } from "../components/ui";
 
@@ -139,14 +139,14 @@ type LeadDraft = {
   existing: boolean; clientId: string | null;
   title: string; contactName: string; company: string; email: string; phone: string; country: string; sourceId: string | null; sourceDetail: string; direction: string;
   externalRef: string; website: string; industryId: string | null; serviceIds: string[]; estimatedValueMinor: number | null; budgetCurrency: string; priority: string;
-  consent: boolean; notes: string;
+  notes: string;
 };
 const draftOf = (l: any, cur: string): LeadDraft => ({
   existing: !!l?.existing_client, clientId: l?.existing_client ? l.client_id : null,
   title: l?.title ?? "", contactName: l?.contact_name ?? "", company: l?.company ?? "", email: l?.email ?? "", phone: l?.phone ?? "", country: l?.country ?? "",
   sourceId: l?.source_id ?? null, sourceDetail: l?.source_detail ?? "", direction: l?.direction ?? "inbound", externalRef: l?.external_ref ?? "", website: l?.website ?? "",
   industryId: l?.industry_id ?? null, serviceIds: l?.service_ids ?? [], estimatedValueMinor: l?.estimated_value_minor ?? null, budgetCurrency: l?.budget_currency || cur,
-  priority: l?.priority ?? "normal", consent: !!l?.consent, notes: l?.notes ?? "",
+  priority: l?.priority ?? "normal", notes: l?.notes ?? "",
 });
 
 /** One of the two big choices at the top of the lead form. */
@@ -207,7 +207,7 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
   const fe: Record<string, string[] | undefined> = { ...((err as any)?.fields ?? (err as any)?.body?.error?.fields ?? {}), ...(tried ? asFieldErrors(checks) : {}) };
   const { existing: _, clientId, ...fields } = v;
   // Less used fields stay closed until opened, or until one of them needs fixing.
-  const filled = ([["country", v.country], ["website", v.website], ["industry", v.industryId], ["source detail", v.sourceDetail], ["profile link", v.externalRef], ["consent", v.consent]] as const).filter(([, x]) => x).map(([n]) => n);
+  const filled = ([["country", v.country], ["website", v.website], ["industry", v.industryId], ["source detail", v.sourceDetail], ["profile link", v.externalRef]] as const).filter(([, x]) => x).map(([n]) => n);
   const moreOpen = more || !!fe.website;
   const folded = canPick && v.existing && !!v.clientId && !editContact && !["contactName", "company", "email", "phone"].some((k) => fe[k]);
   const missing = [checks.clientId && "client", !checks.clientId && checks.contactName && !v.contactName.trim() && "name or company", !checks.clientId && checks.email && !v.email.trim() && "email or phone", checks.sourceId && "source"].filter(Boolean) as string[];
@@ -311,8 +311,8 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
         )}
         <FormPart title="The lead">
           <Field label="Source" required error={fe.sourceId?.[0]} info="Where it came from. Not in the list? Type it and choose Add."><SourcePicker value={v.sourceId} onChange={(x) => set({ sourceId: x })} /></Field>
-          <Field label="Who made contact?">
-            <Segmented value={v.direction} onChange={(x) => set({ direction: x })} options={[{ id: "inbound", label: "They did" }, { id: "outbound", label: "We did" }]} />
+          <Field label="Direction" info="Inbound: they contacted you. Outbound: you reached out to them.">
+            <Segmented value={v.direction} onChange={(x) => set({ direction: x })} options={[{ id: "inbound", label: "Inbound" }, { id: "outbound", label: "Outbound" }]} />
           </Field>
           <Field label="Services"><ServicePicker value={v.serviceIds} onChange={(x) => set({ serviceIds: x })} /></Field>
           <Field label="Budget" error={fe.estimatedValueMinor?.[0]}>
@@ -331,7 +331,7 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
           <button type="button" aria-expanded={moreOpen} onClick={() => setMore(!moreOpen)} className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left hover:bg-black/[.02] dark:hover:bg-white/[.03]">
             <span className="min-w-0 flex-1">
               <span className="block text-[13.5px] font-semibold">More details</span>
-              <span className="block truncate text-[12.5px] text-[var(--muted)]">{filled.length ? `Filled in: ${filled.join(", ")}` : "Country, website, industry, source detail, profile link, consent"}</span>
+              <span className="block truncate text-[12.5px] text-[var(--muted)]">{filled.length ? `Filled in: ${filled.join(", ")}` : "Country, website, industry, source detail, profile link"}</span>
             </span>
             <ChevronDown className={cx("size-4 shrink-0 text-[var(--muted)] transition-transform", moreOpen && "rotate-180")} />
           </button>
@@ -342,7 +342,6 @@ function LeadForm({ open, onClose, lead }: { open: boolean; onClose: () => void;
               <Field label="Industry"><IndustryPicker value={v.industryId} onChange={(x) => set({ industryId: x })} /></Field>
               <Field label="Source detail"><Input value={v.sourceDetail} onChange={(e) => set({ sourceDetail: e.target.value })} placeholder="Campaign, job post or who referred them" /></Field>
               <Field label="ID or profile link" className="sm:col-span-2"><Input value={v.externalRef} onChange={(e) => set({ externalRef: e.target.value })} placeholder="e.g. the Upwork job or LinkedIn profile" /></Field>
-              <div className="sm:col-span-2"><Checkbox label="Consent to contact given" hint="The date is saved with it (GDPR)." checked={v.consent} onChange={(x) => set({ consent: x })} /></div>
             </div>
           )}
         </section>
@@ -442,7 +441,6 @@ export function LeadDetail() {
     ["ID or profile", l.external_ref && (/^https?:\/\//.test(l.external_ref) ? link(l.external_ref, "Open link") : l.external_ref)],
     ["Country", l.country ? countryName(l.country) : null], ["Industry", l.industry_name],
     ["Services", l.service_names?.length ? <span className="flex flex-wrap gap-1">{l.service_names.map((n: string) => <span key={n} className="rounded-md bg-[var(--bg)] px-2 py-0.5 text-[12.5px] font-semibold ring-1 ring-[var(--line)]">{n}</span>)}</span> : null],
-    ["Consent to contact", l.consent ? `Yes${l.consent_at ? `, ${fmtDate(l.consent_at)}` : ""}` : "No"],
     ["Added", fmtDateTime(l.created_at)],
   ];
 
@@ -519,7 +517,6 @@ export function LeadDetail() {
           <PropRow icon={<Mail />} color="#2563eb" label="Email">{l.contact_hidden ? <span className="text-[var(--muted)]">Visible to sales only</span> : l.email ? <a href={`mailto:${l.email}`} className={linkCls}>{l.email}</a> : null}</PropRow>
           <PropRow icon={<Phone />} color="#0891b2" label="Phone">{l.contact_hidden ? <span className="text-[var(--muted)]">Visible to sales only</span> : l.phone ? <a href={`tel:${l.phone.replace(/[^\d+]/g, "")}`} className={linkCls}>{l.phone}</a> : null}</PropRow>
           <PropRow icon={<Link2 />} color="#475569" label="ID or profile">{l.external_ref ? (/^https?:\/\//.test(l.external_ref) ? link(l.external_ref, "Open link") : l.external_ref) : null}</PropRow>
-          <PropRow icon={<ShieldCheck />} color="#16a34a" label="Consent">{l.consent ? `Yes${l.consent_at ? `, ${fmtDate(l.consent_at)}` : ""}` : "No"}</PropRow>
           {l.reviewed_by && !rejected && <PropRow icon={<Check />} color="#16a34a" label="Approved by">{l.reviewer_name}{l.reviewed_at ? <span className="text-[var(--muted)]"> · {fmtDate(l.reviewed_at)}</span> : null}</PropRow>}
           <PropRow icon={<CalendarDays />} color="#0369a1" label="Added">{fmtDateTime(l.created_at)}</PropRow>
         </div>
