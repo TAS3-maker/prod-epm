@@ -900,7 +900,6 @@ function ProjectProperties({ p, money, moneyOn, amPm, canTeam, canStatus, pms, t
     ] as [string, React.ReactNode][] : []),
     ["Communication", p.communication_types?.join(", ") || "—"], ["Services", p.service_names?.join(", ") || "—"],
     ...(p.lead ? [["From lead", <Link to={`/leads/${p.lead.id}`} className="text-[var(--brand)] hover:underline dark:text-white">{p.lead.title ?? "Open lead"}</Link>] as [string, React.ReactNode]] : []),
-    ["Offline hours", p.allow_offline_hours ? "Allowed" : "Not allowed"],
     ["Created", `${fmtDate(p.created_at)}${p.people.created_by_name ? ` by ${p.people.created_by_name}` : ""}`],
   ];
   return (

@@ -195,8 +195,6 @@ function DaySheet() {
       if (andSubmit) {
         const missing = rows.filter((r) => r.projectId && r.minutes && !r.description.trim()).length;
         if (missing) throw new Error(`Add a narration (what you did) to ${missing === 1 ? "the entry" : `all ${missing} entries`} before submitting.`);
-        const noReason = rows.filter((r) => r.offline && !r.offlineReason.trim()).length;
-        if (noReason) throw new Error("Pick a reason for every entry that wasn't tracked.");
         const noTracker = rows.filter((r) => r.minutes && !r.offline && !r.trackerId && trackersOf(r.projectId).length).length;
         if (noTracker) throw new Error("Pick the tracking ID for every tracked entry.");
       }
@@ -323,7 +321,7 @@ function DaySheet() {
                       <KindPicker r={r} projects={projects} np={np} set={(patch) => set(r.key, patch)} />
                       <EntryFields r={r} p={p} mine={mine} others={others} locked={false} set={(patch) => set(r.key, patch)} projects={r.kind === "nonproject" ? projects : projects.filter((x) => (r.kind === "internal") === !!x.isInternal)} np={np}
                         simple={simple} cats={catsFor(r.projectId)} cat={catOf(r)} activityTypes={d.activityTypes} requireType={d.requireActivityType}
-                        reasons={d.offlineReasons ?? []} otherReason={d.offlineReasonOther !== false} onSubmit={ready ? add : undefined} />
+                        onSubmit={ready ? add : undefined} />
                       <div className="mt-auto flex items-center gap-2 pt-1">
                         <Button className="flex-1" disabled={!ready} title={ready ? undefined : r.kind === "nonproject" ? "Pick an activity and fill in the time and note" : "Fill in the project, time and what you did"} onClick={add}>{r.existing ? <><Check className="size-4" />Update entry</> : <><Plus className="size-4" />Add entry</>}</Button>
                         {!r.existing && <Button variant="ghost" onClick={() => set(r.key, { ...blank, kind: r.kind, projectId: r.projectId })}>Clear</Button>}
@@ -436,21 +434,18 @@ function Label({ icon, children, required }: { icon: React.ReactNode; children: 
 
 /**
  * The fields of one entry, each labelled so nobody has to guess: project and time, task and kind of work, tracking, and narration.
- * Tracking depends on the project: fixed-price projects aren't tracked; hourly ones are, and if the project allows offline hours
- * the person can switch tracking off and pick why.
+ * Tracking depends on the project: an hourly client project with tracking IDs asks which one the hours were tracked on.
  */
-function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, cats, cat, activityTypes, requireType, reasons, otherReason, onSubmit }: {
+function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, cats, cat, activityTypes, requireType, onSubmit }: {
   r: Row; p: any; mine: any[]; others: any[]; locked: boolean; set: (patch: Partial<Row>) => void; projects: any[]; np: { projectId: string; activities: any[] }; simple: boolean; cats: string[]; cat: string;
-  activityTypes: any[]; requireType: boolean; reasons: string[]; otherReason: boolean; onSubmit?: () => void;
+  activityTypes: any[]; requireType: boolean; onSubmit?: () => void;
 }) {
   if (r.kind === "nonproject") return <NonProjectFields r={r} locked={locked} set={set} np={np} projects={projects} onSubmit={onSubmit} />;
   // Tracking is asked only on hourly client projects that have tracking IDs set up (e.g. an Upwork contract): the
   // options are those IDs. Other projects' hours are simply logged here.
   const trackers: any[] = p?.trackers ?? [];
   const hourly = p?.type === "hourly" && !p?.isInternal && trackers.length > 0;
-  const tracked = !r.offline;
   const types = activityTypes.filter((a: any) => cats.includes(a.category ?? "billable"));
-  const usingOther = r.offline && r.offlineReason && !reasons.includes(r.offlineReason);
   return (
     <div className="grid gap-3">
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_200px]">
@@ -495,38 +490,13 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
         <div className="grid gap-3 rounded-xl border border-[var(--line)] bg-[var(--card)] p-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--muted)]"><Radar className="size-3.5" />Tracking<span className="text-[#b4441f]" aria-hidden>*</span></span>
-            {p.allowOffline ? (
-              <button type="button" role="switch" aria-checked={tracked} aria-label="Tracked" disabled={locked} onClick={() => set(tracked ? { offline: true, trackerId: null, source: "eszy", offlineReason: "" } : { offline: false, offlineReason: "" })}
-                className="flex items-center gap-2.5 text-[13px] font-semibold">
-                <span className={tracked ? "text-[var(--text)]" : "text-[var(--muted)]"}>{tracked ? "Tracked" : "Not tracked (offline)"}</span>
-                <span className={cx("relative h-6 w-11 rounded-full transition", tracked ? "bg-brand-gradient" : "bg-black/15 dark:bg-white/15")}><span className={cx("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", tracked ? "left-[22px]" : "left-0.5")} /></span>
-              </button>
-            ) : <span className="text-[12.5px] text-[var(--muted)]">Hours on this project must be tracked.</span>}
           </div>
-          {tracked ? (
-            <label className="block"><span className="sr-only">Tracked in</span>
-              <Choose aria-label="Tracking ID" value={r.trackerId} disabled={locked} placeholder="Pick the tracking ID"
-                onChange={(v) => set({ trackerId: v, source: "Upwork" })}
-                options={trackers.map((t: any) => [t.id, t.external_id ? `${t.label} · ${t.external_id}` : t.label] as const)} />
-            </label>
-          ) : (
-            <fieldset>
-              <legend className="mb-1.5 text-[12.5px] font-semibold">Reason for offline tracking<span className="text-[#b4441f]" aria-hidden>*</span></legend>
-              <div className="grid gap-1.5 sm:grid-cols-2">
-                {reasons.map((x) => (
-                  <label key={x} className={cx("flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-[13px] transition", r.offlineReason === x ? "border-[var(--brand)] bg-[var(--brand-soft)]" : "border-[var(--line)] hover:border-[var(--brand-2)]/50")}>
-                    <input type="radio" name={`reason-${r.key}`} className="size-4 accent-[var(--brand)]" checked={r.offlineReason === x} disabled={locked} onChange={() => set({ offlineReason: x })} />{x}
-                  </label>
-                ))}
-                {otherReason && (
-                  <label className={cx("flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-[13px] transition", usingOther ? "border-[var(--brand)] bg-[var(--brand-soft)]" : "border-[var(--line)] hover:border-[var(--brand-2)]/50")}>
-                    <input type="radio" name={`reason-${r.key}`} className="size-4 accent-[var(--brand)]" checked={!!usingOther} disabled={locked} onChange={() => set({ offlineReason: " " })} />Something else
-                  </label>
-                )}
-              </div>
-              {usingOther && <Input className="mt-2" autoFocus placeholder="Why it wasn't tracked" value={r.offlineReason.trim() ? r.offlineReason : ""} disabled={locked} onChange={(e) => set({ offlineReason: e.target.value || " " })} />}
-            </fieldset>
-          )}
+          <label className="block"><span className="sr-only">Tracking ID</span>
+            <Choose aria-label="Tracking ID" value={r.trackerId} disabled={locked} placeholder="Pick the tracking ID"
+              onChange={(v) => set({ trackerId: v, source: "Upwork", offline: false, offlineReason: "" })}
+              options={trackers.map((t: any) => [t.id, t.external_id ? `${t.label} · ${t.external_id}` : t.label] as const)} />
+          </label>
+          {r.offline && <p className="text-[12.5px] text-[var(--muted)]">Logged earlier as not tracked{r.offlineReason.trim() ? `: ${r.offlineReason.trim()}` : ""}. Pick a tracking ID to change it.</p>}
         </div>
       )}
 
