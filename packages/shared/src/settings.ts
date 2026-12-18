@@ -39,6 +39,8 @@ export const companySettingsSchema = z.object({
     dailyMinimumMinutes: z.number().int().min(0).default(510),
     wfhFullDayMinutes: z.number().int().min(0).default(600),
     wfhHalfDayMinutes: z.number().int().min(0).default(555),
+    /** A working day can't have more hours than it needs (8h 30m in the office, the WFH hours from home). */
+    dayLimit: z.boolean().default(true),
     wfhNeedsApproval: z.boolean().default(true),
     sheetEditDays: z.number().int().min(0).default(7),
     approvedSheetEdit: z.enum(["none", "tl_until_invoiced", "admin"]).default("admin"),

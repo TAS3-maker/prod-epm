@@ -40,6 +40,7 @@ beforeAll(async () => {
   const login = await api("post", "/auth/login").send({ email: "olivia@acme.test", password: "password123" });
   expect(login.status).toBe(200);
   owner = { token: login.body.accessToken, id: login.body.user.id };
+  await api("put", "/settings", owner).send({ policies: { dayLimit: false } }); // these tests log long days to reach caps
 
   // eszy owner moves Acme to the Business plan (all features), active.
   const p = await request(app).post("/api/v1/platform/login").send({ email: "owner@eszy.test", password: "platform-pass" });
@@ -126,6 +127,17 @@ describe("sales: lead to project", () => {
 });
 
 describe("time: caps, daily minimum and TL approval", () => {
+  it("limits a working day to its hours when the company asks for it", async () => {
+    let d = addDays(today, -1); // a recent weekday with nothing logged yet
+    while ([0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay())) d = addDays(d, -1);
+    await api("put", "/settings", owner).send({ policies: { dayLimit: true } });
+    const over = await api("put", "/sheets/day", emp).send({ date: d, entries: [{ projectId: ids.project, minutes: 511, description: "Long day" }] });
+    expect(over.status).toBe(400);
+    expect(over.body.error.message).toMatch(/at most 8 ?h 30 ?m/);
+    expect((await api("put", "/sheets/day", emp).send({ date: d, entries: [{ projectId: ids.project, minutes: 510, description: "Full day" }] })).status).toBe(200);
+    expect((await api("put", "/sheets/day", emp).send({ date: d, entries: [] })).status).toBe(200);
+    await api("put", "/settings", owner).send({ policies: { dayLimit: false } });
+  });
   it("blocks hours past the weekly billing cap", async () => {
     // Shrink the billing cap to 10 h for this check.
     expect((await api("put", `/projects/${ids.project}`, bm).send({ billingCapMinutes: 600 })).status).toBe(200);

@@ -32,6 +32,7 @@ async function invite(name: string, email: string, roles: string[], extra: Recor
 beforeAll(async () => {
   await request(app).post("/api/v1/public/signup").send({ companyName: "Round Two", slug: T, name: "Owen", email: "owen@r2.test", password: "password123", seats: 30 });
   owner = { token: (await api("post", "/auth/login").send({ email: "owen@r2.test", password: "password123" })).body.accessToken, id: "" };
+  await api("put", "/settings", owner).send({ policies: { dayLimit: false } }); // these tests log long days to reach caps
   owner.id = (await api("get", "/me", owner)).body.user.id;
   platform = (await request(app).post("/api/v1/platform/login").send({ email: "owner@eszy.test", password: "platform-pass" })).body.accessToken;
   const t = (await request(app).get("/api/v1/platform/tenants").set("Authorization", `Bearer ${platform}`)).body.find((x: any) => x.slug === T);

@@ -93,6 +93,11 @@ export async function saveSheet(db: Db, tenantId: string, userId: string, date: 
   if (sheet.status === "approved") throw conflict("This sheet is approved and locked");
   const total = entries.reduce((a, e) => a + e.minutes, 0);
   if (total > 24 * 60) throw badRequest("A day can't have more than 24 hours");
+  // A working day can't go over its hours: 8h 30m in the office, 10h on a WFH day, less with leave. Days off have no limit.
+  const exp = settings.policies.dayLimit ? await expectedMinutes(db, userId, date, settings) : { minutes: 0, reason: "" };
+  if (settings.policies.dayLimit && exp.minutes > 0 && total > exp.minutes) {
+    throw badRequest(`${exp.reason}: a day can have at most ${formatMinutes(exp.minutes)}. You have ${formatMinutes(total)}, so take off ${formatMinutes(total - exp.minutes)}.`, { expected: exp.minutes, logged: total });
+  }
 
   // Non-project time needs an activity; it takes its kind of work (no work or in-house) from it and has no task.
   const np = entries.some((e) => e.nonprojectActivityId) ? await nonProjectId(db, tenantId) : (await db.query("SELECT id FROM projects WHERE system_kind = 'nonproject'")).rows[0]?.id ?? null;
