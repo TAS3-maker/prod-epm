@@ -60,7 +60,6 @@ function TimeField({ r, locked, set }: { r: Row; locked: boolean; set: (patch: P
     </label>
   );
 }
-const SOURCES = ["eszy", "Upwork", "Toggl", "Jira", "Other"];
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const shift = (d: string, n: number) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return iso(x); };
 
@@ -177,6 +176,7 @@ function DaySheet() {
   const total = rows.reduce((a, r) => a + (r.minutes ?? 0), 0);
   const expected = d.expected.minutes as number;
   const projects = d.projects as any[];
+  const trackersOf = (id: string): any[] => projects.find((x) => x.id === id)?.trackers ?? [];
   const np = d.nonProject as { projectId: string; activities: any[] };
   // Every project an entry can point at, including the hidden "Non-project time" one, for names and kinds of work.
   const allProjects = [...projects, { id: np.projectId, name: "Non-project", isInternal: true, tasks: [] }];
@@ -197,6 +197,8 @@ function DaySheet() {
         if (missing) throw new Error(`Add a narration (what you did) to ${missing === 1 ? "the entry" : `all ${missing} entries`} before submitting.`);
         const noReason = rows.filter((r) => r.offline && !r.offlineReason.trim()).length;
         if (noReason) throw new Error("Pick a reason for every entry that wasn't tracked.");
+        const noTracker = rows.filter((r) => r.minutes && !r.offline && !r.trackerId && trackersOf(r.projectId).length).length;
+        if (noTracker) throw new Error("Pick the tracking ID for every tracked entry.");
       }
       await put("/sheets/day", { date, entries });
       if (andSubmit) { await post("/sheets/day/submit", { date }); toast("Sheet submitted to your TL"); } else toast("Saved");
@@ -442,8 +444,10 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
   activityTypes: any[]; requireType: boolean; reasons: string[]; otherReason: boolean; onSubmit?: () => void;
 }) {
   if (r.kind === "nonproject") return <NonProjectFields r={r} locked={locked} set={set} np={np} projects={projects} onSubmit={onSubmit} />;
-  // Only client work on hourly projects is tracked; internal projects and fixed-price ones aren't.
-  const hourly = p?.type === "hourly" && !p?.isInternal;
+  // Tracking is asked only on hourly client projects that have tracking IDs set up (e.g. an Upwork contract): the
+  // options are those IDs. Other projects' hours are simply logged here.
+  const trackers: any[] = p?.trackers ?? [];
+  const hourly = p?.type === "hourly" && !p?.isInternal && trackers.length > 0;
   const tracked = !r.offline;
   const types = activityTypes.filter((a: any) => cats.includes(a.category ?? "billable"));
   const usingOther = r.offline && r.offlineReason && !reasons.includes(r.offlineReason);
@@ -453,7 +457,7 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
         <div className="min-w-0"><Label icon={<Briefcase />} required>Project</Label>
           <Combobox aria-label="Project" value={r.projectId || null} clearable={false} disabled={locked || !projects.length} searchPlaceholder="Search projects"
             placeholder={projects.length ? "Pick a project" : r.kind === "internal" ? "You're not on any internal project" : "You're not on any client project"}
-            onChange={(v) => v && set({ projectId: v, taskId: null, category: null, activityTypeId: null, offline: false, offlineReason: "", trackerId: null })}
+            onChange={(v) => { if (!v) return; const t = projects.find((x) => x.id === v)?.trackers ?? []; set({ projectId: v, taskId: null, category: null, activityTypeId: null, offline: false, offlineReason: "", trackerId: t.length === 1 ? t[0].id : null, source: "eszy" }); }}
             options={projects.map((x) => ({ value: x.id, label: x.name, sub: x.clientName ?? x.client_name ?? undefined }))} />
         </div>
         <TimeField r={r} locked={locked} set={set} />
@@ -501,9 +505,9 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
           </div>
           {tracked ? (
             <label className="block"><span className="sr-only">Tracked in</span>
-              <Choose aria-label="Tracked in" value={r.trackerId ? `t:${r.trackerId}` : r.source} disabled={locked}
-                onChange={(v) => { if (v.startsWith("t:")) set({ trackerId: v.slice(2), source: "Upwork" }); else set({ trackerId: null, source: v }); }}
-                options={[...SOURCES.map((s2) => [s2, s2 === "eszy" ? "Tracked here in eszy" : `Tracked in ${s2}`] as const), ...(p.trackers ?? []).map((t: any) => [`t:${t.id}`, `Tracking ID: ${t.label}`] as const)]} />
+              <Choose aria-label="Tracking ID" value={r.trackerId} disabled={locked} placeholder="Pick the tracking ID"
+                onChange={(v) => set({ trackerId: v, source: "Upwork" })}
+                options={trackers.map((t: any) => [t.id, t.external_id ? `${t.label} · ${t.external_id}` : t.label] as const)} />
             </label>
           ) : (
             <fieldset>
