@@ -330,12 +330,15 @@ describe("leave", () => {
   it("approves leave through the TL and uses the balance", async () => {
     const types = (await api("get", "/leave/types", emp)).body;
     const casual = types.find((t: any) => t.name === "Casual leave");
+    // A weekday this year: next year's leave isn't credited yet, so it would be taken as unpaid (in late December two weeks ahead is next year).
     let d = addDays(today, 14);
+    if (d.slice(0, 4) !== today.slice(0, 4)) d = addDays(today, 1);
     while ([0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay())) d = addDays(d, 1);
+    if (d.slice(0, 4) !== today.slice(0, 4)) return; // no weekday left this year
     const r = await api("post", "/leave/requests", emp).send({ leaveTypeId: casual.id, startDate: d, endDate: d });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect((await api("post", `/leave/requests/${r.body.id}/approve`, tl)).status).toBe(200);
-    const bal = (await api("get", "/leave/balances", emp)).body.find((b: any) => b.leave_type_id === casual.id);
+    const bal = (await api("get", `/leave/balances?year=${d.slice(0, 4)}`, emp)).body.find((b: any) => b.leave_type_id === casual.id);
     expect(Number(bal.used_days)).toBe(1);
   });
 });
