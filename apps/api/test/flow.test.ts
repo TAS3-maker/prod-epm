@@ -335,7 +335,7 @@ describe("leave", () => {
     const r = await api("post", "/leave/requests", emp).send({ leaveTypeId: casual.id, startDate: d, endDate: d });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect((await api("post", `/leave/requests/${r.body.id}/approve`, tl)).status).toBe(200);
-    const bal = (await api("get", "/leave/balances", emp)).body.find((b: any) => b.leave_type_id === casual.id);
+    const bal = (await api("get", `/leave/balances?year=${d.slice(0, 4)}`, emp)).body.find((b: any) => b.leave_type_id === casual.id);
     expect(Number(bal.used_days)).toBe(1);
   });
 });
