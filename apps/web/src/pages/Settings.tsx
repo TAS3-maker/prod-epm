@@ -102,7 +102,8 @@ function CompanySettings({ section }: { section: string }) {
         <Field label="WFH half day"><HoursInput value={p.wfhHalfDayMinutes} onChange={(m) => up("policies", { wfhHalfDayMinutes: m ?? 0 })} /></Field>
         <Field label="Edit window (days)" hint="How far back people can change their sheets"><Input type="number" min={0} value={p.sheetEditDays} onChange={(e) => up("policies", { sheetEditDays: Number(e.target.value) })} /></Field>
       </div>
-      <div className="mt-4"><Checkbox label="WFH needs TL approval" checked={p.wfhNeedsApproval} onChange={(v) => up("policies", { wfhNeedsApproval: v })} /></div>
+      <div className="mt-4 grid gap-2"><Checkbox label="WFH needs TL approval" checked={p.wfhNeedsApproval} onChange={(v) => up("policies", { wfhNeedsApproval: v })} />
+        <Checkbox label="A day can't go over its hours" hint="8h 30m in the office or the WFH hours from home; days off have no limit" checked={p.dayLimit ?? true} onChange={(v) => up("policies", { dayLimit: v })} /></div>
       <PolicyExtras p={p} up={up} />
       <p className="mt-3 text-sm text-[var(--muted)]">Now: normal day {formatMinutes(p.dailyMinimumMinutes)}, WFH {formatMinutes(p.wfhFullDayMinutes)} (half {formatMinutes(p.wfhHalfDayMinutes)}). Holidays and leave types are under Leave and WFH, and Leave types.</p>
       <ErrorNote error={err} />

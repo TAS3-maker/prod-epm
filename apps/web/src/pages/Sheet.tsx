@@ -220,7 +220,9 @@ function DaySheet() {
     return d.activityTypes.find((a: any) => a.id === r.activityTypeId)?.category ?? "billable";
   };
   const byCat = CATS.map((c) => ({ ...c, minutes: rows.filter((r) => catOf(r) === c.key).reduce((x, r) => x + (r.minutes ?? 0), 0) }));
-  const tone = expected && total > expected + 60 ? "over" : expected && total >= expected ? "ok" : undefined;
+  // More than the day needs: not saved while the company limits a day to its hours.
+  const over = !!me!.settings.policies.dayLimit && expected > 0 && total > expected;
+  const tone = over ? "over" : expected && total >= expected ? "ok" : undefined;
   const status = d.sheet?.status ?? "none";
   const saved = rows.filter((r) => locked || !r.open);
   const editing = locked ? [] : rows.filter((r) => r.open).slice(0, 1);
@@ -254,7 +256,7 @@ function DaySheet() {
               <div className="text-center"><div className="font-display text-[14.5px] font-bold leading-none tabnum">{formatMinutes(total)}</div><div className="mt-0.5 text-[11px] text-[var(--muted)]">{expected ? `of ${formatMinutes(expected)}` : "day off"}</div></div>
             </Ring>
             <div className="text-[13px]">
-              <div className={cx("font-semibold", left ? "text-[#9c3a19]" : expected ? "text-[#1c7a4f]" : "text-[var(--muted)]")}>{left ? `${formatMinutes(left)} to log` : expected ? `Day complete${total > expected ? ` · +${formatMinutes(total - expected)}` : ""}` : "No hours needed"}</div>
+              <div className={cx("font-semibold", left ? "text-[#9c3a19]" : expected ? "text-[#1c7a4f]" : "text-[var(--muted)]")}>{left ? `${formatMinutes(left)} to log` : expected ? (over ? `${formatMinutes(total - expected)} over the day's limit` : `Day complete${total > expected ? ` · +${formatMinutes(total - expected)}` : ""}`) : "No hours needed"}</div>
               <ul className="mt-1.5 grid gap-1">
                 {[...byCat.map((c) => ({ key: c.key, label: c.label, color: c.color, minutes: c.minutes })),
                   { key: "leave", label: "Leave", color: "var(--series-4)", minutes: d.away?.leaveMinutes ?? 0 },
@@ -381,10 +383,11 @@ function DaySheet() {
               <footer className="flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border-t border-[var(--line)] bg-[var(--bg)]/50 px-5 py-3.5">
                 <div className="min-w-[12rem] flex-1">
                   <div className="tabnum"><span className="font-display text-[16px] font-bold">{formatMinutes(total)}</span> <span className="text-[13px] text-[var(--muted)]">of {formatMinutes(expected)}{left ? ` · ${formatMinutes(left)} to go` : ""}</span></div>
+                  {!locked && over && <p className="mt-1 text-[12.5px] font-semibold text-[#b4441f]">A day can have at most {formatMinutes(expected)}. Take off {formatMinutes(total - expected)} to save it.</p>}
                   {expected > 0 && <div className="mt-1.5 h-1.5 max-w-xs overflow-hidden rounded-full bg-black/[.07] dark:bg-white/10"><div className={cx("h-full rounded-full transition-all", total >= expected ? "bg-[#1c7a4f]" : "bg-brand-gradient")} style={{ width: `${Math.min(100, (total / expected) * 100)}%` }} /></div>}
                   {d.selfApprove && !locked && <p className="mt-1.5 text-[12px] text-[var(--muted)]">You approve your own sheet in Sheet approvals after submitting.</p>}
                 </div>
-                {!locked && <div className="flex gap-2"><Button variant="secondary" busy={busy === "save"} onClick={() => save(false)}>Save draft</Button><Button busy={busy === "submit"} onClick={() => save(true)} disabled={!d.hasApprover}><Send className="size-4" />Submit day</Button></div>}
+                {!locked && <div className="flex gap-2"><Button variant="secondary" busy={busy === "save"} onClick={() => save(false)} disabled={over}>Save draft</Button><Button busy={busy === "submit"} onClick={() => save(true)} disabled={!d.hasApprover || (over)}><Send className="size-4" />Submit day</Button></div>}
               </footer>
               {err ? <div className="px-5 pb-4"><ErrorNote error={err} /></div> : null}
             </section>

@@ -24,6 +24,7 @@ const list = async (name: string, who: Who) => (await api("get", `/lists/${name}
 beforeAll(async () => {
   await request(app).post("/api/v1/public/signup").send({ companyName: "Round Fifteen", slug: T, name: "Ola", email: "ola@r15.test", password: "password123", seats: 30 });
   owner = await login("ola@r15.test");
+  await api("put", "/settings", owner).send({ policies: { dayLimit: false } }); // these tests log long days to reach caps
   const p = await request(app).post("/api/v1/platform/login").send({ email: "owner@eszy.test", password: "platform-pass" });
   const tenants = await request(app).get("/api/v1/platform/tenants").set("Authorization", `Bearer ${p.body.accessToken}`);
   const tid = tenants.body.find((t: any) => t.slug === T).id;
