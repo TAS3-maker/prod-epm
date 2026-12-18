@@ -51,7 +51,7 @@ export function ProjectActivity({ project, notesOnly = false }: { project: any; 
   );
 }
 
-/** Where the project came from, how the client talks to us, tracking IDs, offline hours. */
+/** Where the project came from, how the client talks to us, tracking IDs. */
 export function ProjectAbout({ project: p, onChange }: { project: any; onChange: () => void }) {
   const { can } = useSession();
   const toast = useToast();
@@ -69,7 +69,6 @@ export function ProjectAbout({ project: p, onChange }: { project: any; onChange:
             <Field label="Account" hint="e.g. the Upwork profile the contract is on"><AccountPicker disabled={!edit} value={v.accountId} sourceId={v.sourceId} onChange={(x) => setF({ ...v, accountId: x })} /></Field>
           </div>
           <Field label="Communication channels">{edit ? <ChannelPicker value={v.communicationTypeIds} onChange={(x) => setF({ ...v, communicationTypeIds: x })} /> : <div className="text-[13.5px]">{p.communication_types?.join(", ") || "—"}</div>}</Field>
-          <Checkbox label="Allow offline hours" hint="Hours worked but not tracked in the client's tracker, with a reason" checked={v.allowOfflineHours} onChange={(x) => edit && setF({ ...v, allowOfflineHours: x })} />
           <ErrorNote error={err} />
           {edit && <div><Button disabled={!f} onClick={async () => { setErr(null); try { await put(`/projects/${p.id}`, v); setF(null); toast("Saved"); onChange(); } catch (e) { setErr(e); } }}>Save</Button></div>}
         </div>
