@@ -350,7 +350,6 @@ export function NewProject() {
         {f.authEnabled && (
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <Field label="Authorization period"><Choose value={f.authPeriod} onChange={(v) => set({ authPeriod: v })} options={[["week", "Weekly"], ["month", "Monthly"]]} /></Field>
-            <Field label="Authorization applies to"><Choose value={f.authScope} onChange={(v) => set({ authScope: v })} options={[["shared", "Shared project team"], ["per_employee", "Each assigned employee"]]} /></Field>
             <Field required error={E.authMinutes} label={f.authScope === "per_employee" ? `Maximum hours per employee per ${per}` : `Team authorized hours per ${per}`} hint={f.authScope === "per_employee" ? "Employees are assigned after the project is created." : undefined}><HoursField value={f.authMinutes} onChange={(x) => set({ authMinutes: x })} /></Field>
           </div>
         )}
@@ -363,7 +362,8 @@ export function NewProject() {
   const rows: [string, ReactNode][] = [];
   const r = (k: string, v: ReactNode) => v && rows.push([k, v]);
   r("Project", name || (isC ? client : true) ? <>{name ? <b>{name}</b> : <span className="text-[var(--muted)]">Unnamed</span>}{isC ? (client ? ` · ${client.name}` : "") : ` · ${f.internalTag}`}</> : <span className="text-[var(--muted)]">Not set yet</span>);
-  r("Team", me!.user.name);
+  // Nobody is put on the team by this form: people are added on the project once it exists.
+  r("Team", <span className="text-[var(--muted)]">Added after the project is created</span>);
   r("Start", fmtDate(f.startDate, { day: "numeric", month: "short", year: "numeric" }));
   if (isC) {
     r("Contracts", `NDA: ${CONTRACT_STATUS_LABEL[f.ndaStatus]} · MSA: ${CONTRACT_STATUS_LABEL[f.msaStatus]}`);
