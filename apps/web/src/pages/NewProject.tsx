@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { CONTRACT_STATUS_LABEL, countryCurrency, formatMoney, frequencyPeriod, frequencyShort, frequencySpan, validateMilestone, validateProjectSetup } from "@eszy/shared";
 import { get, post, put } from "../lib/api";
-import { AccountPicker, ChannelPicker, ClientPicker, CurrencyPicker, DueDaysPicker, SourcePicker } from "../components/Masters";
+import { AccountPicker, ChannelPicker, ClientPicker, CurrencyPicker, DueDaysPicker } from "../components/Masters";
 import { useList } from "../lib/hooks";
 import { CyclePicker } from "../components/CyclePicker";
 import { useSession } from "../lib/session";
@@ -124,10 +124,13 @@ export function NewProject() {
   const [msTried, setMsTried] = useState(false);
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
   const client = (clients.data ?? []).find((c) => c.id === f.clientId);
-  // A source other than Direct (Etsy, Upwork…) has accounts on it: which one the work came through.
+  // The source isn't asked for: a marketplace project's comes from its marketplace (which has accounts on it, e.g. the
+  // Upwork account the work came through); otherwise it's the won lead's, kept as it was.
   const sources = useList("project-sources");
-  const source = (sources.data ?? []).find((x: any) => x.id === f.sourceId);
-  const needsAccount = !!source && !/^direct\b/i.test(source.name);
+  const mktSource = f.channel === "marketplace" ? (sources.data ?? []).find((x: any) => x.name.trim().toLowerCase() === f.marketplace.trim().toLowerCase()) : undefined;
+  const sourceId = mktSource?.id ?? f.sourceId;
+  const source = (sources.data ?? []).find((x: any) => x.id === sourceId);
+  const needsAccount = !!mktSource;
   const accounts = useList("project-accounts");
   const account = (accounts.data ?? []).find((a: any) => a.id === f.accountId);
   const comms = useList("communication-types");
@@ -164,7 +167,7 @@ export function NewProject() {
     setBusy(true);
     try {
       const r = await (editId ? put : post)(editId ? `/projects/${editId}/setup` : "/projects/setup", {
-        kind, clientId: isC ? f.clientId || null : null, name: f.name, description: f.description, sourceId: isC ? f.sourceId : null,
+        kind, clientId: isC ? f.clientId || null : null, name: f.name, description: f.description, sourceId: isC ? sourceId : null,
         accountId: isC && needsAccount ? f.accountId : null, communicationTypeIds: isC ? f.communicationTypeIds : [], startDate: f.startDate,
         leadId, salesUserId: f.salesUserId || null, callerUserId: f.callerUserId, serviceIds: f.serviceIds,
         ndaStatus: f.ndaStatus, ndaSignedOn: f.ndaStatus === "signed" ? f.ndaSignedOn || today : null, msaStatus: f.msaStatus, msaSignedOn: f.msaStatus === "signed" ? f.msaSignedOn || today : null,
@@ -192,12 +195,9 @@ export function NewProject() {
         {isC && <Field label="Client" required error={E.clientId}><ClientPicker value={f.clientId || null} onChange={(x) => set({ clientId: x ?? "" })} /></Field>}
         <Field label="Project name" required error={E.name} className={isC ? "" : "sm:col-span-2"}><Input value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder={isC ? "e.g. Website redesign" : "e.g. TAS website, lookOn v2"} /></Field>
         <Field label="Description" className="sm:col-span-2"><Textarea mention rows={5} value={f.description} onChange={(e) => set({ description: e.target.value })} placeholder="Scope, goals and what is delivered." /></Field>
-        {isC
-          ? <Field label="Source" hint={prefill.data ? "Copied from the lead." : "Where this project came from. Not there? Type it and choose Add."}><SourcePicker value={f.sourceId} onChange={(x) => set({ sourceId: x, accountId: null })} placeholder="Choose…" /></Field>
-          : <Field label="Activity tag" hint="Every hour on this project gets this tag."><Combobox value={f.internalTag} clearable={false} onChange={(x) => set({ internalTag: x ?? "In-House" })} onCreate={async (n) => n} options={[...new Set(["In-House", "Product-Lab", f.internalTag])].map((t) => ({ value: t, label: t }))} /></Field>}
+        {!isC && <Field label="Activity tag" hint="Every hour on this project gets this tag."><Combobox value={f.internalTag} clearable={false} onChange={(x) => set({ internalTag: x ?? "In-House" })} onCreate={async (n) => n} options={[...new Set(["In-House", "Product-Lab", f.internalTag])].map((t) => ({ value: t, label: t }))} /></Field>}
         <Field label="Start date" required error={E.startDate}><Input type="date" value={f.startDate} onChange={(e) => set({ startDate: e.target.value })} /></Field>
-        {isC && needsAccount && <Field label={`${source.name} account`} error={E.accountId} hint={`The ${source.name} account this work came through. Type “1046 shop name” and choose Add for a new one.`}><AccountPicker value={f.accountId} onChange={(x) => set({ accountId: x })} sourceId={f.sourceId} /></Field>}
-        {isC && <Field label="Communication types" className={needsAccount ? "" : "sm:col-span-2"} hint="How you talk to the client. Pick several, or type a new one and choose Add."><ChannelPicker value={f.communicationTypeIds} onChange={(x) => set({ communicationTypeIds: x })} placeholder="Search communications" /></Field>}
+        {isC && <Field label="Communication types" className="sm:col-span-2" hint="How you talk to the client. Pick several, or type a new one and choose Add."><ChannelPicker value={f.communicationTypeIds} onChange={(x) => set({ communicationTypeIds: x })} placeholder="Search communications" /></Field>}
       </div>
       {isC && (
         <div className="mt-5 rounded-xl border border-[var(--line)]">
@@ -228,6 +228,7 @@ export function NewProject() {
     <div className="mt-4 grid gap-4 sm:grid-cols-2">
       <Field label="Marketplace" required error={E.marketplace}><Combobox value={f.marketplace} clearable={false} onChange={(x) => set({ marketplace: x ?? "Upwork" })} onCreate={async (n) => n} options={[...new Set([...MARKETPLACES, f.marketplace])].map((x) => ({ value: x, label: x }))} /></Field>
       <Field label="Contract ID · optional"><Input value={f.contractRef} onChange={(e) => set({ contractRef: e.target.value })} placeholder="e.g. UPW-AG-2401" /></Field>
+      {mktSource && <Field label={`${mktSource.name} account · optional`} hint={`The ${mktSource.name} account this work came through. Type “1046 shop name” and choose Add for a new one.`}><AccountPicker value={f.accountId} onChange={(x) => set({ accountId: x })} sourceId={mktSource.id} /></Field>}
     </div>
   );
   const dueSel = <Field label="Payment due" error={E.dueDays}><DueDaysPicker value={f.dueDays} onChange={(d) => set({ dueDays: d })} /></Field>;
@@ -362,15 +363,13 @@ export function NewProject() {
   const rows: [string, ReactNode][] = [];
   const r = (k: string, v: ReactNode) => v && rows.push([k, v]);
   r("Project", name || (isC ? client : true) ? <>{name ? <b>{name}</b> : <span className="text-[var(--muted)]">Unnamed</span>}{isC ? (client ? ` · ${client.name}` : "") : ` · ${f.internalTag}`}</> : <span className="text-[var(--muted)]">Not set yet</span>);
-  // Nobody is put on the team by this form: people are added on the project once it exists.
-  r("Team", <span className="text-[var(--muted)]">Added after the project is created</span>);
   r("Start", fmtDate(f.startDate, { day: "numeric", month: "short", year: "numeric" }));
   if (isC) {
     r("Contracts", `NDA: ${CONTRACT_STATUS_LABEL[f.ndaStatus]} · MSA: ${CONTRACT_STATUS_LABEL[f.msaStatus]}`);
     r("Pricing", f.billing === "hourly" ? "Hourly (time & materials) · Billed in arrears" : f.billing === "fixed" ? "Fixed price · Milestones" : `Retainer · ${f.retainerKind === "hours" ? `${h(f.retainerMinutes) || 0} h block` : "Flat fee"} · per ${frequencyPeriod(f.retainerPeriod)}`);
-    if (source) r("Source", needsAccount && account ? `${source.name} · ${account.account_ref ? `ID: ${account.account_ref} (${account.name})` : account.name}` : source.name);
+    if (source && !mktSource) r("Source", needsAccount && account ? `${source.name} · ${account.account_ref ? `ID: ${account.account_ref} (${account.name})` : account.name}` : source.name);
     if (f.communicationTypeIds.length) r("Communication", (comms.data ?? []).filter((c: any) => f.communicationTypeIds.includes(c.id)).map((c: any) => c.name).join(", "));
-    r("Billing channel", f.channel === "marketplace" ? `${f.marketplace}${f.contractRef ? ` · ${f.contractRef}` : ""}` : f.channel === "direct" ? "Direct client" : "Not picked yet");
+    r("Billing channel", f.channel === "marketplace" ? `${f.marketplace}${account ? ` · ${account.account_ref ? `ID: ${account.account_ref} (${account.name})` : account.name}` : ""}${f.contractRef ? ` · ${f.contractRef}` : ""}` : f.channel === "direct" ? "Direct client" : "Not picked yet");
     r(f.billing === "hourly" ? "Rate" : f.billing === "fixed" ? "Price" : "Fee", f.billing === "hourly" ? `${m(f.hourlyRateMinor)}/h` : f.billing === "fixed" ? m(msTotal) : `${m(f.feeMinor)} per ${frequencyPeriod(f.retainerPeriod)}`);
     const dueTxt = f.dueDays ? `due ${f.dueDays} days after` : "due on receipt";
     r("Invoices", (f.channel === "marketplace" ? `${f.marketplace} · ` : "") + (f.billing === "hourly" ? `${frequencyShort(f.cycle)} · ${f.invoiceMode === "manual" ? "manual, by the billing manager" : "automatic at cycle close"}`
