@@ -130,8 +130,15 @@ export function SearchInput({ value, onChange, placeholder = "Search", className
 /** Hours typed as "8:30" or "8.5", stored as minutes. */
 export function HoursInput({ value, onChange, ...p }: { value: number | null | undefined; onChange: (m: number | null) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
   const [text, setText] = useState(value == null ? "" : toHm(value));
-  useEffect(() => { if (value == null) setText(""); else if (parseHours(text) !== value) setText(toHm(value)); }, [value]); // eslint-disable-line
-  return <Input inputMode="decimal" placeholder="h:mm" value={text} onChange={(e) => { setText(e.target.value); onChange(e.target.value.trim() ? parseHours(e.target.value) : null); }} {...p} />;
+  // What typing last sent up. Half-typed text like "2:" isn't a time yet and sends nothing (null): that mustn't wipe the box.
+  const sent = useRef<number | null | undefined>(value);
+  useEffect(() => {
+    if (value === sent.current) return;
+    sent.current = value;
+    setText(value == null ? "" : toHm(value));
+  }, [value]);
+  return <Input inputMode="decimal" placeholder="h:mm" {...p} value={text} onChange={(e) => { const m = e.target.value.trim() ? parseHours(e.target.value) : null; sent.current = m; setText(e.target.value); onChange(m); }}
+    onBlur={(e) => { const m = parseHours(text); if (m != null) setText(toHm(m)); p.onBlur?.(e); }} />;
 }
 const toHm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
 /** Money typed in major units (e.g. 1,500.50), stored as minor units. */
