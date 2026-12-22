@@ -178,6 +178,9 @@ export function Layout() {
   const badgeCount = (b?: string) => (b === "approvals" ? approvals.data?.length ?? 0 : 0);
   const info = useQuery({ queryKey: ["assistant-info"], queryFn: () => get<any>("/assistant/info"), staleTime: 300_000 });
   const loc = useLocation();
+  // A page opened by its address (a bookmark, an old link) that the menu doesn't offer this person: say so instead of an empty page.
+  const listed = NAV.flatMap((g) => g.items).filter((i) => i.to.split("?")[0] === loc.pathname);
+  const blocked = listed.length > 0 && !listed.some((i) => (!i.perms || can(...i.perms)) && (!i.feature || has(i.feature)));
   const reduce = useReducedMotion();
 
   const inbox = useQuery({ queryKey: ["inbox", "count"], queryFn: () => get<{ unread: number; mentions: number }>("/inbox/count"), refetchInterval: 60_000 });
@@ -298,7 +301,13 @@ export function Layout() {
         {/* A plain CSS fade, not an exit animation: waiting for the old page to finish leaving could lose the new one when moving quickly, showing an empty page. */}
         <main key={loc.pathname} className="mx-auto max-w-[1380px] px-4 py-5 motion-safe:animate-[page-in_.22s_cubic-bezier(.2,.7,.2,1)] has-[[data-board]]:max-w-none lg:px-8">
           {/* A page's code loads on first visit: keep the sidebar and show the page's skeleton meanwhile. */}
-          <HeaderSlot.Provider value={slot}><PageErrorBoundary key={loc.pathname}><Suspense fallback={<Spinner page />}><Outlet /></Suspense></PageErrorBoundary></HeaderSlot.Provider>
+          <HeaderSlot.Provider value={slot}><PageErrorBoundary key={loc.pathname}><Suspense fallback={<Spinner page />}>{blocked ? (
+            <div className="mx-auto mt-16 max-w-md rounded-2xl border border-[var(--line)] bg-[var(--card)] p-6 text-center">
+              <p className="text-[15px] font-bold">You don't have access to this page</p>
+              <p className="mt-1.5 text-[13px] text-[var(--muted)]">Ask an Admin if you need it.</p>
+              <NavLink to="/" className="mt-4 inline-flex h-9 items-center rounded-lg bg-[var(--brand)] px-4 text-[13px] font-semibold text-white">Go to Dashboard</NavLink>
+            </div>
+          ) : <Outlet />}</Suspense></PageErrorBoundary></HeaderSlot.Provider>
         </main>
       </div>
       {info.data?.enabled && <AstraPanel open={astra} onClose={() => setAstra(false)} info={info.data} />}
