@@ -261,6 +261,8 @@ export const projectSetupSchema = z.object({
   serviceIds: z.array(id).default([]),
   ndaStatus: contractStatus.default("not_needed"), ndaSignedOn: date.nullable().optional(),
   msaStatus: contractStatus.default("not_needed"), msaSignedOn: date.nullable().optional(),
+  /** Who does this project's billing, when account managers are set per project (not on the client). */
+  accountManagerId: id.nullable().optional(),
   // internal work
   internalTag: z.string().trim().max(60).default("In-House"),
   budgetMinutes: minutes.nullable().optional(),

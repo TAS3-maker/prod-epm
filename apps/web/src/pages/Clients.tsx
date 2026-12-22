@@ -132,7 +132,7 @@ export function ClientForm({ client, onClose, onCreated }: { client: any; onClos
           <Field label="Default due days" error={fe.dueDays?.[0]} hint="Payment terms for this client's invoices. Type a number for other terms.">
             <DueDaysPicker value={Number(v.dueDays)} onChange={(d) => set({ dueDays: d })} short />
           </Field>
-          {!me?.user.accountLimited && <Field label="Account manager" info="Who does this client's billing. An Account Manager gets the client in their accounts."><AccountManagerPicker value={v.accountManagerId} onChange={(x) => set({ accountManagerId: x })} /></Field>}
+          {!me?.user.accountLimited && !me?.amPerProject && <Field label="Account manager" info="Who does this client's billing. An Account Manager gets the client in their accounts."><AccountManagerPicker value={v.accountManagerId} onChange={(x) => set({ accountManagerId: x })} /></Field>}
         </div>
         <ErrorNote error={err} />
       </div>
