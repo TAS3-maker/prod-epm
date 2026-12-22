@@ -55,7 +55,13 @@ export function createApp() {
     xXssProtection(),
   );
   app.use(cors({
-    origin: (origin, cb) => cb(null, !origin || new URL(origin).hostname.endsWith(env.BASE_DOMAIN) || new URL(origin).hostname.endsWith("localhost")),
+    origin: (origin, cb) => {
+      if (!origin) return cb(null, true);
+      const host = new URL(origin).hostname;
+      // Exact base domain, a real subdomain (<slug>.base), or localhost — NOT a look-alike like "noteszy.com".
+      const okHost = host === env.BASE_DOMAIN || host.endsWith(`.${env.BASE_DOMAIN}`) || host === "localhost" || host.endsWith(".localhost");
+      cb(null, okHost);
+    },
     credentials: true,
   }));
 
