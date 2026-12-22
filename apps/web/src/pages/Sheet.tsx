@@ -208,10 +208,11 @@ function DaySheet() {
 
   const simple = d.workTypeMode !== "detailed";
   const defaultCat = (pid: string) => (projects.find((x) => x.id === pid)?.isInternal ? "inhouse" : "billable") as Row["category"];
-  /** The kinds of work a project allows: client projects are billable; internal ones are in-house or no work. */
-  const catsFor = (pid: string) => (projects.find((x) => x.id === pid)?.isInternal ? ["inhouse", "no_work"] : ["billable"]);
+  /** The kinds of work a project allows: client projects are billable, internal ones in-house. No work is logged under
+   *  Non-project; an older internal entry marked no work keeps it. */
+  const catsFor = (pid: string, cur?: string | null) => (projects.find((x) => x.id === pid)?.isInternal ? (cur === "no_work" ? ["inhouse", "no_work"] : ["inhouse"]) : ["billable"]);
   /** The row's kind of work, kept to what its project allows (an old in-house entry on a client project becomes billable). */
-  const fitCat = (r: Row) => (r.category && catsFor(r.projectId).includes(r.category) ? r.category : defaultCat(r.projectId));
+  const fitCat = (r: Row) => (r.category && catsFor(r.projectId, r.category).includes(r.category) ? r.category : defaultCat(r.projectId));
   const catOf = (r: Row) => {
     if (r.kind === "nonproject") return npAct(r)?.category ?? "no_work";
     if (simple) return fitCat(r) ?? "billable";
@@ -320,7 +321,7 @@ function DaySheet() {
                       </div>
                       <KindPicker r={r} projects={projects} np={np} set={(patch) => set(r.key, patch)} />
                       <EntryFields r={r} p={p} mine={mine} others={others} locked={false} set={(patch) => set(r.key, patch)} projects={r.kind === "nonproject" ? projects : projects.filter((x) => (r.kind === "internal") === !!x.isInternal)} np={np}
-                        simple={simple} cats={catsFor(r.projectId)} cat={catOf(r)} activityTypes={d.activityTypes} requireType={d.requireActivityType}
+                        simple={simple} cats={catsFor(r.projectId, r.category)} cat={catOf(r)} activityTypes={d.activityTypes} requireType={d.requireActivityType}
                         onSubmit={ready ? add : undefined} />
                       <div className="mt-auto flex items-center gap-2 pt-1">
                         <Button className="flex-1" disabled={!ready} title={ready ? undefined : r.kind === "nonproject" ? "Pick an activity and fill in the time and note" : "Fill in the project, time and what you did"} onClick={add}>{r.existing ? <><Check className="size-4" />Update entry</> : <><Plus className="size-4" />Add entry</>}</Button>
