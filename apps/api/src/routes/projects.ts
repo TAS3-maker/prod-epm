@@ -16,6 +16,7 @@ import { projectCap, projectRemaining, taskBudget } from "../services/time.ts";
 import { PROJECT_RATES_SQL } from "../services/rates.ts";
 import { invoiceBillingLine, invoiceRetainerPeriod, recordPayment, runProjectBilling } from "../services/invoices.ts";
 import { setupProject, updateProjectSetup } from "../services/setup.ts";
+import { accountManagerPerProject, setProjectManager } from "../services/clientManager.ts";
 import { formatMinutes, frequencyLabel, isDaily, isFrequency, capPeriodsPerInvoice, isWeekly, upcomingRuns } from "../../../../packages/shared/src/index.ts";
 
 export const projectsRouter = Router();
@@ -133,8 +134,9 @@ projectsRouter.get("/projects/:id", h(async (req, db) => {
   const meta = (await db.query(
     `SELECT s.name AS source_name, CASE WHEN a.account_ref <> '' THEN 'ID: ' || a.account_ref || ' (' || a.name || ')' ELSE a.name END AS account_name, coalesce((SELECT array_agg(c.name ORDER BY c.name) FROM communication_types c WHERE c.id = ANY($1::uuid[])), '{}') AS communication_types,
        coalesce((SELECT array_agg(sv.name ORDER BY sv.name) FROM services sv WHERE sv.id = ANY($4::uuid[])), '{}') AS service_names,
+       (SELECT name FROM users WHERE id = $6::uuid) AS account_manager_name,
        (SELECT json_build_object('id', l.id, 'title', l.title) FROM leads l WHERE l.id = $5::uuid) AS lead
-     FROM (SELECT 1) x LEFT JOIN project_sources s ON s.id = $2::uuid LEFT JOIN project_accounts a ON a.id = $3::uuid`, [p.communication_type_ids, p.source_id, p.account_id, p.service_ids, p.lead_id],
+     FROM (SELECT 1) x LEFT JOIN project_sources s ON s.id = $2::uuid LEFT JOIN project_accounts a ON a.id = $3::uuid`, [p.communication_type_ids, p.source_id, p.account_id, p.service_ids, p.lead_id, p.account_manager_id],
   )).rows[0];
   const rate = (await db.query(`SELECT revenue_minor, minutes, rate_minor FROM (${PROJECT_RATES_SQL}) r WHERE r.project_id = $1`, [p.id])).rows[0] ?? null;
   const stage = p.stage_id ? (await db.query("SELECT id, name, is_done FROM project_stages WHERE id = $1", [p.stage_id])).rows[0] ?? null : null;
@@ -183,6 +185,8 @@ projectsRouter.post("/projects/setup", requirePerm("projects.manage", "projects.
   if (b.kind === "client" && !can(req, "projects.billing") && !can(req, "projects.manage")) throw forbidden();
   const s = await getSettings(db);
   const out = await setupProject(db, req.tenant!.id, s, b, userId(req), todayIn(s.locale.timezone), req.tenant!.maxProjects);
+  // When account managers are set per project, store the chosen one on the project (never for internal work).
+  if (b.kind === "client" && await accountManagerPerProject(db)) await setProjectManager(db, req, out.project.id, b.accountManagerId ?? null, true);
   await newProjectMentions(req, db, out.project);
   await audit(db, req, "project.create", "project", out.project.id, { name: out.project.name, type: out.project.type });
   return { project: strip(req, out.project), invoices: can(req, "invoices.view") ? out.invoices : [] };
@@ -196,6 +200,7 @@ projectsRouter.put("/projects/:id/setup", requirePerm("projects.manage", "projec
   if (b.kind === "client" && !can(req, "projects.billing") && !can(req, "projects.manage")) throw forbidden();
   const s = await getSettings(db);
   const out = await updateProjectSetup(db, s, p, b, userId(req), todayIn(s.locale.timezone));
+  if (b.kind === "client" && b.accountManagerId !== undefined && await accountManagerPerProject(db)) await setProjectManager(db, req, p.id, b.accountManagerId ?? null);
   await saveMentions(req, db, { project_id: p.id }, "description", out.project.description, p.description);
   await audit(db, req, "project.update", "project", p.id, { name: out.project.name });
   return { project: strip(req, out.project), invoices: can(req, "invoices.view") ? out.invoices : [] };

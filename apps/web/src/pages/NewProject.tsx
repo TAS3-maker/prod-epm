@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { CONTRACT_STATUS_LABEL, countryCurrency, formatMoney, frequencyPeriod, frequencyShort, frequencySpan, validateMilestone, validateProjectSetup } from "@eszy/shared";
 import { get, post, put } from "../lib/api";
-import { AccountPicker, ChannelPicker, ClientPicker, CurrencyPicker, DueDaysPicker } from "../components/Masters";
+import { AccountManagerPicker, AccountPicker, ChannelPicker, ClientPicker, CurrencyPicker, DueDaysPicker } from "../components/Masters";
 import { useList } from "../lib/hooks";
 import { CyclePicker } from "../components/CyclePicker";
 import { useSession } from "../lib/session";
@@ -87,6 +87,7 @@ export function NewProject() {
     retainerKind: "hours", feeMinor: 2000_00 as number | null, retainerPeriod: "month", firstInvoiceOn: "", retainerMinutes: 40 * 60 as number | null,
     timeTracking: true, authEnabled: true, authPeriod: "week", authScope: "shared", authMinutes: 35 * 60 as number | null,
     salesUserId: params.get("salesUserId"), callerUserId: null as string | null, serviceIds: [] as string[],
+    accountManagerId: null as string | null,
   });
   const [ms, setMs] = useState<Milestone[]>([]);
   // Edit: fill the form from the project once it has loaded.
@@ -110,6 +111,7 @@ export function NewProject() {
       firstInvoiceOn: p.type === "retainer" ? String(p.invoice_starts_on ?? "").slice(0, 10) : "", retainerMinutes: p.retainer_minutes ?? 40 * 60,
       timeTracking: p.time_tracking !== false, authEnabled: p.billing_cap_minutes != null, authPeriod: p.billing_period ?? "week", authScope: p.auth_scope ?? "shared", authMinutes: p.billing_cap_minutes ?? 35 * 60,
       salesUserId: p.sales_user_id ?? null, callerUserId: p.caller_user_id ?? null, serviceIds: p.service_ids ?? [],
+      accountManagerId: p.account_manager_id ?? null,
     }));
     setMs((p.billingLines ?? []).filter((l: any) => l.kind === "plan").map((l: any) => ({ id: l.id, label: l.label, minutes: l.minutes, amountMinor: l.amount_minor ?? 0, invoiced: !!l.invoice_id })));
     if (p.nda_status !== "not_needed" || p.msa_status !== "not_needed") setContractsOpen(true);
@@ -147,7 +149,8 @@ export function NewProject() {
     const l = prefill.data;
     if (!l) return;
     setF((x) => ({ ...x, name: x.name || l.name, sourceId: x.sourceId ?? l.source_id ?? null, description: x.description || l.notes || "", salesUserId: x.salesUserId || l.bringer_id,
-      callerUserId: x.callerUserId || l.caller_id || l.converter_id || null, serviceIds: x.serviceIds.length ? x.serviceIds : l.service_ids ?? [] }));
+      callerUserId: x.callerUserId || l.caller_id || l.converter_id || null, serviceIds: x.serviceIds.length ? x.serviceIds : l.service_ids ?? [],
+      accountManagerId: x.accountManagerId ?? l.account_manager_id ?? null }));
   }, [prefill.data]);
 
   const firstInvoice = f.firstInvoiceOn || (frequencySpan(f.retainerPeriod)?.unit === "month" ? firstOfNextMonth(f.startDate) : f.startDate);
@@ -172,6 +175,7 @@ export function NewProject() {
         leadId, salesUserId: f.salesUserId || null, callerUserId: f.callerUserId, serviceIds: f.serviceIds,
         ndaStatus: f.ndaStatus, ndaSignedOn: f.ndaStatus === "signed" ? f.ndaSignedOn || today : null, msaStatus: f.msaStatus, msaSignedOn: f.msaStatus === "signed" ? f.msaSignedOn || today : null,
         internalTag: f.internalTag, budgetMinutes: f.budgetMinutes,
+        accountManagerId: isC && me?.amPerProject ? f.accountManagerId : null,
         billing: f.billing, currency: f.currency, channel: f.channel, marketplace: f.channel === "marketplace" ? f.marketplace : "", contractRef: f.contractRef,
         invoiceMode: f.invoiceMode, dueDays: f.dueDays, hourlyRateMinor: f.hourlyRateMinor, cycle: f.cycle, clientCapMinutes: f.capOn ? f.clientCapMinutes : null,
         milestones: ms.map(({ invoiced, ...x }) => x), retainerKind: f.retainerKind, feeMinor: f.feeMinor, retainerPeriod: f.retainerPeriod, firstInvoiceOn: firstInvoice, retainerMinutes: f.retainerKind === "hours" ? f.retainerMinutes : null,
@@ -232,6 +236,8 @@ export function NewProject() {
     </div>
   );
   const dueSel = <Field label="Payment due" error={E.dueDays}><DueDaysPicker value={f.dueDays} onChange={(d) => set({ dueDays: d })} /></Field>;
+  // Account managers are set per project (not on the client) when the Account Manager role is configured that way.
+  const amSel = me?.amPerProject ? <Field label="Account manager" info="Who does this project's billing. An Account Manager gets the project in their accounts."><AccountManagerPicker value={f.accountManagerId} onChange={(x) => set({ accountManagerId: x })} /></Field> : null;
   const remarks: [("green" | "blue" | "warn"), ReactNode][] = [];
   if (f.channel === "marketplace") remarks.push(["blue", `Invoices are still created here and tagged ${f.marketplace}${f.contractRef ? ` · ${f.contractRef}` : ""}, so you can match them to the marketplace's billing. Record each payout as the payment.`]);
   let terms: ReactNode = null;
@@ -241,7 +247,7 @@ export function NewProject() {
     remarks.push(["blue", f.invoiceMode === "manual" ? "Manual: the billing manager creates each invoice from the project, for the approved hours not yet invoiced." : `Automatic creates the invoice at cycle close (${frequencyShort(f.cycle).toLowerCase()}), for the hours approved in that ${frequencyPeriod(f.cycle)}.`]);
     terms = <>
       <div className="grid gap-4 sm:grid-cols-2">
-        {curSel}{chSel}
+        {curSel}{chSel}{amSel}
         <Field label={`Client hourly rate (${cur})`} required error={E.hourlyRateMinor}><MoneyInput currency={cur} value={f.hourlyRateMinor} onChange={(x) => set({ hourlyRateMinor: x })} /></Field>
         <Field label="Billing cycle" required error={E.cycle}><CyclePicker value={f.cycle} onChange={(c) => set({ cycle: c })} /></Field>
         <Field label="Invoice creation"><Choose value={f.invoiceMode} onChange={(v) => set({ invoiceMode: v })} options={[["auto", "Automatic — cycle close"], ["manual", "Manual — billing manager"]]} /></Field>
@@ -262,7 +268,7 @@ export function NewProject() {
     remarks.push(["blue", "Fixed-price billing is based on the milestone amounts, not logged hours. Employees can't log more than the milestones' approved hours."]);
     terms = <>
       <div className="grid gap-4 sm:grid-cols-2">
-        {curSel}{chSel}
+        {curSel}{chSel}{amSel}
         <Field label="Invoice creation"><Choose value={f.invoiceMode} onChange={(v) => set({ invoiceMode: v })} options={[["auto", "Automatic — when project is saved"], ["manual", "Manual — billing manager"]]} /></Field>
         {dueSel}
       </div>
@@ -306,7 +312,7 @@ export function NewProject() {
         <Choice on={f.retainerKind === "flat"} onPick={() => set({ retainerKind: "flat" })} title="Fixed retainer" text="A flat fee, no hour count" />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        {curSel}{chSel}
+        {curSel}{chSel}{amSel}
         <Field label={`Fee (${cur})`} required error={E.feeMinor}><MoneyInput currency={cur} value={f.feeMinor} onChange={(x) => set({ feeMinor: x })} /></Field>
         <Field label="Billed every" required error={E.retainerPeriod}><CyclePicker value={f.retainerPeriod} onChange={(c) => set({ retainerPeriod: c, firstInvoiceOn: "" })} /></Field>
         <Field label="First invoice" error={E.firstInvoiceOn}><Input type="date" value={firstInvoice} onChange={(e) => set({ firstInvoiceOn: e.target.value })} /></Field>

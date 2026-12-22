@@ -21,6 +21,7 @@ export const PERMISSIONS = {
   "leads.manage": "Edit or delete any lead",
   "clients.view": "See clients",
   "clients.manage": "Create and edit clients",
+  "clients.am_per_project": "Account manager is chosen per project, not on the whole client (set on the Account Manager role)",
   "projects.view_all": "See every project",
   "projects.manage": "Create and edit projects, members and status",
   "projects.billing": "Set up project billing and add extra hours",
@@ -54,7 +55,8 @@ export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
  * Only people who log hours fill a daily sheet: the Employee role, or anyone switched on under their access
  * ("Fills a daily timesheet"). Admins, PMs, TLs, sales, HR and billing don't, so they never count as unfilled.
  */
-export const ADMIN_PERMISSIONS = ALL_PERMISSIONS.filter((p) => p !== "time.own");
+// "clients.am_per_project" is a mode flag that lives on the Account Manager role, not a capability, so Admin/owner don't carry it.
+export const ADMIN_PERMISSIONS = ALL_PERMISSIONS.filter((p) => p !== "time.own" && p !== "clients.am_per_project");
 
 /** Default roles created for every new company. Companies can rename or change them. */
 export const DEFAULT_ROLES: { key: string; name: string; permissions: Permission[] }[] = [

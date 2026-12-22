@@ -895,6 +895,7 @@ function ProjectProperties({ p, money, moneyOn, amPm, canTeam, canStatus, pms, t
     ["Call by", p.people.caller_name ? <>{p.people.caller_name}<DeactivatedTag id={p.caller_user_id} /></> : "—"],
     ...(!p.is_internal && p.currency ? [
       ["Billing", p.billing_channel === "marketplace" ? `${p.marketplace || "Marketplace"}${p.contract_ref ? ` · ${p.contract_ref}` : ""}` : "Direct client"],
+      ...(p.account_manager_name ? [["Account manager", <>{p.account_manager_name}<DeactivatedTag id={p.account_manager_id} /></>]] as [string, React.ReactNode][] : []),
       ["Invoices", `${p.invoice_mode === "manual" ? "Manual" : "Automatic"}${p.type === "hourly" && p.invoicing === "recurring" && p.invoice_frequency ? `, ${describeSchedule({ frequency: p.invoice_frequency, weekday: p.invoice_weekday, monthDay: p.invoice_month_day }).toLowerCase()}` : ""}`],
       ["Currency", p.currency], ["Time tracking", p.time_tracking === false ? "Off" : p.auth_scope === "per_employee" ? "On, per employee" : "On"],
     ] as [string, React.ReactNode][] : []),

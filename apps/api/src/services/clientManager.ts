@@ -20,6 +20,24 @@ export async function checkBillingPerson(db: Db, id: string) {
   if (!(await db.query(`SELECT 1 FROM users u WHERE u.id = $1 AND ${BILLS}`, [id])).rowCount) throw badRequest("Pick an account manager who can do billing");
 }
 
+/** True when this company sets the account manager per project (on the Account Manager role) instead of on the whole client. */
+export const accountManagerPerProject = async (db: Db): Promise<boolean> =>
+  (await db.query("SELECT 'clients.am_per_project' = ANY(permissions) AS on FROM roles WHERE key = 'account_manager'")).rows[0]?.on ?? false;
+
+/** Sets a project's account manager (used when managers are per project). Mirrors setClientManager, scoped to the project. */
+export async function setProjectManager(db: Db, req: any, projectId: string, uid: string | null, decided = false) {
+  const before = (await db.query(`SELECT u.id, u.name FROM projects p JOIN users u ON u.id = p.account_manager_id WHERE p.id = $1 AND ${BILLS}`, [projectId])).rows[0] ?? null;
+  if (uid !== (before?.id ?? null) && req.user.accountLimited && !decided) throw forbidden("Ask a Billing Manager or an Admin to change who manages this project");
+  if (uid) await checkBillingPerson(db, uid);
+  await db.query("UPDATE projects SET account_manager_id = $2 WHERE id = $1", [projectId, uid]);
+  if (uid) await db.query(
+    `INSERT INTO account_access (tenant_id, user_id, project_id, created_by) SELECT $1, $2, $3, $4 WHERE ${IS_AM("$2::uuid")} ON CONFLICT DO NOTHING`,
+    [req.tenant.id, uid, projectId, userId(req)]);
+  if (uid === (before?.id ?? null)) return;
+  const name = uid ? (await db.query("SELECT name FROM users WHERE id = $1", [uid])).rows[0].name : null;
+  await audit(db, req, "project.account_manager", "project", projectId, { changes: { account_manager: [before?.name ?? null, name] } });
+}
+
 /** Who does this client's billing now: the one saved on the client or, from before that was saved, the only Account Manager given the client. */
 export async function clientManager(db: Db, clientId: string): Promise<{ id: string; name: string } | null> {
   const saved = (await db.query(`SELECT u.id, u.name FROM clients c JOIN users u ON u.id = c.account_manager_id WHERE c.id = $1 AND ${BILLS}`, [clientId])).rows[0];
@@ -44,6 +62,8 @@ export async function setClientManager(db: Db, req: any, clientId: string, uid: 
 
 /** A won lead got its client: the client takes the account manager picked when the lead was won, unless it already has one. */
 export async function managerFromLead(db: Db, req: any, lead: { id: string; title: string; account_manager_id: string | null }, clientId: string) {
+  // Per-project companies keep the account manager on the project (set when it's created from the lead), not on the client.
+  if (await accountManagerPerProject(db)) return;
   const has = await clientManager(db, clientId);
   const uid = has?.id ?? lead.account_manager_id;
   if (!uid) return;

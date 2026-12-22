@@ -13,7 +13,7 @@ import { validateCall, validateClient, validateLead } from "../../../../packages
 import { audit, notify, usersWithPermission, usersWithRole } from "../lib/audit.ts";
 import { keepNewAccount, newAccountId } from "../lib/accounts.ts";
 import { PROJECT_RATES_SQL } from "../services/rates.ts";
-import { billingPeople, checkBillingPerson, clientManager, managerFromLead, setClientManager, tellManager } from "../services/clientManager.ts";
+import { accountManagerPerProject, billingPeople, checkBillingPerson, clientManager, managerFromLead, setClientManager, tellManager } from "../services/clientManager.ts";
 import { masked, seesContact, withoutContact } from "../lib/contacts.ts";
 import { saveMentions } from "../services/mentions.ts";
 import { asInvited, commentRows, saveComment, withItemReactions } from "../services/comments.ts";
@@ -304,8 +304,9 @@ salesRouter.post("/leads/:id/calls", requireFeature("sales_crm"), h(async (req, 
     if (b.estimatedValueMinor !== undefined) await db.query("UPDATE leads SET estimated_value_minor = $2, budget_currency = coalesce($3, budget_currency) WHERE id = $1", [l.id, b.estimatedValueMinor, b.budgetCurrency ?? null]);
     if (b.accountManagerId) {
       await db.query("UPDATE leads SET account_manager_id = $2 WHERE id = $1", [l.id, b.accountManagerId]);
-      // A new client gets its account manager when it's created from the lead.
-      if (l.client_id) { await setClientManager(db, req, l.client_id, b.accountManagerId); await tellManager(db, req, b.accountManagerId, l.title, l.client_id); }
+      // A new client gets its account manager when it's created from the lead — unless managers are per project, where the
+      // chosen one is carried onto the project (prefilled from the lead) when it's set up.
+      if (l.client_id && !(await accountManagerPerProject(db))) { await setClientManager(db, req, l.client_id, b.accountManagerId); await tellManager(db, req, b.accountManagerId, l.title, l.client_id); }
     }
     const tls = await usersWithRole(db, ["sales_tl"]);
     await notify(db, [l.bringer_id, ...tls].filter((x) => x !== uid), { kind: "lead.converted", title: `Lead converted: ${l.title}`, body: l.existing_client ? "From an existing client: ready to set up the project." : "Ready to onboard as a client and project.", link: `/leads/${l.id}` });
@@ -345,7 +346,7 @@ salesRouter.get("/leads/:id/prefill", requireFeature("sales_crm"), requirePerm("
   return {
     id: l.id, title: l.title, client_id: l.client_id, name: l.service_names[0] ? `${who} · ${l.service_names[0]}` : l.title,
     source_id: l.source_id, service_ids: l.service_ids, notes: seesContact(req, l) ? l.notes : masked(l.notes), estimated_value_minor: l.estimated_value_minor, budget_currency: l.budget_currency,
-    bringer_id: l.bringer_id, caller_id: l.caller_id, converter_id: l.converter_id,
+    bringer_id: l.bringer_id, caller_id: l.caller_id, converter_id: l.converter_id, account_manager_id: l.account_manager_id,
   };
 }));
 
@@ -583,7 +584,8 @@ salesRouter.post("/clients", requirePerm("clients.manage"), h(async (req, db) =>
       b.communicationTypeIds, b.contactName, b.website, b.preferredBilling ?? null, b.notes, b.status, b.taxNotRegistered, b.legalName, b.dueDays ?? null, await newAccountId(db, "client")],
   )).rows[0];
   await keepNewAccount(db, c.id);
-  if (b.accountManagerId) await setClientManager(db, req, c.id, b.accountManagerId);
+  // At project level the account manager lives on the project, not the client, so ignore it here.
+  if (b.accountManagerId && !(await accountManagerPerProject(db))) await setClientManager(db, req, c.id, b.accountManagerId);
   if (b.leadId) await linkLead(db, req, b.leadId, c.id);
   await saveMentions(req, db, { client_id: c.id }, "notes", b.notes);
   await audit(db, req, "client.create", "client", c.id, { name: b.name });
@@ -630,7 +632,7 @@ salesRouter.put("/clients/:id", requirePerm("clients.manage"), h(async (req, db)
     await db.query("UPDATE clients SET lead_id = $2 WHERE id = $1", [id, b.leadId ?? null]);
     if (b.leadId) await linkLead(db, req, b.leadId, id);
   }
-  if (b.accountManagerId !== undefined) await setClientManager(db, req, id, b.accountManagerId);
+  if (b.accountManagerId !== undefined && !(await accountManagerPerProject(db))) await setClientManager(db, req, id, b.accountManagerId);
   if ("notes" in raw) await saveMentions(req, db, { client_id: id }, "notes", b.notes, oldNotes);
   await audit(db, req, "client.update", "client", id, b);
   return { ok: true };

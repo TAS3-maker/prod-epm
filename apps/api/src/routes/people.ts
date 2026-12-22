@@ -7,6 +7,7 @@ import { can, h, pool, teamOnly, userId } from "../lib/context.ts";
 import { requirePerm } from "../lib/auth.ts";
 import { badRequest, check, conflict, forbidden, notFound } from "../lib/errors.ts";
 import { MASK, getSettings, maskSettings, saveSettings } from "../lib/settings.ts";
+import { accountManagerPerProject } from "../services/clientManager.ts";
 import { smtpTransport } from "../lib/mailer.ts";
 import { audit, auditChange, snapshot } from "../lib/audit.ts";
 import { randomToken, sha256 } from "../lib/crypto.ts";
@@ -35,6 +36,7 @@ peopleRouter.get("/me", h(async (req, db) => {
     tenant: { id: req.tenant!.id, slug: req.tenant!.slug, name: req.tenant!.name, status: req.tenant!.status, features: [...req.tenant!.features] },
     subscription: sub ?? null,
     settings: { branding: s.branding, locale: s.locale, policies: s.policies, invoices: { dueSoonDays: s.invoices.dueSoonDays, defaultDueDays: s.invoices.defaultDueDays, showSignature: s.invoices.showSignature, hasSignatureImage: !!s.invoices.signatureImage }, auth: { twoFactor: s.auth.twoFactor }, tax: { country: s.tax.country, rates: s.tax.rates } },
+    amPerProject: await accountManagerPerProject(db),
     unreadNotifications: unread,
   };
 }));
