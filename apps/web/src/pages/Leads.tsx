@@ -10,7 +10,7 @@ import { Chip, PropRow, RecordActivityPanel, RecordHeader } from "./ProjectParts
 import { validateCall, validateLead, LEAD_CLOSED, LEAD_MANUAL_STAGES, LEAD_STATUS_LABEL, countryName, formatMoney, onboardingState } from "@eszy/shared";
 import { get, post, put, qs } from "../lib/api";
 import { useSession } from "../lib/session";
-import { CountrySelect, CurrencyPicker, IndustryPicker, LostReasonPicker, ServicePicker, SourcePicker, AccountManagerPicker, UserPicker } from "../components/Masters";
+import { CountrySelect, CurrencyPicker, IndustryPicker, LostReasonPicker, ServicePicker, SourcePicker, AccountManagerPicker, CallerPicker, UserPicker } from "../components/Masters";
 import {
   asFieldErrors, focusFirstError, Choose, Button, Card, Combobox, cx, DataTable, ErrorNote, Field, Input, Modal, MoneyInput, PageHeader, Pill, Segmented, Spinner, Tabs, Textarea,
   fmtDate, fmtDateTime, useToast, TaggedText, type Column,
@@ -543,7 +543,7 @@ export function LeadDetail() {
                   <Field label="Notes" required={call.outcome === "not_interested"} error={callFe.notes}><Textarea mention value={call.notes} onChange={(e) => setCall({ ...call, notes: e.target.value })} /></Field>
                   <div className="grid content-start gap-3">
                     <Field label="Next follow-up" required={call.outcome === "follow_up"} error={callFe.nextFollowUpAt}><Input type="datetime-local" value={call.nextFollowUpAt} onChange={(e) => setCall({ ...call, nextFollowUpAt: e.target.value })} /></Field>
-                    {hasNext && <Field label="Caller" hint="Who makes the next call. They're told, and can see this lead."><UserPicker value={nextCaller} onChange={(x) => setCall({ ...call, callerId: x })} /></Field>}
+                    {hasNext && <Field label="Caller" hint="Who makes the next call. They're told, and can see this lead."><CallerPicker value={nextCaller} onChange={(x) => setCall({ ...call, callerId: x })} /></Field>}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">

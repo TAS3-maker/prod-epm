@@ -30,8 +30,8 @@ beforeAll(async () => {
   // A role that sees and edits every lead, but isn't sales.
   roles.viewer = (await api("post", "/roles", owner).send({ name: "Lead viewer", permissions: ["dashboard.view", "leads.view_all", "leads.manage", "import_export"] })).body.id;
   sales = await add("Sam Sales", "sam@r19.test", ["sales"]);
-  emp = await add("Eva Emp", "eva@r19.test", ["employee"]);
-  emp2 = await add("Eli Emp", "eli@r19.test", ["employee"]);
+  emp = await add("Eva Emp", "eva@r19.test", ["sales"]);
+  emp2 = await add("Eli Emp", "eli@r19.test", ["sales"]);
   viewer = await add("Vic Viewer", "vic@r19.test", ["viewer"]);
   const l = await api("post", "/leads", sales).send({ contactName: "Nia Long", company: "Longreach", email: "nia@longreach.io", phone: "+44 20 7946 0123", source: "Upwork", notes: "Ring +44 20 7946 0123 or write to nia@longreach.io before 2026-12-20" });
   expect(l.status, JSON.stringify(l.body)).toBe(200);

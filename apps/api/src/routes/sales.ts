@@ -234,6 +234,16 @@ salesRouter.put("/leads/:id", requireFeature("sales_crm"), h(async (req, db) => 
   return { ok: true };
 }));
 
+/** Who can be a lead's caller: people whose role works with leads (Salesperson, Sales TL, Admin…), not every employee. */
+const CALLER = `u.status <> 'disabled' AND (u.is_owner OR EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id
+  AND r.permissions && ARRAY['leads.create','leads.view_all','leads.assign','leads.manage']))`;
+async function checkCaller(db: any, id: string) {
+  if (!(await db.query(`SELECT 1 FROM users u WHERE u.id = $1 AND ${CALLER}`, [id])).rowCount) throw badRequest("Pick a caller from the sales team");
+}
+salesRouter.get("/lead-callers", requireFeature("sales_crm"), h(async (_req, db) => (await db.query(
+  `SELECT u.id, u.name, u.email, (SELECT string_agg(r.name, ', ' ORDER BY r.name) FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id) AS roles
+     FROM users u WHERE ${CALLER} ORDER BY u.name`)).rows));
+
 /** The bringer assigns the caller. The Sales TL (leads.assign) can step in when needed. */
 salesRouter.post("/leads/:id/assign", requireFeature("sales_crm"), h(async (req, db) => {
   const l = await loadLead(req, db, uuid.parse(req.params.id));
@@ -241,6 +251,7 @@ salesRouter.post("/leads/:id/assign", requireFeature("sales_crm"), h(async (req,
   if (l.bringer_id !== userId(req) && !can(req, "leads.assign")) throw forbidden("Only the person who brought this lead or the Sales TL can assign its caller");
   if (["converted", "onboarded"].includes(l.status)) throw badRequest("This lead is already converted");
   if (l.status === "rejected") throw badRequest("This lead was rejected");
+  if (callerId && callerId !== l.caller_id) await checkCaller(db, callerId);
   await db.query("UPDATE leads SET caller_id = $2, updated_at = now() WHERE id = $1", [l.id, callerId]);
   if (callerId) await notify(db, [callerId], { kind: "lead.assigned", title: `Lead to call: ${l.title}`, link: `/leads/${l.id}`, email: true });
   await audit(db, req, "lead.assign", "lead", l.id, { callerId });
@@ -263,7 +274,7 @@ salesRouter.post("/leads/:id/calls", requireFeature("sales_crm"), h(async (req, 
   // Whoever logs a call picks who makes the next one; that person then sees the lead. A won or lost lead has no next call.
   const ends = b.outcome === "converted" || b.outcome === "not_interested";
   const next: string | null = ends || b.callerId === undefined ? l.caller_id : b.callerId;
-  if (next && next !== l.caller_id && !(await db.query("SELECT 1 FROM users WHERE id = $1 AND status <> 'disabled'", [next])).rowCount) throw badRequest("Pick a caller who still works here");
+  if (next && next !== l.caller_id) await checkCaller(db, next);
   const won = b.outcome === "converted";
   const winner = won && b.winnerId ? b.winnerId : uid;
   if (winner !== uid && !(await db.query("SELECT 1 FROM users WHERE id = $1 AND status <> 'disabled'", [winner])).rowCount) throw badRequest("Pick a deal winner who still works here");

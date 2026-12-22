@@ -58,7 +58,7 @@ beforeAll(async () => {
   emp = await invite("Eli Employee", "eli@acme.test", ["employee"], ids.team);
   bm = await invite("Bea Billing", "bea@acme.test", ["billing_manager"]);
   sales = await invite("Raj Sales", "raj@acme.test", ["sales"]);
-  caller = await invite("Cara Caller", "cara@acme.test", ["employee"], ids.team);
+  caller = await invite("Cara Caller", "cara@acme.test", ["sales"], ids.team);
 });
 
 describe("company set-up", () => {
@@ -89,6 +89,7 @@ describe("sales: lead to project", () => {
     // The caller can't see the lead until it is assigned to them.
     expect((await api("get", `/leads/${ids.lead}`, caller)).status).toBe(404);
     expect((await api("post", `/leads/${ids.lead}/assign`, caller).send({ callerId: caller.id })).status).toBe(404);
+    expect((await api("post", `/leads/${ids.lead}/assign`, sales).send({ callerId: emp.id })).status).toBe(400); // not on the sales side
     expect((await api("post", `/leads/${ids.lead}/assign`, sales).send({ callerId: caller.id })).status).toBe(200);
     expect((await api("get", `/leads`, caller)).body).toHaveLength(1);
 
