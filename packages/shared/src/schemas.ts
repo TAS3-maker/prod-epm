@@ -268,7 +268,8 @@ export const projectSetupSchema = z.object({
   billing: z.enum(["hourly", "fixed", "retainer"]).default("hourly"),
   currency: z.string().trim().length(3, "Pick a currency").transform((v) => v.toUpperCase()).default("USD"),
   // No default: a client project must say whether it is billed directly or through a marketplace.
-  channel: z.enum(["direct", "marketplace"]).optional(),
+  // Internal work has no channel and sends "", which we treat as not set (the backend forces internal to "direct").
+  channel: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["direct", "marketplace"]).optional()),
   marketplace: z.string().trim().max(60).default(""),
   contractRef: z.string().trim().max(120).default(""),
   invoiceMode: z.enum(["auto", "manual"]).default("auto"),
@@ -293,6 +294,7 @@ export const projectSetupSchema = z.object({
   const err = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
   if (p.kind === "internal") return;
   if (!p.clientId) err("clientId", "Pick the client");
+  if (!p.channel) err("channel", "Pick the billing channel");
   if (p.channel === "marketplace" && !p.marketplace) err("marketplace", "Pick the marketplace");
   if (p.billing === "hourly" && !p.hourlyRateMinor) err("hourlyRateMinor", "Enter the client's hourly rate");
   if (p.billing === "fixed") {

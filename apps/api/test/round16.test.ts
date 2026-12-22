@@ -165,3 +165,29 @@ describe("editing a project with the set-up form", () => {
     expect((await api("put", `/projects/${p.id}/setup`, owner).send({ ...base, billing: "hourly", hourlyRateMinor: 10_00, cycle: "week", name: "Fixed edit" })).status).toBe(400);
   });
 });
+
+describe("internal work has no billing channel", () => {
+  it("creates an internal project when channel is sent empty, and stores it as a direct, in-house project", async () => {
+    const r = await api("post", "/projects/setup", owner).send({
+      kind: "internal", channel: "", name: "Testing project", description: "random text for testing",
+      startDate: today, internalTag: "In-House", budgetMinutes: 5 * 60, timeTracking: true, authEnabled: false,
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.project.is_internal).toBe(true);
+    expect(r.body.project.billing_channel).toBe("direct");
+  });
+
+  it("still rejects a client project that has no billing channel", async () => {
+    const r = await api("post", "/projects/setup", owner).send({
+      kind: "client", channel: "", clientId, name: "No channel", startDate: today,
+      billing: "hourly", currency: "USD", hourlyRateMinor: 20_00, cycle: "week", invoiceMode: "auto", authEnabled: false,
+    });
+    expect(r.status).toBe(400);
+    expect(JSON.stringify(r.body)).toContain("channel");
+  });
+
+  it("the form check also flags a client project with no channel", () => {
+    const e = validateProjectSetup({ kind: "client", clientId, name: "X", startDate: today, billing: "hourly", currency: "USD", dueDays: 7, hourlyRateMinor: 20_00, cycle: "week", timeTracking: true, authEnabled: false, authScope: "shared", authPeriod: "week" });
+    expect(e.channel).toBeTruthy();
+  });
+});
