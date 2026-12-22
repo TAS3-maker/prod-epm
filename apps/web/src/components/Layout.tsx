@@ -72,7 +72,7 @@ const NAV: { group: string; section: string; foldable?: boolean; foldedByDefault
   {
     group: "Sales", section: "sales",
     items: [
-      { to: "/leads", label: "Leads", icon: <PhoneCall />, feature: "sales_crm" },
+      { to: "/leads", label: "Leads", icon: <PhoneCall />, feature: "sales_crm", perms: ["leads.create", "leads.view_all", "leads.assign", "leads.manage"] },
       { to: "/clients", label: "Clients", icon: <Building2 />, perms: ["clients.view", "projects.view_all", "invoices.view"] },
     ],
   },

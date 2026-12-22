@@ -44,7 +44,12 @@ timeRouter.get("/sheets/day", requirePerm("time.own"), h(async (req, db) => {
     const tasks = (await db.query(`SELECT t.id, t.title, t.assignee_id, t.status, t.priority, t.estimated_minutes,
          coalesce((SELECT sum(x.minutes) FROM time_entries x WHERE x.task_id = t.id AND ($3::uuid IS NULL OR x.sheet_id <> $3)),0)::int AS logged_minutes
        FROM tasks t WHERE t.project_id = $1 AND t.status <> 'done' ORDER BY (t.assignee_id = $2) DESC NULLS LAST, t.title`, [p.id, uid, sheet?.id ?? null])).rows;
-    const trackers = (await db.query("SELECT id, label, external_id FROM project_trackers WHERE project_id = $1 AND active ORDER BY label", [p.id])).rows;
+    // Tracking IDs only count on marketplace work: the project is billed through a marketplace, or the ID's account is on
+    // one (e.g. Upwork). The import also made IDs from a project's direct sales account (e.g. Sales_Email), which aren't tracking.
+    const trackers = (await db.query(
+      `SELECT t.id, CASE WHEN t.label = 'Imported contract' AND a.name IS NOT NULL THEN a.name ELSE t.label END AS label, t.external_id
+         FROM project_trackers t LEFT JOIN project_accounts a ON a.id = t.account_id LEFT JOIN project_sources s ON s.id = a.source_id
+        WHERE t.project_id = $1 AND t.active AND ($2 OR (a.id IS NOT NULL AND s.name IS NOT NULL AND s.name !~* '^direct')) ORDER BY 2`, [p.id, p.billing_channel === "marketplace"])).rows;
     withLeft.push({ id: p.id, name: p.name, remaining: left, tasks, trackers, allowOffline: p.allow_offline_hours, isInternal: p.is_internal, type: p.type, billingType: p.billing_type });
   }
   const approver = await approverFor(db, uid);

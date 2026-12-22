@@ -110,6 +110,12 @@ export function UserPicker({ value, onChange, empty, placeholder = "Choose a per
   return <Combobox value={value ?? (empty ? "" : null)} onChange={(v) => onChange(v || null)} options={options} clearable={false} disabled={disabled} placeholder={placeholder} searchPlaceholder="Search by name or email" />;
 }
 
+/** A lead's caller: only people on the sales side (whose role works with leads). */
+export function CallerPicker({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
+  const people = useQuery({ queryKey: ["lead-callers"], queryFn: () => get<any[]>("/lead-callers") });
+  return <Combobox value={value} onChange={(v) => onChange(v || null)} options={(people.data ?? []).map((u) => ({ value: u.id, label: u.name, sub: u.roles ?? u.email }))} clearable={false} placeholder="Choose a caller" searchPlaceholder="Search by name" />;
+}
+
 /** Who does a client's billing: Account Managers first, then everyone else who can create invoices. */
 export function AccountManagerPicker({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
   const people = useQuery({ queryKey: ["account-managers"], queryFn: () => get<any[]>("/account-managers") });
