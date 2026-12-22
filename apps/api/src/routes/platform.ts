@@ -8,6 +8,7 @@ import { authenticatePlatform, issueRefresh, requirePerm, signAccess, signPlatfo
 import { badRequest, conflict, notFound, unauthorized } from "../lib/errors.ts";
 import { OAuth2Client } from "google-auth-library";
 import { checkTotp, newTotp, readChallenge, signChallenge } from "../lib/totp.ts";
+import { clearLoginFails, guardLogin, recordLoginFail } from "../lib/loginGuard.ts";
 import { companyUrl, env } from "../lib/env.ts";
 import { enqueueEmail } from "../lib/queue.ts";
 import { clearTenantCache } from "../lib/tenant.ts";
@@ -159,8 +160,11 @@ const consoleSession = (a: any) => (a.totp_enabled ? { twoFactor: true, challeng
 
 consoleRouter.post("/login", hp(async (req, db) => {
   const b = z.object({ email: z.string().email(), password: z.string() }).parse(req.body);
+  const account = `platform:${b.email.toLowerCase()}`;
+  await guardLogin(req, account);
   const a = (await db.query("SELECT * FROM platform_admins WHERE email = lower($1)", [b.email])).rows[0];
-  if (!a || !(await bcrypt.compare(b.password, a.password_hash))) throw unauthorized("Email or password is wrong");
+  if (!a || !(await bcrypt.compare(b.password, a.password_hash))) { await recordLoginFail(req, account); throw unauthorized("Email or password is wrong"); }
+  await clearLoginFails(req, account);
   return consoleSession(a);
 }));
 consoleRouter.get("/auth-config", (_req, res) => { res.json({ googleClientId: process.env.GOOGLE_CLIENT_ID ?? "" }); });

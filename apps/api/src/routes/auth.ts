@@ -12,6 +12,7 @@ import { enqueueCompanyEmail } from "../lib/queue.ts";
 import { companyUrl } from "../lib/env.ts";
 import { audit } from "../lib/audit.ts";
 import { checkTotp, readChallenge, signChallenge } from "../lib/totp.ts";
+import { clearLoginFails, guardLogin, recordLoginFail } from "../lib/loginGuard.ts";
 import type { Db } from "../../../../packages/db/src/index.ts";
 import type { Request, Response } from "express";
 
@@ -28,9 +29,12 @@ async function session(db: Db, req: Request, res: Response, userId: string) {
 
 authRouter.post("/login", h(async (req, db, res) => {
   const { email, password } = loginSchema.parse(req.body);
+  const account = `${req.tenant!.id}:${email.toLowerCase()}`;
+  await guardLogin(req, account);
   const u = (await db.query("SELECT id, password_hash, status, is_owner FROM users WHERE email = lower($1)", [email])).rows[0];
   const ok = u?.password_hash && (await bcrypt.compare(password, u.password_hash));
-  if (!ok) throw unauthorized("Email or password is wrong");
+  if (!ok) { await recordLoginFail(req, account); throw unauthorized("Email or password is wrong"); }
+  await clearLoginFails(req, account);
   if (u.status !== "active") throw unauthorized("Your account is not active");
   const s = await getSettings(db);
   if (s.auth.googleEnabled && s.auth.googleRequired && !u.is_owner) throw forbidden("Your company requires Sign in with Google");
