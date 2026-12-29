@@ -160,7 +160,7 @@ export function ActivityLog({ entity, id, compact }: { entity?: "client" | "user
         </div>
       )}
       {feed.isLoading ? <Spinner /> : !rows.length ? <Empty icon={<History />} title="No activity yet">Changes people make show up here.</Empty> : (
-        <div ref={box} className={cx("grid gap-6", !compact && "h-[calc(100vh-15.5rem)] min-h-80 content-start overflow-y-auto rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4 scrollbar-thin")}>
+        <div ref={box} className={cx("grid gap-6", !compact && "h-[calc(100vh-15.5rem)] min-h-80 content-start overflow-y-auto overflow-x-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4 scrollbar-thin")}>
           {days.map(([day, items]) => (
             <section key={day}>
               <h3 className={cx("sticky z-[1] mb-2 inline-flex rounded-full border border-[var(--line)] bg-[var(--card)] px-3 py-1 text-[12px] font-semibold text-[var(--muted)]", compact ? "top-16" : "top-0")}>{fmtDate(day, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</h3>

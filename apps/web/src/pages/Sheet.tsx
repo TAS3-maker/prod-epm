@@ -303,7 +303,7 @@ function DaySheet() {
         </Card>
       ) : (
         /* Layout B: the entry form on the left stays in view; the day's entries, totals and Submit are on the right. */
-        <div className={cx("grid gap-5", showForm ? "items-stretch lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : "items-start")}>
+        <div className={cx("grid items-start gap-5", showForm && "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]")}>
           {showForm && (
             <div className="flex flex-col gap-5">
               <section className="flex flex-1 flex-col rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5 shadow-[0_1px_2px_rgba(16,24,40,.05)]">
@@ -349,7 +349,7 @@ function DaySheet() {
           )}
 
           <div className="flex min-w-0 flex-col gap-5">
-            <section className="flex flex-1 flex-col rounded-2xl border border-[var(--line)] bg-[var(--card)] shadow-[0_1px_2px_rgba(16,24,40,.05)]">
+            <section className="flex flex-col rounded-2xl border border-[var(--line)] bg-[var(--card)] shadow-[0_1px_2px_rgba(16,24,40,.05)]">
               <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-4">
                 <div>
                   <h3 className="text-[14px] font-semibold">{date === today ? "Today's entries" : "Entries"}{saved.length > 0 && <span className="ml-1.5 text-[var(--muted)] tabnum">· {saved.length}</span>}</h3>
@@ -357,7 +357,7 @@ function DaySheet() {
                 </div>
                 <SheetSteps status={status} />
               </header>
-              <div className="flex-1 px-5 py-2">
+              <div className="max-h-[28rem] overflow-y-auto overflow-x-hidden px-5 py-2 scrollbar-thin">
                 {saved.length ? (
                   <ul className="divide-y divide-[var(--line)]">
                     {saved.map((r) => {
