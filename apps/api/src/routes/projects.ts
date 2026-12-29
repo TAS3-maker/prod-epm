@@ -29,9 +29,9 @@ const strip = (req: any, row: any) => {
   return row;
 };
 
-/** Projects someone can see: all with projects.view_all, else ones they're a member, PM or salesperson of. */
+/** Projects someone can see: all with projects.view_all, else ones they're a member, PM, salesperson or the creator of. */
 const scopeSql = (req: any) =>
-  can(req, "projects.view_all") ? "($1::uuid IS NOT NULL)" : "(p.pm_user_id = $1 OR p.sales_user_id = $1 OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1))";
+  can(req, "projects.view_all") ? "($1::uuid IS NOT NULL)" : "(p.pm_user_id = $1 OR p.sales_user_id = $1 OR p.created_by = $1 OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1))";
 
 projectsRouter.get("/projects", h(async (req, db) => {
   const q = z.object({ status: z.string().optional(), clientId: uuid.optional(), mine: z.string().optional() }).parse(req.query);

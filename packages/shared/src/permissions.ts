@@ -88,7 +88,7 @@ export const DEFAULT_ROLES: { key: string; name: string; permissions: Permission
       "clients.view", "clients.manage", "projects.view_all", "projects.manage", "projects.assign", "leave.request",
     ],
   },
-  { key: "sales", name: "Salesperson", permissions: ["dashboard.view", "leads.create", "leads.contacts", "clients.view", "leave.request"] },
+  { key: "sales", name: "Salesperson", permissions: ["dashboard.view", "leads.create", "leads.contacts", "clients.view", "clients.manage", "projects.manage", "leave.request"] },
   {
     key: "project_manager",
     name: "Project Manager",
