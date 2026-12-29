@@ -280,7 +280,7 @@ describe("round 14: handovers and task hours without billing", () => {
     const p = await api("post", "/projects", owner).send({ clientId: ids.client, name: "Handover project", type: "fixed", fixedOption: "one_time", priceMinor: 10_000_00, estimatedMinutes: 20 * 60, pmUserId: oldPm, memberIds: [oldPm, emp.id] });
     expect(p.status, JSON.stringify(p.body)).toBe(200);
     const pid = p.body.project.id;
-    const task = await api("post", `/projects/${pid}/tasks`, owner).send({ title: "Spec", estimatedMinutes: 120, assigneeId: oldPm });
+    const task = await api("post", `/projects/${pid}/tasks`, owner).send({ title: "Spec", estimatedMinutes: 120, assigneeIds: [oldPm] });
     expect(task.status, JSON.stringify(task.body)).toBe(200);
     await api("put", `/users/${emp.id}`, owner).send({ reportingManagerId: oldPm });
 

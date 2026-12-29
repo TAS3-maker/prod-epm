@@ -29,7 +29,7 @@ export async function syncRoleHistory(db: Db, tenantId: string, projectId: strin
 export async function responsibilities(db: Db, userId: string) {
   const projects = (await db.query(
     `SELECT p.id, p.name, p.status, c.name AS client_name, m.role,
-       (SELECT count(*)::int FROM tasks t WHERE t.project_id = p.id AND t.assignee_id = $1 AND t.status <> 'done') AS open_tasks
+       (SELECT count(*)::int FROM tasks t WHERE t.project_id = p.id AND t.status <> 'done' AND EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.id AND ta.user_id = $1)) AS open_tasks
      FROM project_members m JOIN projects p ON p.id = m.project_id LEFT JOIN clients c ON c.id = p.client_id
      WHERE m.user_id = $1 AND (m.role IN ('pm','tl') OR p.pm_user_id = $1)
      ORDER BY p.status = 'active' DESC, p.name`, [userId])).rows.map((r) => ({ ...r, role: r.role === "member" ? "pm" : r.role }));
@@ -41,7 +41,7 @@ export async function responsibilities(db: Db, userId: string) {
     "SELECT id, name, designation FROM users WHERE reporting_manager_id = $1 AND status IN ('active','invited') ORDER BY name", [userId])).rows;
   const tasks = (await db.query(
     `SELECT t.id, t.title, t.status, p.id AS project_id, p.name AS project_name FROM tasks t JOIN projects p ON p.id = t.project_id
-     WHERE t.assignee_id = $1 AND t.status <> 'done' ORDER BY p.name, t.title`, [userId])).rows;
+     WHERE t.status <> 'done' AND EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.id AND ta.user_id = $1) ORDER BY p.name, t.title`, [userId])).rows;
   const leads = (await db.query(
     "SELECT id, title, company, status FROM leads WHERE caller_id = $1 AND status IN ('new','contacted','follow_up') ORDER BY updated_at DESC", [userId])).rows;
   const pendingSheets = (await db.query(
@@ -107,8 +107,13 @@ export async function runHandover(db: Db, req: Request, b: HandoverInput) {
     moved.reports.push(...r);
   }
   if (b.taskIds.length) {
-    const r = (await db.query("UPDATE tasks SET assignee_id = $2, updated_at = now() WHERE id = ANY($1) AND assignee_id = $3 RETURNING id, title, project_id",
-      [b.taskIds, b.toUserId, b.fromUserId])).rows;
+    const r = (await db.query(
+      `SELECT t.id, t.title, t.project_id FROM tasks t WHERE t.id = ANY($1) AND EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.id AND ta.user_id = $2)`,
+      [b.taskIds, b.fromUserId])).rows;
+    // Move the person's assignment to the new person (skip tasks they already have), and keep the primary column in step.
+    await db.query("DELETE FROM task_assignees WHERE user_id = $1 AND task_id = ANY($2) AND EXISTS (SELECT 1 FROM task_assignees x WHERE x.task_id = task_assignees.task_id AND x.user_id = $3)", [b.fromUserId, b.taskIds, b.toUserId]);
+    await db.query("UPDATE task_assignees SET user_id = $2 WHERE user_id = $1 AND task_id = ANY($3)", [b.fromUserId, b.toUserId, b.taskIds]);
+    await db.query("UPDATE tasks SET assignee_id = $2, updated_at = now() WHERE id = ANY($1) AND assignee_id = $3", [b.taskIds, b.toUserId, b.fromUserId]);
     moved.tasks.push(...r);
     for (const t of r) await audit(db, req, "task.update", "project", t.project_id, { taskId: t.id, title: t.title, changes: { assignee: [from.name, to.name] }, handoverId: h.id });
   }

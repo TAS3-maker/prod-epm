@@ -300,7 +300,10 @@ dataRouter.post("/import/:entity", requirePerm("import_export"), upload.single("
         const p = projectBy(r.project);
         if (!p || !r.title) throw new Error("a known project and title are required");
         const a = r.assignee_email ? userBy(r.assignee_email) : null;
-        if (!dryRun) await db.query("INSERT INTO tasks (tenant_id, project_id, title, assignee_id, status) VALUES ($1,$2,$3,$4,$5)", [tid, p.id, r.title, a?.id ?? null, r.status?.toLowerCase() === "done" ? "done" : "todo"]);
+        if (!dryRun) {
+          const tk = (await db.query("INSERT INTO tasks (tenant_id, project_id, title, assignee_id, status) VALUES ($1,$2,$3,$4,$5) RETURNING id", [tid, p.id, r.title, a?.id ?? null, r.status?.toLowerCase() === "done" ? "done" : "todo"])).rows[0];
+          if (a?.id) await db.query("INSERT INTO task_assignees (tenant_id, task_id, user_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [tid, tk.id, a.id]);
+        }
       } else if (entity === "leave_balances") {
         if (!can(req, "leave.manage")) throw new Error("You can't change leave balances");
         const u = userBy(r.email);

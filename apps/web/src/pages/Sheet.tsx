@@ -309,8 +309,8 @@ function DaySheet() {
               <section className="flex flex-1 flex-col rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5 shadow-[0_1px_2px_rgba(16,24,40,.05)]">
                 {editing.map((r) => {
                   const p = allProjects.find((x) => x.id === r.projectId);
-                  const mine = (p?.tasks ?? []).filter((t: any) => t.assignee_id === me!.user.id);
-                  const others = (p?.tasks ?? []).filter((t: any) => t.assignee_id !== me!.user.id);
+                  const mine = (p?.tasks ?? []).filter((t: any) => t.mine);
+                  const others = (p?.tasks ?? []).filter((t: any) => !t.mine);
                   const ready = !!(r.projectId && r.minutes && r.description.trim() && (r.kind !== "nonproject" || r.nonprojectActivityId));
                   const add = () => setRows((rs) => [...rs.map((x) => (x.key === r.key ? { ...x, open: false, existing: true } : x)), ...(r.existing ? [] : [{ ...newRow(projects, np), kind: r.kind, projectId: r.kind === "nonproject" ? np.projectId : r.projectId, key: Date.now() + 1 }])]);
                   return (

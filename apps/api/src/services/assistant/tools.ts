@@ -116,7 +116,7 @@ export async function runRead(c: Ctx, name: string, a: any): Promise<unknown> {
         name: d.name, client: d.client_name, status: d.status, stage: d.stage?.name, type: d.type, description: (d.description ?? "").slice(0, 800),
         team: d.members.map((m: any) => ({ name: m.name, role: role(m), hours: hrs(m.logged_minutes ?? 0) })),
         hours_logged: hrs(d.remaining?.projectUsed ?? 0), project_cap: d.remaining?.projectCap == null ? "no cap" : hrs(d.remaining.projectCap), hours_left: d.remaining?.projectLeft == null ? null : hrs(Math.max(0, d.remaining.projectLeft)),
-        open_tasks: d.tasks.filter((t: any) => t.status !== "done").map((t: any) => ({ title: t.title, status: t.status, assignee: t.assignee_name, due: t.due_date })),
+        open_tasks: d.tasks.filter((t: any) => t.status !== "done").map((t: any) => ({ title: t.title, status: t.status, assignee: (t.assignees ?? []).map((a: any) => a.name).join(", "), due: t.due_date })),
         average_rate_minor: d.rate?.rate_minor ?? undefined,
       };
     }

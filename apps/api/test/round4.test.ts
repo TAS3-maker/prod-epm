@@ -99,7 +99,7 @@ describe("project team, stages and activity", () => {
     expect(feed.find((a) => a.action === "project.stage").data.changes.stage).toEqual(["To do", "QA and review"]);
   });
   it("shows submitted and approved sheets with what was written, and a task's work log", async () => {
-    const t = await api("post", `/projects/${ids.project}/tasks`, tl).send({ title: "Keyword research", assigneeId: emp.id, estimatedMinutes: 600 });
+    const t = await api("post", `/projects/${ids.project}/tasks`, tl).send({ title: "Keyword research", assigneeIds: [emp.id], estimatedMinutes: 600 });
     expect(t.status, JSON.stringify(t.body)).toBe(200);
     ids.task = t.body.id;
     const d = lastWorkday(-1);

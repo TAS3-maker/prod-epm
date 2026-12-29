@@ -62,11 +62,12 @@ export async function requireThread(req: any, db: any, c: any) {
 async function placeOf(db: any, t: Target, taskId: string | null) {
   if (t.project_id) {
     const p = (await db.query("SELECT name FROM projects WHERE id = $1", [t.project_id])).rows[0];
-    const task = taskId ? (await db.query("SELECT title, assignee_id FROM tasks WHERE id = $1", [taskId])).rows[0] ?? null : null;
-    return { place: task ? `${task.title} · ${p?.name}` : p?.name ?? "a project", assignee: task?.assignee_id ?? null };
+    const task = taskId ? (await db.query("SELECT title FROM tasks WHERE id = $1", [taskId])).rows[0] ?? null : null;
+    const assignees = taskId ? (await db.query("SELECT user_id FROM task_assignees WHERE task_id = $1", [taskId])).rows.map((r: any) => r.user_id as string) : [];
+    return { place: task ? `${task.title} · ${p?.name}` : p?.name ?? "a project", assignees };
   }
-  if (t.client_id) return { place: `client ${(await db.query("SELECT name FROM clients WHERE id = $1", [t.client_id])).rows[0]?.name ?? ""}`.trim(), assignee: null };
-  return { place: `lead ${(await db.query("SELECT title FROM leads WHERE id = $1", [t.lead_id])).rows[0]?.title ?? ""}`.trim(), assignee: null };
+  if (t.client_id) return { place: `client ${(await db.query("SELECT name FROM clients WHERE id = $1", [t.client_id])).rows[0]?.name ?? ""}`.trim(), assignees: [] as string[] };
+  return { place: `lead ${(await db.query("SELECT title FROM leads WHERE id = $1", [t.lead_id])).rows[0]?.title ?? ""}`.trim(), assignees: [] as string[] };
 }
 
 /**
@@ -93,7 +94,7 @@ export async function saveComment(req: any, db: any, t: Target, raw: unknown) {
     "INSERT INTO comments (tenant_id, project_id, task_id, client_id, lead_id, parent_id, body, created_by, mentions) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",
     [req.tenant!.id, t.project_id ?? null, taskId, t.client_id ?? null, t.lead_id ?? null, parent?.id ?? null, b.body, me, mentioned])).rows[0];
 
-  const { place, assignee } = await placeOf(db, t, taskId);
+  const { place, assignees } = await placeOf(db, t, taskId);
   const link = `/inbox?c=${c.id}`;
   const add = async (ids: string[], kind: "mention" | "reply" | "assigned") => {
     // A reply or comment of your own isn't news to you; tagging yourself is a reminder you asked for.
@@ -110,7 +111,7 @@ export async function saveComment(req: any, db: any, t: Target, raw: unknown) {
     const r = await add(thread.filter((x: string) => !m.includes(x)), "reply");
     await notify(db, r, { kind: "comment.reply", title: `${req.user!.name} replied on ${place}`, body: (t.lead_id ? masked(b.body) : b.body).slice(0, 200), link });
   }
-  if (assignee && !m.includes(assignee)) await add([assignee], "assigned");
+  for (const a of assignees) if (!m.includes(a)) await add([a], "assigned");
   return c;
 }
 

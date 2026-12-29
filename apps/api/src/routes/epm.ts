@@ -40,7 +40,7 @@ epmRouter.get("/users/:id/overview", h(async (req, db) => {
        coalesce((SELECT sum(e.minutes) FROM time_entries e WHERE e.project_id = p.id AND e.user_id = $1),0)::int AS logged_minutes,
        coalesce((SELECT sum(e.minutes) FROM time_entries e WHERE e.project_id = p.id AND e.user_id = $1 AND e.date BETWEEN $2 AND $3),0)::int AS period_minutes,
        (SELECT max(e.date) FROM time_entries e WHERE e.project_id = p.id AND e.user_id = $1) AS last_on,
-       (SELECT count(*)::int FROM tasks tk WHERE tk.project_id = p.id AND tk.assignee_id = $1 AND tk.status <> 'done') AS open_tasks
+       (SELECT count(*)::int FROM tasks tk WHERE tk.project_id = p.id AND tk.status <> 'done' AND EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = tk.id AND ta.user_id = $1)) AS open_tasks
      FROM projects p JOIN clients c ON c.id = p.client_id LEFT JOIN project_members m ON m.project_id = p.id AND m.user_id = $1
      WHERE m.user_id IS NOT NULL OR p.pm_user_id = $1 ORDER BY p.status, last_on DESC NULLS LAST`, [id, from, to])).rows;
   const activity = (await db.query(
@@ -218,7 +218,7 @@ epmRouter.get("/dashboard/extra", h(async (req, db) => {
     [uid, month.start])).rows;
   out.myTasks = (await db.query(
     `SELECT t.id, t.title, t.status, t.priority, t.due_date, p.id AS project_id, p.name AS project_name FROM tasks t JOIN projects p ON p.id = t.project_id
-     WHERE t.assignee_id = $1 AND t.status <> 'done' ORDER BY t.due_date NULLS LAST, t.created_at DESC LIMIT 8`, [uid])).rows;
+     WHERE t.status <> 'done' AND EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.id AND ta.user_id = $1) ORDER BY t.due_date NULLS LAST, t.created_at DESC LIMIT 8`, [uid])).rows;
   return out;
 }));
 
