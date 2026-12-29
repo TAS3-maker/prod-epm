@@ -131,6 +131,14 @@ const NAV: { group: string; section: string; foldable?: boolean; foldedByDefault
   },
 ];
 
+/**
+ * The sidebar as plain data (no icons) for the Roles & Permissions "Menu" panel: each heading with its items,
+ * keyed by route. Headings with no label (Dashboard/Inbox) are shown as "Home". Items without a permission are
+ * always available unless a role hides them here.
+ */
+export const MENU_CATALOG: { label: string; items: { to: string; label: string }[] }[] =
+  NAV.map((g) => ({ label: g.group || "Home", items: g.items.map((i) => ({ to: i.to, label: i.label })) }));
+
 /** The tab a page opens on when the address has none. */
 const DEFAULT_TAB: Record<string, string> = { "/reports": "teams", "/approvals": "submitted" };
 /**
@@ -154,7 +162,7 @@ const COLLAPSE_KEY = "eszy.sidebar.collapsed";
 const readCollapsed = () => { try { return localStorage.getItem(COLLAPSE_KEY) === "1"; } catch { return false; } };
 
 export function Layout() {
-  const { can, has } = useSession();
+  const { can, has, me } = useSession();
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [astra, setAstra] = useState(false);
@@ -173,7 +181,9 @@ export function Layout() {
   });
   const toggleFold = (g: string) => setFolded((f) => { const n = new Set(f); if (n.has(g)) n.delete(g); else n.add(g); try { localStorage.setItem("eszy:nav-folded2", JSON.stringify([...n])); } catch { /* private mode */ } return n; });
   const toggle = () => setCollapsed((c) => { try { localStorage.setItem(COLLAPSE_KEY, c ? "0" : "1"); } catch { /* private mode */ } return !c; });
-  const visible = NAV.map((g) => ({ ...g, items: g.items.filter((i) => (!i.perms || can(...i.perms)) && (!i.feature || has(i.feature))) })).filter((g) => g.items.length);
+  // Items a role hides from its menu (set per role in Roles & Permissions). A heading with no items left drops out.
+  const hidden = new Set(me?.menuHidden ?? []);
+  const visible = NAV.map((g) => ({ ...g, items: g.items.filter((i) => (!i.perms || can(...i.perms)) && (!i.feature || has(i.feature)) && !hidden.has(i.to)) })).filter((g) => g.items.length);
   const approvals = useQuery({ queryKey: ["approvals-count"], queryFn: () => get<any[]>("/approvals/sheets?status=submitted&summary=1"), enabled: can("time.approve_team", "time.approve_all"), refetchInterval: 120_000 });
   const badgeCount = (b?: string) => (b === "approvals" ? approvals.data?.length ?? 0 : 0);
   const info = useQuery({ queryKey: ["assistant-info"], queryFn: () => get<any>("/assistant/info"), staleTime: 300_000 });

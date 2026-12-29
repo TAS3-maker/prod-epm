@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Coffee, CreditCard, Columns3, Factory, IdCard, Package, ThumbsDown, KeyRound, ListTree, MessagesSquare, Plus, Radar, Search, ShieldCheck, Trash2, UserCog, Users } from "lucide-react";
+import { Coffee, CreditCard, Columns3, Factory, IdCard, Package, Sidebar, ThumbsDown, KeyRound, ListTree, MessagesSquare, Plus, Radar, Search, ShieldCheck, Trash2, UserCog, Users } from "lucide-react";
 import type { Permission } from "@eszy/shared";
 import { del, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -10,6 +10,7 @@ import { ActivityLog } from "../components/ActivityLog";
 import { Person } from "../components/Avatar";
 import { Button, Card, DataTable, ErrorNote, Input, PageHeader, Segmented, Select, SideNavLayout, Spinner, cx, useConfirm, useToast } from "../components/ui";
 import { MASTER_INFO, MasterTable } from "./SettingsExtra";
+import { MENU_CATALOG } from "../components/Layout";
 
 // =====================================================================================================
 // Masters and onboarding
@@ -72,13 +73,13 @@ function ByRole({ editable }: { editable: boolean }) {
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => get<any[]>("/roles") });
   const catalog = useQuery({ queryKey: ["permissions"], queryFn: () => get("/permissions") });
   const [sel, setSel] = useState<string | null>(null);
-  const [draft, setDraft] = useState<{ name: string; permissions: string[] } | null>(null);
+  const [draft, setDraft] = useState<{ name: string; permissions: string[]; hiddenNav: string[] } | null>(null);
   const [newName, setNewName] = useState("");
   const [q, setQ] = useState("");
   const [only, setOnly] = useState<"all" | "on" | "off">("all");
   const [err, setErr] = useState<unknown>(null);
   const role = roles.data?.find((r) => r.id === (sel ?? roles.data?.[0]?.id));
-  useEffect(() => { if (role) setDraft({ name: role.name, permissions: role.permissions }); }, [role?.id, roles.data]); // eslint-disable-line
+  useEffect(() => { if (role) setDraft({ name: role.name, permissions: role.permissions, hiddenNav: role.hidden_nav ?? [] }); }, [role?.id, roles.data]); // eslint-disable-line
   const groups = useMemo(() => Object.entries((catalog.data?.permissions ?? {}) as Record<string, string>).reduce<Record<string, [string, string][]>>((a, [k, v]) => { const g = k.split(".")[0]; (a[g] ??= []).push([k, v]); return a; }, {}), [catalog.data]);
   if (!roles.data || !catalog.data || !role || !draft) return <Spinner page />;
   const isAdmin = role.key === "admin";
@@ -88,8 +89,13 @@ function ByRole({ editable }: { editable: boolean }) {
   const t = q.trim().toLowerCase();
   const shownGroups = Object.entries(groups).map(([g, items]) => [g, items.filter(([k, label]) => (!t || `${label} ${GROUP_LABEL[g] ?? g} ${k}`.toLowerCase().includes(t)) && (only === "all" || (only === "on") === has(k)))] as const).filter(([, items]) => items.length);
   const total = Object.values(groups).flat().length;
-  const dirty = draft.name !== role.name || JSON.stringify([...draft.permissions].sort()) !== JSON.stringify([...role.permissions].sort());
-  const save = async () => { setErr(null); try { await put(`/roles/${role.id}`, isAdmin ? { name: draft.name } : draft); toast("Role saved"); qc.invalidateQueries({ queryKey: ["roles"] }); } catch (e) { setErr(e); } };
+  const hiddenSet = new Set(draft.hiddenNav);
+  const toggleNav = (to: string, visible: boolean) => setDraft({ ...draft, hiddenNav: visible ? draft.hiddenNav.filter((x) => x !== to) : [...new Set([...draft.hiddenNav, to])] });
+  const dirty = draft.name !== role.name
+    || JSON.stringify([...draft.permissions].sort()) !== JSON.stringify([...role.permissions].sort())
+    || JSON.stringify([...draft.hiddenNav].sort()) !== JSON.stringify([...(role.hidden_nav ?? [])].sort());
+  const reset = () => setDraft({ name: role.name, permissions: role.permissions, hiddenNav: role.hidden_nav ?? [] });
+  const save = async () => { setErr(null); try { await put(`/roles/${role.id}`, isAdmin ? { name: draft.name } : { name: draft.name, permissions: draft.permissions, hiddenNav: draft.hiddenNav }); toast("Role saved"); qc.invalidateQueries({ queryKey: ["roles"] }); } catch (e) { setErr(e); } };
   return (
     <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-8">
       <div className="lg:sticky lg:top-24 lg:self-start">
@@ -161,10 +167,40 @@ function ByRole({ editable }: { editable: boolean }) {
           })}
           {!shownGroups.length && <p className="text-[13.5px] text-[var(--muted)]">No permission matches.</p>}
         </div>
+        {!isAdmin && !t && (
+          <div className="mt-8">
+            <div className="mb-1 flex items-center gap-2"><Sidebar className="size-4 text-[var(--muted)]" /><h2 className="text-[14px] font-bold">Menu</h2></div>
+            <p className="mb-3 text-[12.5px] text-[var(--muted)]">Tick what this role sees in the sidebar. Unticking hides it; permissions still control what the page itself shows, and a heading with nothing ticked disappears.</p>
+            <div className="grid gap-4 md:grid-cols-2">
+              {MENU_CATALOG.map((sec) => {
+                const tos = sec.items.map((i) => i.to);
+                const onCount = tos.filter((to) => !hiddenSet.has(to)).length;
+                return (
+                  <Card key={sec.label} pad={false}>
+                    <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
+                      <h3 className="text-[13.5px] font-bold">{sec.label}<span className="ml-2 text-[12px] font-semibold text-[var(--muted)] tabnum">{onCount}/{tos.length}</span></h3>
+                      {!locked && <div className="flex gap-1 text-[12.5px] font-semibold"><button className="rounded-md px-2 py-0.5 text-[var(--brand)] hover:bg-[var(--brand-soft)] dark:text-[var(--accent)]" onClick={() => setDraft({ ...draft, hiddenNav: draft.hiddenNav.filter((x) => !tos.includes(x)) })}>All</button><button className="rounded-md px-2 py-0.5 text-[var(--muted)] hover:bg-[var(--bg)]" onClick={() => setDraft({ ...draft, hiddenNav: [...new Set([...draft.hiddenNav, ...tos])] })}>None</button></div>}
+                    </div>
+                    <ul className="grid gap-0.5 p-2">
+                      {sec.items.map((i) => (
+                        <li key={i.to}>
+                          <label className={cx("flex items-center gap-3 rounded-lg px-2.5 py-2 text-[13px] transition", locked ? "cursor-default" : "cursor-pointer hover:bg-[var(--bg)]")}>
+                            <input type="checkbox" className="size-4 shrink-0 accent-[var(--brand)]" disabled={locked} checked={!hiddenSet.has(i.to)} onChange={(e) => toggleNav(i.to, e.target.checked)} />
+                            <span>{i.label}</span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  </Card>
+                );
+              })}
+            </div>
+          </div>
+        )}
         {editable && dirty && (
           <div className="sticky bottom-4 z-20 mt-5 flex items-center justify-between gap-3 rounded-2xl border border-[var(--brand-2)]/30 bg-[var(--card)]/95 px-4 py-3 shadow-[0_20px_40px_-20px_rgb(109_40_217/.5)] backdrop-blur">
             <span className="text-[13px] font-semibold">Unsaved changes to {draft.name}</span>
-            <div className="flex gap-2"><Button variant="secondary" size="sm" onClick={() => setDraft({ name: role.name, permissions: role.permissions })}>Discard</Button><Button size="sm" onClick={save}>Save role</Button></div>
+            <div className="flex gap-2"><Button variant="secondary" size="sm" onClick={reset}>Discard</Button><Button size="sm" onClick={save}>Save role</Button></div>
           </div>
         )}
       </div>

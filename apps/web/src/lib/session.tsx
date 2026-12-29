@@ -6,6 +6,7 @@ import { get, onSignedOut, post, refresh, setToken } from "./api";
 export interface Me {
   user: { id: string; name: string; email: string; isOwner: boolean; teamId: string | null; roles: string[]; leadsTeamIds: string[]; teamOnly?: boolean; accountLimited?: boolean };
   permissions: Permission[];
+  menuHidden?: string[];
   tenant: { id: string; slug: string; name: string; status: string; features: Feature[] };
   subscription: any;
   amPerProject?: boolean;
