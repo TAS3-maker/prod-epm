@@ -69,7 +69,11 @@ export function NotesPage() {
             <Field label="Note"><Textarea autoFocus className="min-h-40" value={edit.body} onChange={(e) => setEdit({ ...edit, body: e.target.value })} placeholder="Write your note here" /></Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Colour"><Select value={edit.color} onChange={(e) => setEdit({ ...edit, color: e.target.value })}>{Object.keys(COLORS).map((c) => <option key={c} value={c}>{c === "plain" ? "Plain" : c[0].toUpperCase() + c.slice(1)}</option>)}</Select></Field>
-              <Field label="Who can see it" hint={canShare ? undefined : "Only Admin and HR can share with everyone."}><Select value={edit.visibility} disabled={!canShare} onChange={(e) => setEdit({ ...edit, visibility: e.target.value })}><option value="private">Only me</option><option value="everyone">Everyone</option></Select></Field>
+              <Field label="Who can see it" hint={canShare ? undefined : "Only Admin and HR can share notes with everyone."}>
+                {canShare
+                  ? <Select value={edit.visibility} onChange={(e) => setEdit({ ...edit, visibility: e.target.value })}><option value="private">Only me</option><option value="everyone">Everyone</option></Select>
+                  : <div className="flex h-9 items-center rounded-xl border border-[var(--line)] bg-[var(--bg)]/60 px-3 text-[13.5px] text-[var(--muted)]">{edit.visibility === "everyone" ? "Everyone" : "Only me"}</div>}
+              </Field>
             </div>
             <ErrorNote error={act.err} />
           </div>

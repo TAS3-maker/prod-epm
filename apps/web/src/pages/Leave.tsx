@@ -85,13 +85,82 @@ export function Leave() {
       {["mine", "team", "all"].includes(tab) && (
         <div>
           <div className="mb-3"><Segmented<"leave" | "wfh"> value={view} onChange={setView} options={[{ id: "leave", label: "Leave", count: leave.data?.length }, { id: "wfh", label: "Work from home", count: wfh.data?.length }]} /></div>
-          {view === "leave" ? <DataTable key="leave" rows={leave.data} loading={leave.isLoading} rowKey={(r) => r.id} columns={leaveCols} exportName={`leave-${scope}`} searchPlaceholder="Search by date, type, reason" empty="No leave requests." /> : <DataTable key="wfh" rows={wfh.data} loading={wfh.isLoading} rowKey={(r) => r.id} columns={wfhCols} exportName={`wfh-${scope}`} searchPlaceholder="Search" empty="No WFH requests." />}
+          {/* Table on larger screens; on phones the same rows render as stacked cards so nothing is cut off. */}
+          <div className="hidden md:block">
+            {view === "leave" ? <DataTable key="leave" rows={leave.data} loading={leave.isLoading} rowKey={(r) => r.id} columns={leaveCols} exportName={`leave-${scope}`} searchPlaceholder="Search by date, type, reason" empty="No leave requests." /> : <DataTable key="wfh" rows={wfh.data} loading={wfh.isLoading} rowKey={(r) => r.id} columns={wfhCols} exportName={`wfh-${scope}`} searchPlaceholder="Search" empty="No WFH requests." />}
+          </div>
+          <div className="md:hidden">
+            {view === "leave"
+              ? <LeaveCards rows={leave.data} loading={leave.isLoading} scope={scope} canManage={can("leave.manage")} decide={decide} />
+              : <WfhCards rows={wfh.data} loading={wfh.isLoading} scope={scope} decide={decide} />}
+          </div>
         </div>
       )}
       {tab === "credits" && <Credits />}
       {tab === "holidays" && <Holidays />}
       <RequestModal kind={modal} onClose={() => setModal(null)} types={types.data ?? []} dailyMinutes={pol.dailyMinimumMinutes} onDone={() => { if (modal && ["mine", "team", "all"].includes(tab)) setView(modal); setModal(null); refresh(); }} />
     </>
+  );
+}
+
+type Decide = (kind: "leave" | "wfh", id: string, action: string, msg: string) => void;
+const cardBox = "rounded-xl border border-[var(--line)] bg-[var(--card)] p-4";
+
+/** Phone-friendly leave list: each request as a card, so nothing is cut off the way a wide table would be. */
+function LeaveCards({ rows, loading, scope, canManage, decide }: { rows?: any[]; loading: boolean; scope: string; canManage: boolean; decide: Decide }) {
+  if (loading) return <Spinner />;
+  if (!rows?.length) return <p className="rounded-xl border border-dashed border-[var(--line)] p-6 text-center text-[13.5px] text-[var(--muted)]">No leave requests.</p>;
+  return (
+    <ul className="grid gap-3">
+      {rows.map((r) => (
+        <li key={r.id} className={cardBox}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              {scope !== "mine" && <div className="font-semibold"><Link to={`/people/${r.user_id}?tab=leave`} className="hover:underline">{r.user_name}</Link><DeactivatedTag id={r.user_id} /></div>}
+              <div className="text-[13.5px] font-semibold">{fmtDate(r.start_date)}{r.end_date !== r.start_date && <> – {fmtDate(r.end_date)}</>}</div>
+            </div>
+            <Pill status={r.status} />
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[13px]">
+            <div><span className="text-[var(--muted)]">Type: </span>{r.leave_type}<div className="text-[12.5px] text-[var(--muted)]">{partLabel(r)}</div></div>
+            <div><span className="text-[var(--muted)]">Days: </span>{Number(r.days)}{Number(r.unpaid_days) > 0 && <span className="text-[#9c3a19]"> · {Number(r.unpaid_days)} unpaid</span>}</div>
+          </div>
+          {r.reason && <p className="mt-2 text-[13px]">{r.reason}</p>}
+          <div className="mt-2 text-[12px] text-[var(--muted)]">Asked {fmtDateTime(r.created_at)}</div>
+          <div className="mt-3 flex justify-end gap-2 empty:mt-0">
+            {scope !== "mine" && r.status === "pending" && <><Button size="sm" variant="ghost" onClick={() => decide("leave", r.id, "reject", "Declined")}>Decline</Button><Button size="sm" onClick={() => decide("leave", r.id, "approve", "Leave approved")}>Approve</Button></>}
+            {(scope === "mine" || canManage) && ["pending", "approved"].includes(r.status) && <Button size="sm" variant="ghost" onClick={() => decide("leave", r.id, "cancel", "Cancelled")}>Cancel</Button>}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Phone-friendly WFH list: one card per request. */
+function WfhCards({ rows, loading, scope, decide }: { rows?: any[]; loading: boolean; scope: string; decide: Decide }) {
+  if (loading) return <Spinner />;
+  if (!rows?.length) return <p className="rounded-xl border border-dashed border-[var(--line)] p-6 text-center text-[13.5px] text-[var(--muted)]">No WFH requests.</p>;
+  return (
+    <ul className="grid gap-3">
+      {rows.map((r) => (
+        <li key={r.id} className={cardBox}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              {scope !== "mine" && <div className="font-semibold">{r.user_name}<DeactivatedTag id={r.user_id} /></div>}
+              <div className="text-[13.5px] font-semibold">{fmtDate(r.date, { weekday: "short", day: "numeric", month: "short" })}</div>
+            </div>
+            <Pill status={r.status} />
+          </div>
+          <div className="mt-2 text-[13px]"><span className="text-[var(--muted)]">Mode: </span>{r.kind === "full" ? "Full day" : r.kind === "half" ? "Half day" : `${formatMinutes(r.minutes ?? 0)} from home`}</div>
+          {r.reason && <p className="mt-2 text-[13px]">{r.reason}</p>}
+          <div className="mt-3 flex justify-end gap-2 empty:mt-0">
+            {scope !== "mine" && r.status === "pending" && <><Button size="sm" variant="ghost" onClick={() => decide("wfh", r.id, "reject", "Declined")}>Decline</Button><Button size="sm" onClick={() => decide("wfh", r.id, "approve", "WFH approved")}>Approve</Button></>}
+            {scope === "mine" && ["pending", "approved"].includes(r.status) && <Button size="sm" variant="ghost" onClick={() => decide("wfh", r.id, "cancel", "Cancelled")}>Cancel</Button>}
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -37,8 +37,8 @@ export function ProjectActivity({ project, notesOnly = false }: { project: any; 
               <div className="flex items-start justify-between gap-2">
                 <b className="flex items-center gap-1.5">{n.pinned && <Pin className="size-3.5 text-[var(--accent)]" />}{n.title}</b>
                 <span className="flex gap-1">
-                  <button className="text-[13px] font-semibold" onClick={async () => { await put(`/notes/${n.id}`, { pinned: !n.pinned }); refresh(); }}>{n.pinned ? "Unpin" : "Pin"}</button>
-                  {(n.created_by === me!.user.id || can("projects.manage")) && <button aria-label="Delete note" onClick={async () => { await del(`/notes/${n.id}`); refresh(); }}><Trash2 className="size-3.5" /></button>}
+                  <button className="text-[13px] font-semibold" onClick={async () => { await put(`/project-notes/${n.id}`, { pinned: !n.pinned }); refresh(); }}>{n.pinned ? "Unpin" : "Pin"}</button>
+                  {(n.created_by === me!.user.id || can("projects.manage")) && <button aria-label="Delete note" onClick={async () => { await del(`/project-notes/${n.id}`); refresh(); }}><Trash2 className="size-3.5" /></button>}
                 </span>
               </div>
               {n.body && <TaggedText className="mt-1 text-[13.5px]" text={n.body} projectId={project.id} />}

@@ -4,18 +4,18 @@ import { DeactivateButton } from "../components/Deactivate";
 import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeftRight, Wallet, Mail, Pencil, Phone, ShieldCheck } from "lucide-react";
+import { ArrowLeftRight, Wallet, Mail, Pencil, Phone, Plus, ShieldCheck } from "lucide-react";
 import { AccessEditor } from "../components/AccessEditor";
 import { RoleReport } from "./RoleReport";
 import { formatMinutes } from "@eszy/shared";
-import { get, qs } from "../lib/api";
+import { get, put, qs } from "../lib/api";
 import { useSession } from "../lib/session";
-import { EMPLOYMENT } from "../lib/hooks";
+import { EMPLOYMENT, useAction } from "../lib/hooks";
 import { BarChart, RankList, CATS, SplitBar } from "../components/Charts";
 import { Avatar } from "../components/Avatar";
 import { AttendanceLegend, HourCards, MonthCalendar, expectedHours } from "../components/Timesheets";
 import { SheetDays, daysFromEntries } from "../components/SheetDays";
-import { Button, Card, DataTable, LinkButton, DateRange, DetailList, PageHeader, Pager, Pill, Segmented, Spinner, Stat, Tabs, fmtDate, hrs, rangeFor, usePaged, useRange, useView } from "../components/ui";
+import { Button, Card, Combobox, DataTable, ErrorNote, Field, LinkButton, DateRange, DetailList, Modal, PageHeader, Pager, Pill, Segmented, Select, Spinner, Stat, Tabs, fmtDate, hrs, rangeFor, usePaged, useRange, useView } from "../components/ui";
 import { EmployeeForm } from "./People";
 
 export function EmployeeDetail() {
@@ -27,6 +27,8 @@ export function EmployeeDetail() {
   const [range, setRange] = useRange("month");
   const [edit, setEdit] = useState(false);
   const [access, setAccess] = useState(false);
+  const [addProj, setAddProj] = useState(false);
+  const canAssign = can("projects.assign") || can("projects.manage");
   const q = useQuery({ queryKey: ["employee", id, range.from, range.to], queryFn: () => get(`/users/${id}/overview${qs({ from: range.from, to: range.to })}`) });
   const full = useQuery({ queryKey: ["user", id], queryFn: () => get(`/users/${id}`), enabled: can("users.view") });
   // Only people who fill daily sheets have Timesheet and Attendance tabs (no sheet stats means they don't).
@@ -88,7 +90,7 @@ export function EmployeeDetail() {
           {u.roles.some((r: any) => r.key === "account_manager") && can("users.manage") && <AccountsCard userId={u.id} onEdit={() => setEdit(true)} />}
           {/* Project list on the left (it's the long one); the rest stack beside it so no card leaves a gap. */}
           <div className="grid items-start gap-5 lg:grid-cols-3 [&>*]:min-w-0">
-            <Card title="Project overview">
+            <Card title="Project overview" actions={canAssign ? <Button size="sm" variant="secondary" onClick={() => setAddProj(true)}><Plus />Add to a project</Button> : undefined}>
               <div className="grid grid-cols-3 gap-2">
                 <Stat label="Total" value={d.projects.length} icon={false} />
                 <Stat label="Active" value={byStatus("active")} tone="paid" icon={false} />
@@ -129,6 +131,7 @@ export function EmployeeDetail() {
         </>
       )}
 
+      {tab === "projects" && canAssign && <div className="mb-3 flex justify-end"><Button onClick={() => setAddProj(true)}><Plus />Add to a project</Button></div>}
       {tab === "projects" && (
         <DataTable dateFilter={false} rows={d.projects} rowKey={(p: any) => p.id} rowHref={(p: any) => `/projects/${p.id}`} exportName={`${u.name}-projects`}
           columns={[
@@ -238,7 +241,51 @@ export function EmployeeDetail() {
           ]} />
       )}
       <EmployeeForm open={edit} user={full.data} onClose={() => setEdit(false)} />
+      {addProj && <AddToProject userId={u.id} userName={u.name} canAssign={can("projects.assign")} alreadyIn={d.projects.map((p: any) => p.id)} onClose={() => setAddProj(false)} onDone={() => { setAddProj(false); q.refetch(); }} />}
     </>
+  );
+}
+
+/** Assign this person to an existing project straight from their profile, without going to the Projects section. */
+function AddToProject({ userId, userName, canAssign, alreadyIn, onClose, onDone }: { userId: string; userName: string; canAssign: boolean; alreadyIn: string[]; onClose: () => void; onDone: () => void }) {
+  const act = useAction();
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [role, setRole] = useState<"member" | "tl" | "pm">("member");
+  const list = useQuery({ queryKey: ["assignable-projects"], queryFn: () => get<any[]>("/projects") });
+  const options = (list.data ?? [])
+    .filter((p: any) => p.status !== "archived")
+    .map((p: any) => ({ value: p.id, label: p.name, sub: [p.client_name, alreadyIn.includes(p.id) ? "already a member" : null].filter(Boolean).join(" · ") }));
+  const save = async () => {
+    if (!projectId) return;
+    // Merge this person into the project's current team for the chosen role, then save the whole team.
+    const p = await get<any>(`/projects/${projectId}`);
+    const byRole = (r: string) => (p.members ?? []).filter((m: any) => m.role === r).map((m: any) => m.id);
+    const members = byRole("member"), tls = byRole("tl"), pms = byRole("pm");
+    const add = (ids: string[]) => [...new Set([...ids, userId])];
+    const body = role === "pm" ? { memberIds: members, pmIds: add(pms) }
+      : role === "tl" ? { memberIds: members, tlIds: add(tls) }
+        : { memberIds: add(members) };
+    if (await act.run(() => put(`/projects/${projectId}/members`, body), `Added ${userName.split(" ")[0]} to the project`)) onDone();
+  };
+  return (
+    <Modal open onClose={onClose} title="Add to a project"
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button busy={!!act.busy} disabled={!projectId} onClick={save}>Add to project</Button></>}>
+      <div className="grid gap-4">
+        <Field label="Project">
+          {list.isLoading ? <Spinner /> : <Combobox value={projectId} onChange={setProjectId} placeholder="Pick a project" options={options} />}
+        </Field>
+        {canAssign && (
+          <Field label="Role on the project">
+            <Select value={role} onChange={(e) => setRole(e.target.value as any)}>
+              <option value="member">Member</option>
+              <option value="tl">Team Lead</option>
+              <option value="pm">Project Manager</option>
+            </Select>
+          </Field>
+        )}
+        <ErrorNote error={act.err} />
+      </div>
+    </Modal>
   );
 }
 
@@ -280,10 +327,15 @@ function activityRows(list: { activity: string; category: string; minutes: numbe
   const norm = (x: string) => x.toLowerCase().replace(/[^a-z]/g, "");
   const m = new Map<string, { key: string; label: string; value: number; sub?: string; color?: string }>();
   for (const a of list) {
+    // Group case-insensitively so a work type never splits into near-identical rows ("No Work" vs "No work").
+    const key = norm(a.activity);
     const cat = CATS.find((c) => c.key === a.category);
-    const row = m.get(a.activity) ?? { key: a.activity, label: a.activity, value: 0, sub: cat && norm(cat.label) !== norm(a.activity) ? cat.label : undefined, color: cat?.color };
-    row.value += a.minutes;
-    m.set(a.activity, row);
+    // When a row is named after its own work type, show it under that work type's canonical label,
+    // so entries that carry an activity type and plain ones ("Billable" + "Billable") land in one row.
+    const canon = CATS.find((c) => norm(c.label) === key);
+    const existing = m.get(key);
+    if (existing) existing.value += a.minutes;
+    else m.set(key, { key, label: canon?.label ?? a.activity, value: a.minutes, sub: cat && norm(cat.label) !== key ? cat.label : undefined, color: cat?.color });
   }
   const total = [...m.values()].reduce((t, r) => t + r.value, 0) || 1;
   return [...m.values()].sort((a, b) => b.value - a.value).map((r) => ({ ...r, sub: [r.sub, `${Math.round((r.value / total) * 100)}%`].filter(Boolean).join(" · ") }));
