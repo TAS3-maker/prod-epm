@@ -173,7 +173,7 @@ workspaceRouter.post("/projects/:id/notes", h(async (req, db) => {
   await audit(db, req, "note.create", "project", p.id, { title: b.title });
   return n;
 }));
-workspaceRouter.put("/notes/:id", h(async (req, db) => {
+workspaceRouter.put("/project-notes/:id", h(async (req, db) => {
   const n = (await db.query("SELECT * FROM project_notes WHERE id = $1", [uuid.parse(req.params.id)])).rows[0];
   if (!n) throw notFound();
   if (n.created_by !== userId(req) && !can(req, "projects.manage")) throw forbidden();
@@ -182,7 +182,7 @@ workspaceRouter.put("/notes/:id", h(async (req, db) => {
   if (b.body !== undefined) await saveMentions(req, db, { project_id: n.project_id }, "project notes", b.body, n.body);
   return { ok: true };
 }));
-workspaceRouter.delete("/notes/:id", h(async (req, db) => {
+workspaceRouter.delete("/project-notes/:id", h(async (req, db) => {
   const n = (await db.query("SELECT * FROM project_notes WHERE id = $1", [uuid.parse(req.params.id)])).rows[0];
   if (!n) throw notFound();
   if (n.created_by !== userId(req) && !can(req, "projects.manage")) throw forbidden();

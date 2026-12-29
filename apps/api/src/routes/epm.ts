@@ -44,7 +44,7 @@ epmRouter.get("/users/:id/overview", h(async (req, db) => {
      FROM projects p JOIN clients c ON c.id = p.client_id LEFT JOIN project_members m ON m.project_id = p.id AND m.user_id = $1
      WHERE m.user_id IS NOT NULL OR p.pm_user_id = $1 ORDER BY p.status, last_on DESC NULLS LAST`, [id, from, to])).rows;
   const activity = (await db.query(
-    `SELECT p.name AS project_name, coalesce(a.name, CASE e.category WHEN 'billable' THEN 'Billable work' WHEN 'inhouse' THEN 'In-house work' WHEN 'no_work' THEN 'No work' END, 'No work type') AS activity, CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END AS category, sum(e.minutes)::int AS minutes
+    `SELECT p.name AS project_name, coalesce(a.name, CASE e.category WHEN 'billable' THEN 'Billable' WHEN 'inhouse' THEN 'In-house' WHEN 'no_work' THEN 'No work' END, 'No work type') AS activity, CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END AS category, sum(e.minutes)::int AS minutes
      FROM time_entries e JOIN projects p ON p.id = e.project_id LEFT JOIN activity_types a ON a.id = e.activity_type_id
      WHERE e.user_id = $1 AND e.date BETWEEN $2 AND $3 GROUP BY 1, 2, 3 ORDER BY 4 DESC`, [id, from, to])).rows;
   const leaves = (await db.query(
