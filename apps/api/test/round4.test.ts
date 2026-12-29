@@ -203,6 +203,9 @@ describe("leave reporting", () => {
   it("reports leave by person and type with half and short leave", async () => {
     const types = (await api("get", "/leave/types", emp)).body as any[];
     const d1 = lastWorkday(-3), d2 = lastWorkday(-6);
+    // A leave or WFH request needs a reason.
+    expect((await api("post", "/leave/requests", emp).send({ leaveTypeId: types[0].id, startDate: d1, endDate: d1, part: "first_half" })).status).toBe(400);
+    expect((await api("post", "/wfh", emp).send({ date: lastWorkday(-2), kind: "full" })).status).toBe(400);
     const a = await api("post", "/leave/requests", emp).send({ leaveTypeId: types[0].id, startDate: d1, endDate: d1, part: "first_half", reason: "Doctor" });
     expect(a.status, JSON.stringify(a.body)).toBe(200);
     await api("post", `/leave/requests/${a.body.id}/approve`, tl).expect(200);

@@ -110,7 +110,7 @@ function RequestModal({ kind, onClose, types, onDone, dailyMinutes }: { kind: "l
       : await act.run(() => post("/wfh", { date: f.date, kind: f.wfhKind, minutes: f.wfhKind === "hours" ? f.wfhMinutes : null, reason: f.reason }), "WFH request sent");
     if (ok) onDone();
   };
-  const ready = kind === "leave" ? !!f.startDate && (mode !== "multiple" || !!f.endDate) && (mode !== "short" || !!f.shortMinutes) : !!f.date;
+  const ready = !!f.reason.trim() && (kind === "leave" ? !!f.startDate && (mode !== "multiple" || !!f.endDate) && (mode !== "short" || !!f.shortMinutes) : !!f.date);
   return (
     <Modal open={!!kind} onClose={onClose} title={kind === "leave" ? "Request leave" : "Ask to work from home"}
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button busy={!!act.busy} disabled={!ready} onClick={submit}>Send to my TL</Button></>}>
@@ -135,7 +135,7 @@ function RequestModal({ kind, onClose, types, onDone, dailyMinutes }: { kind: "l
             </div>
           </>
         )}
-        <Field label="Reason"><Textarea value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="A short reason helps your TL decide" /></Field>
+        <Field label="Reason" required><Textarea value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="A short reason helps your TL decide" /></Field>
         <ErrorNote error={act.err} />
       </div>
     </Modal>

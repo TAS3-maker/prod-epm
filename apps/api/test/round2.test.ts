@@ -174,15 +174,15 @@ describe("architecture items", () => {
     const casual = types.find((t: any) => t.name === "Casual leave");
     // Friday to Monday = 2 working days + the weekend between them.
     let fri = addDays(today, 21); while (new Date(`${fri}T00:00:00Z`).getUTCDay() !== 5) fri = addDays(fri, 1);
-    const r = await api("post", "/leave/requests", emp).send({ leaveTypeId: casual.id, startDate: fri, endDate: addDays(fri, 3) });
+    const r = await api("post", "/leave/requests", emp).send({ leaveTypeId: casual.id, startDate: fri, endDate: addDays(fri, 3), reason: "Trip" });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(Number(r.body.days)).toBe(4);
     expect(Number(r.body.sandwich_days)).toBe(2);
-    const big = await api("post", "/leave/requests", emp).send({ leaveTypeId: casual.id, startDate: addDays(fri, 14), endDate: addDays(fri, 30) });
+    const big = await api("post", "/leave/requests", emp).send({ leaveTypeId: casual.id, startDate: addDays(fri, 14), endDate: addDays(fri, 30), reason: "Trip" });
     expect(Number(big.body.unpaid_days)).toBeGreaterThan(0);
     const t = await api("post", "/leave/types", owner).send({ name: "Earned leave", yearlyDays: 12, accrual: "monthly", carryForwardMax: 5, allowedInProbation: false });
     await api("put", `/users/${emp.id}`, owner).send({ probationEndsOn: addDays(today, 60) });
-    const p = await api("post", "/leave/requests", emp).send({ leaveTypeId: t.body.id, startDate: workday(addDays(today, 10)), endDate: workday(addDays(today, 10)) });
+    const p = await api("post", "/leave/requests", emp).send({ leaveTypeId: t.body.id, startDate: workday(addDays(today, 10)), endDate: workday(addDays(today, 10)), reason: "Personal" });
     expect(p.status).toBe(400);
     expect(p.body.error.message).toMatch(/probation/);
   });
