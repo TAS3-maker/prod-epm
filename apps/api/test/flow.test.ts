@@ -156,7 +156,7 @@ describe("time: caps, daily minimum and TL approval", () => {
     const wd = (await api("get", "/sheets/day", emp)).body;
     const expected = wd.expected.minutes;
     if (expected === 0) return; // non-working day when the test runs
-    const w = await api("post", "/wfh", emp).send({ date: today, kind: "full" });
+    const w = await api("post", "/wfh", emp).send({ date: today, kind: "full", reason: "Home repairs" });
     expect(w.status).toBe(200);
     expect((await api("post", `/wfh/${w.body.id}/approve`, emp)).status).toBe(403); // not their own
     expect((await api("post", `/wfh/${w.body.id}/approve`, tl)).status).toBe(200);
@@ -348,7 +348,7 @@ describe("leave", () => {
     if (d.slice(0, 4) !== today.slice(0, 4)) d = addDays(today, 1);
     while ([0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay())) d = addDays(d, 1);
     if (d.slice(0, 4) !== today.slice(0, 4)) return; // no weekday left this year
-    const r = await api("post", "/leave/requests", emp).send({ leaveTypeId: casual.id, startDate: d, endDate: d });
+    const r = await api("post", "/leave/requests", emp).send({ leaveTypeId: casual.id, startDate: d, endDate: d, reason: "Personal" });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect((await api("post", `/leave/requests/${r.body.id}/approve`, tl)).status).toBe(200);
     const bal = (await api("get", `/leave/balances?year=${d.slice(0, 4)}`, emp)).body.find((b: any) => b.leave_type_id === casual.id);
