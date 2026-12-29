@@ -110,7 +110,7 @@ export function NewProject() {
       hourlyRateMinor: p.hourly_rate_minor ?? null, cycle: p.invoice_frequency ?? "week", capOn: p.client_cap_minutes != null, clientCapMinutes: p.client_cap_minutes ?? 160 * 60,
       capMode: p.cap_mode === "hard" ? "hard" : "soft", capModeTouched: true,
       retainerKind: p.retainer_kind ?? "hours", feeMinor: p.price_minor ?? null, retainerPeriod: p.type === "retainer" ? p.invoice_frequency ?? "month" : x.retainerPeriod,
-      firstInvoiceOn: p.type === "retainer" ? String(p.invoice_starts_on ?? "").slice(0, 10) : "", retainerMinutes: p.retainer_minutes ?? 40 * 60,
+      firstInvoiceOn: (p.type === "retainer" || p.type === "hourly") ? String(p.invoice_starts_on ?? "").slice(0, 10) : "", retainerMinutes: p.retainer_minutes ?? 40 * 60,
       timeTracking: p.time_tracking !== false, authEnabled: p.billing_cap_minutes != null, authPeriod: p.billing_period ?? "week", authScope: p.auth_scope ?? "shared", authMinutes: p.billing_cap_minutes ?? 35 * 60,
       salesUserId: p.sales_user_id ?? null, callerUserId: p.caller_user_id ?? null, serviceIds: p.service_ids ?? [],
       accountManagerId: p.account_manager_id ?? null,
@@ -155,7 +155,8 @@ export function NewProject() {
       accountManagerId: x.accountManagerId ?? l.account_manager_id ?? null }));
   }, [prefill.data]);
 
-  const firstInvoice = f.firstInvoiceOn || (frequencySpan(f.retainerPeriod)?.unit === "month" ? firstOfNextMonth(f.startDate) : f.startDate);
+  const invCycle = f.billing === "retainer" ? f.retainerPeriod : f.cycle;
+  const firstInvoice = f.firstInvoiceOn || (frequencySpan(invCycle)?.unit === "month" ? firstOfNextMonth(f.startDate) : f.startDate);
   const per = f.authPeriod === "month" ? "month" : "week";
   const isC = kind === "client";
   const msHours = ms.reduce((a, x) => a + x.minutes, 0), msTotal = ms.reduce((a, x) => a + x.amountMinor, 0);
@@ -163,7 +164,7 @@ export function NewProject() {
   const name = f.name;
 
   // Checks run on save; after a failed save they update live as the fields are fixed.
-  const checks = validateProjectSetup({ ...f, kind, milestones: ms, firstInvoiceOn: f.billing === "retainer" ? firstInvoice : null, ndaSignedOn: f.ndaStatus === "signed" ? f.ndaSignedOn || today : null, msaSignedOn: f.msaStatus === "signed" ? f.msaSignedOn || today : null } as any);
+  const checks = validateProjectSetup({ ...f, kind, milestones: ms, firstInvoiceOn: (f.billing === "retainer" || (f.billing === "hourly" && f.invoiceMode === "auto")) ? firstInvoice : null, ndaSignedOn: f.ndaStatus === "signed" ? f.ndaSignedOn || today : null, msaSignedOn: f.msaStatus === "signed" ? f.msaSignedOn || today : null } as any);
   const serverFe = (err as any)?.fields ?? {};
   const E: Record<string, string | undefined> = { ...Object.fromEntries(Object.entries(serverFe).map(([k, v]: any) => [k, v?.[0]])), ...(tried ? checks : {}) };
   const submit = async () => {
@@ -260,8 +261,9 @@ export function NewProject() {
       <div className="grid gap-4 sm:grid-cols-2">
         {curSel}{chSel}{amSel}
         <Field label={`Client hourly rate (${cur})`} required error={E.hourlyRateMinor}><MoneyInput currency={cur} value={f.hourlyRateMinor} onChange={(x) => set({ hourlyRateMinor: x })} /></Field>
-        <Field label="Billing cycle" required error={E.cycle}><CyclePicker value={f.cycle} onChange={(c) => set({ cycle: c })} /></Field>
+        <Field label="Billing cycle" required error={E.cycle}><CyclePicker value={f.cycle} onChange={(c) => set({ cycle: c, firstInvoiceOn: "" })} /></Field>
         <Field label="Invoice creation"><Choose value={f.invoiceMode} onChange={(v) => set({ invoiceMode: v })} options={[["auto", "Automatic — cycle close"], ["manual", "Manual — billing manager"]]} /></Field>
+        {f.invoiceMode === "auto" && <Field label="First invoice" error={E.firstInvoiceOn} hint="Sets which day each cycle closes on."><Input type="date" value={firstInvoice} onChange={(e) => set({ firstInvoiceOn: e.target.value })} /></Field>}
         {dueSel}
       </div>
       {mkt}
