@@ -280,6 +280,8 @@ export const projectSetupSchema = z.object({
   /** How often hourly work is invoiced: a preset ("week", "month", "quarter"…) or any "<n>_<day|week|month>". */
   cycle: z.string().refine(isFrequency, "Pick a billing cycle: every 1–365 days, 1–52 weeks or 1–24 months").default("week"),
   clientCapMinutes: z.number().int().min(15).nullable().optional(),
+  /** How the project's cap behaves: "soft" logs over-cap hours as non-billable; "hard" blocks logging past the cap. */
+  capMode: z.enum(["soft", "hard"]).default("soft"),
   milestones: z.array(milestoneSchema).default([]),
   retainerKind: z.enum(["hours", "flat"]).default("hours"),
   feeMinor: money.nullable().optional(),

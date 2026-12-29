@@ -84,6 +84,7 @@ export function NewProject() {
     ndaStatus: "not_needed", ndaSignedOn: "", msaStatus: "not_needed", msaSignedOn: "", internalTag: "In-House", budgetMinutes: null as number | null,
     billing: "hourly" as Billing, currency: home, channel: "", marketplace: "Upwork", contractRef: "", invoiceMode: "auto", dueDays: 7,
     hourlyRateMinor: 40_00 as number | null, cycle: "week", capOn: true, clientCapMinutes: 160 * 60 as number | null,
+    capMode: "soft" as "soft" | "hard", capModeTouched: false,
     retainerKind: "hours", feeMinor: 2000_00 as number | null, retainerPeriod: "month", firstInvoiceOn: "", retainerMinutes: 40 * 60 as number | null,
     timeTracking: true, authEnabled: true, authPeriod: "week", authScope: "shared", authMinutes: 35 * 60 as number | null,
     salesUserId: params.get("salesUserId"), callerUserId: null as string | null, serviceIds: [] as string[],
@@ -107,6 +108,7 @@ export function NewProject() {
       billing, currency: p.currency ?? home, channel: p.billing_channel ?? "direct", marketplace: p.marketplace || "Upwork", contractRef: p.contract_ref ?? "",
       invoiceMode: p.invoice_mode ?? (p.invoicing === "recurring" ? "auto" : "manual"), dueDays: p.due_days ?? 7,
       hourlyRateMinor: p.hourly_rate_minor ?? null, cycle: p.invoice_frequency ?? "week", capOn: p.client_cap_minutes != null, clientCapMinutes: p.client_cap_minutes ?? 160 * 60,
+      capMode: p.cap_mode === "hard" ? "hard" : "soft", capModeTouched: true,
       retainerKind: p.retainer_kind ?? "hours", feeMinor: p.price_minor ?? null, retainerPeriod: p.type === "retainer" ? p.invoice_frequency ?? "month" : x.retainerPeriod,
       firstInvoiceOn: p.type === "retainer" ? String(p.invoice_starts_on ?? "").slice(0, 10) : "", retainerMinutes: p.retainer_minutes ?? 40 * 60,
       timeTracking: p.time_tracking !== false, authEnabled: p.billing_cap_minutes != null, authPeriod: p.billing_period ?? "week", authScope: p.auth_scope ?? "shared", authMinutes: p.billing_cap_minutes ?? 35 * 60,
@@ -178,6 +180,7 @@ export function NewProject() {
         accountManagerId: isC && me?.amPerProject ? f.accountManagerId : null,
         billing: f.billing, currency: f.currency, channel: f.channel, marketplace: f.channel === "marketplace" ? f.marketplace : "", contractRef: f.contractRef,
         invoiceMode: f.invoiceMode, dueDays: f.dueDays, hourlyRateMinor: f.hourlyRateMinor, cycle: f.cycle, clientCapMinutes: f.capOn ? f.clientCapMinutes : null,
+        capMode: f.capModeTouched ? f.capMode : (f.billing === "fixed" ? "hard" : "soft"),
         milestones: ms.map(({ invoiced, ...x }) => x), retainerKind: f.retainerKind, feeMinor: f.feeMinor, retainerPeriod: f.retainerPeriod, firstInvoiceOn: firstInvoice, retainerMinutes: f.retainerKind === "hours" ? f.retainerMinutes : null,
         timeTracking: f.timeTracking, authEnabled: f.authEnabled, authPeriod: f.authPeriod, authScope: f.authScope, authMinutes: authOn ? f.authMinutes : null,
       });
@@ -238,6 +241,14 @@ export function NewProject() {
   const dueSel = <Field label="Payment due" error={E.dueDays}><DueDaysPicker value={f.dueDays} onChange={(d) => set({ dueDays: d })} /></Field>;
   // Account managers are set per project (not on the client) when the Account Manager role is configured that way.
   const amSel = me?.amPerProject ? <Field label="Account manager" info="Who does this project's billing. An Account Manager gets the project in their accounts."><AccountManagerPicker value={f.accountManagerId} onChange={(x) => set({ accountManagerId: x })} /></Field> : null;
+  // Soft caps log over-cap hours as non-billable; hard caps block logging once the cap is reached.
+  const setCapMode = (m: "soft" | "hard") => set({ capMode: m, capModeTouched: true });
+  const capModeChoice = (
+    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <Choice on={f.capMode === "soft"} onPick={() => setCapMode("soft")} title="Soft cap" text="Extra hours can still be logged — they're just marked non-billable." />
+      <Choice on={f.capMode === "hard"} onPick={() => setCapMode("hard")} title="Hard cap" text="Block the sheet once the cap is reached. No hours past it." />
+    </div>
+  );
   const remarks: [("green" | "blue" | "warn"), ReactNode][] = [];
   if (f.channel === "marketplace") remarks.push(["blue", `Invoices are still created here and tagged ${f.marketplace}${f.contractRef ? ` · ${f.contractRef}` : ""}, so you can match them to the marketplace's billing. Record each payout as the payment.`]);
   let terms: ReactNode = null;
@@ -257,6 +268,7 @@ export function NewProject() {
       <div className="my-5 h-px bg-[var(--line)]" />
       <SwitchLine title="Overall cap" text="Billable hours the client pays for across the whole project. Extra hours are logged but not billed." on={f.capOn} onChange={(v) => set({ capOn: v })} showState />
       {f.capOn && <div className="mt-3 grid gap-4 sm:grid-cols-2"><Field label="Billable hours overall" required error={E.clientCapMinutes}><HoursField value={f.clientCapMinutes} onChange={(x) => set({ clientCapMinutes: x })} /></Field></div>}
+      {f.capOn && capModeChoice}
       {!f.capOn && (
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <Field label="Project hours for tasks" error={E.budgetMinutes} hint="Not billed: shared out between the project's tasks. Leave empty if you don't split the work into tasks."><HoursField value={f.budgetMinutes} onChange={(x) => set({ budgetMinutes: x })} /></Field>
@@ -301,6 +313,7 @@ export function NewProject() {
           <Button onClick={() => { setMsTried(true); if (Object.keys(msErr).length) return; setMs([...ms, { label: draft.label.trim(), minutes: draft.minutes!, amountMinor: draft.amountMinor ?? 0 }]); setDraft({ label: "", minutes: 20 * 60, amountMinor: 0 }); setMsOpen(false); setMsTried(false); }}>Add milestone</Button>
         </div>
       )}
+      {capModeChoice}
     </>;
   } else {
     remarks.push(["green", `${m(f.feeMinor)} is billed upfront at the start of every ${frequencyPeriod(f.retainerPeriod)}, starting ${fmtDate(firstInvoice, { day: "numeric", month: "short" })}.`]);
@@ -320,6 +333,7 @@ export function NewProject() {
         {dueSel}
         {f.retainerKind === "hours" && <Field label={`Hours per ${frequencyPeriod(f.retainerPeriod)}`} required error={E.retainerMinutes}><HoursField value={f.retainerMinutes} onChange={(x) => set({ retainerMinutes: x })} /></Field>}
       </div>
+      {f.retainerKind === "hours" && capModeChoice}
       {mkt}
     </>;
   }
@@ -345,7 +359,8 @@ export function NewProject() {
     if (!f.timeTracking) return { tone: "warn" as const, text: "Time tracking is off: this project is hidden from employee time entry." };
     if (!f.authEnabled) return { tone: "warn" as const, text: "No authorization set: employees can log unlimited hours." };
     const who = f.authScope === "per_employee" ? `Each assigned employee can log up to ${h(f.authMinutes) || 0} h a ${per}.` : `Hours are shared across all employees assigned to this project.`;
-    const tail = f.billing === "fixed" ? " Each milestone's approved hours also apply." : f.billing === "retainer" ? (f.retainerKind === "flat" ? " Hours are tracked to measure profit, never billed." : ` The retainer covers ${h(f.retainerMinutes) || 0} h each ${frequencyPeriod(f.retainerPeriod)}; hours above that are logged but not billed.`) : " Client caps do not block time entry; over-cap hours are non-billable.";
+    const capWord = f.capMode === "hard" ? "A hard cap blocks logging once the cap is reached." : "A soft cap lets hours past it be logged as non-billable.";
+    const tail = f.billing === "fixed" ? ` Each milestone's approved hours also apply. ${capWord}` : f.billing === "retainer" ? (f.retainerKind === "flat" ? " Hours are tracked to measure profit, never billed." : ` The retainer covers ${h(f.retainerMinutes) || 0} h each ${frequencyPeriod(f.retainerPeriod)}. ${capWord}`) : (f.capOn ? ` ${capWord}` : " No overall cap set.");
     return { tone: "blue" as const, text: `${who} Entries beyond authorization are blocked.${tail}` };
   })();
   const auth = (
