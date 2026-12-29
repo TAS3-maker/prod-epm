@@ -119,12 +119,15 @@ projectsRouter.get("/projects/:id", h(async (req, db) => {
   const byPerson = (await db.query(
     `SELECT u.name, sum(e.minutes)::int AS minutes, sum(e.minutes) FILTER (WHERE ${ENTRY_STATUS} = 'approved')::int AS approved_minutes
      FROM time_entries e JOIN users u ON u.id = e.user_id JOIN sheets s ON s.id = e.sheet_id WHERE e.project_id = $1 GROUP BY u.name ORDER BY 2 DESC`, [p.id])).rows;
+  const seeAllTasks = await canSeeAllTasks(req, db, p);
   const tasks = (await db.query(
-    `SELECT t.*, u.name AS assignee_name, cb.name AS created_by_name,
+    `SELECT t.*, ${ASSIGNEES_SQL}, cb.name AS created_by_name,
        coalesce((SELECT sum(e.minutes) FROM time_entries e WHERE e.task_id = t.id),0)::int AS logged_minutes,
        (SELECT count(*)::int FROM comments c WHERE c.task_id = t.id) AS comment_count,
        (SELECT count(*)::int FROM time_entries e WHERE e.task_id = t.id AND e.description <> '') AS log_count
-     FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id LEFT JOIN users cb ON cb.id = t.created_by WHERE t.project_id = $1 ORDER BY t.status, t.created_at DESC`, [p.id])).rows;
+     FROM tasks t LEFT JOIN users cb ON cb.id = t.created_by
+     WHERE t.project_id = $1 AND (${seeAllTasks ? "TRUE" : "EXISTS (SELECT 1 FROM task_assignees ta2 WHERE ta2.task_id = t.id AND ta2.user_id = $2)"})
+     ORDER BY t.status, t.created_at DESC`, seeAllTasks ? [p.id] : [p.id, userId(req)])).rows;
   const remaining = await projectRemaining(db, p, todayIn(s.locale.timezone), s.locale.weekStartsOn);
   const invoices = can(req, "invoices.view")
     ? (await db.query("SELECT id, number, kind, issue_date, due_date, total_minor, paid_minor, status FROM invoices WHERE project_id = $1 ORDER BY issue_date DESC, number DESC", [p.id])).rows
@@ -539,10 +542,24 @@ projectsRouter.post("/projects/:id/retainer-invoice", billingFeature, requirePer
 
 // ---------- tasks ----------
 const taskSchema = z.object({
-  title: z.string().min(1), assigneeId: uuid.nullable().optional(), status: z.enum(["todo", "in_progress", "review", "done"]).optional(),
+  title: z.string().min(1), assigneeIds: z.array(uuid).max(50).optional(), status: z.enum(["todo", "in_progress", "review", "done"]).optional(),
   description: z.string().max(20000).optional(), priority: z.enum(["low", "medium", "high"]).optional(), dueDate: z.string().nullable().optional(),
   estimatedMinutes: z.number().int().min(0).nullable().optional(), links: z.array(z.string().url()).max(20).optional(),
 });
+/** The task's assignees as a JSON array, for a `tasks t` query. */
+const ASSIGNEES_SQL = "coalesce((SELECT json_agg(json_build_object('id', ta.user_id, 'name', au.name) ORDER BY au.name) FROM task_assignees ta JOIN users au ON au.id = ta.user_id WHERE ta.task_id = t.id), '[]'::json) AS assignees";
+/** Replace a task's assignees, and keep assignee_id as the first one for anything still reading the old column. */
+async function setTaskAssignees(db: any, tenantId: string, taskId: string, userIds: string[]) {
+  await db.query("DELETE FROM task_assignees WHERE task_id = $1", [taskId]);
+  for (const uid of [...new Set(userIds)]) await db.query("INSERT INTO task_assignees (tenant_id, task_id, user_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [tenantId, taskId, uid]);
+  await db.query("UPDATE tasks SET assignee_id = $2 WHERE id = $1", [taskId, userIds[0] ?? null]);
+}
+/** Everyone on a project sees their own assigned tasks; PMs, TLs and managers see all of them. */
+async function canSeeAllTasks(req: any, db: any, p: any): Promise<boolean> {
+  if (can(req, "tasks.manage") || can(req, "projects.view_all") || can(req, "projects.manage")) return true;
+  if (p.pm_user_id === userId(req)) return true;
+  return ((await db.query("SELECT 1 FROM project_members WHERE project_id = $1 AND user_id = $2 AND role IN ('pm','tl')", [p.id, userId(req)])).rowCount ?? 0) > 0;
+}
 /** Everyone who has been PM or Team Lead of the project, with when they started and stopped. */
 projectsRouter.get("/projects/:id/role-history", h(async (req, db) => {
   const p = await loadProject(req, db, uuid.parse(req.params.id));
@@ -592,11 +609,14 @@ async function checkTaskHours(db: any, projectId: string, minutes: number | null
 }
 projectsRouter.get("/projects/:id/tasks", h(async (req, db) => {
   const p = await loadProject(req, db, uuid.parse(req.params.id));
+  const seeAll = await canSeeAllTasks(req, db, p);
   return (await db.query(
-    `SELECT t.*, u.name AS assignee_name, cb.name AS created_by_name,
+    `SELECT t.*, ${ASSIGNEES_SQL}, cb.name AS created_by_name,
        coalesce((SELECT sum(e.minutes) FROM time_entries e WHERE e.task_id = t.id),0)::int AS logged_minutes,
        (SELECT count(*)::int FROM comments c WHERE c.task_id = t.id) AS comment_count
-     FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id LEFT JOIN users cb ON cb.id = t.created_by WHERE t.project_id = $1 ORDER BY t.created_at DESC`, [p.id])).rows;
+     FROM tasks t LEFT JOIN users cb ON cb.id = t.created_by
+     WHERE t.project_id = $1 AND (${seeAll ? "TRUE" : "EXISTS (SELECT 1 FROM task_assignees ta2 WHERE ta2.task_id = t.id AND ta2.user_id = $2)"})
+     ORDER BY t.created_at DESC`, seeAll ? [p.id] : [p.id, userId(req)])).rows;
 }));
 projectsRouter.post("/projects/:id/tasks", h(async (req, db) => {
   const p = await loadProject(req, db, uuid.parse(req.params.id));
@@ -604,21 +624,24 @@ projectsRouter.post("/projects/:id/tasks", h(async (req, db) => {
   if (!can(req, "tasks.manage") && !isTl && !(await isPmOf(req, db, p))) throw forbidden();
   const b = taskSchema.parse(req.body);
   await checkTaskHours(db, p.id, b.estimatedMinutes);
+  const assignees = b.assigneeIds ?? [];
   const t = (await db.query(
     "INSERT INTO tasks (tenant_id, project_id, title, assignee_id, status, description, priority, due_date, estimated_minutes, links, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *",
-    [req.tenant!.id, p.id, b.title, b.assigneeId ?? null, b.status ?? "todo", b.description ?? "", b.priority ?? "medium", b.dueDate ?? null, b.estimatedMinutes ?? null, b.links ?? [], userId(req)],
+    [req.tenant!.id, p.id, b.title, assignees[0] ?? null, b.status ?? "todo", b.description ?? "", b.priority ?? "medium", b.dueDate ?? null, b.estimatedMinutes ?? null, b.links ?? [], userId(req)],
   )).rows[0];
-  if (b.assigneeId && b.assigneeId !== userId(req)) await notify(db, [b.assigneeId], { kind: "task.assigned", title: `New task on ${p.name}: ${b.title}`, link: `/projects/${p.id}?tab=tasks` });
+  if (assignees.length) await setTaskAssignees(db, req.tenant!.id, t.id, assignees);
+  const toTell = assignees.filter((a) => a !== userId(req));
+  if (toTell.length) await notify(db, toTell, { kind: "task.assigned", title: `New task on ${p.name}: ${b.title}`, link: `/projects/${p.id}?tab=tasks` });
   await saveMentions(req, db, { project_id: p.id, task_id: t.id }, "task details", b.description);
   await audit(db, req, "task.create", "project", p.id, { taskId: t.id, title: t.title });
   return t;
 }));
 projectsRouter.put("/tasks/:id", h(async (req, db) => {
   const id = uuid.parse(req.params.id);
-  const t = (await db.query("SELECT t.*, p.pm_user_id, (SELECT m.role FROM project_members m WHERE m.project_id = t.project_id AND m.user_id = $2) AS my_role FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = $1", [id, userId(req)])).rows[0];
+  const t = (await db.query("SELECT t.*, p.pm_user_id, (SELECT m.role FROM project_members m WHERE m.project_id = t.project_id AND m.user_id = $2) AS my_role, EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.id AND ta.user_id = $2) AS i_am_assignee FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = $1", [id, userId(req)])).rows[0];
   if (!t) throw notFound();
   const b = taskSchema.partial().parse(req.body);
-  const canEdit = can(req, "tasks.manage") || can(req, "projects.manage") || t.pm_user_id === userId(req) || t.my_role === "pm" || t.my_role === "tl" || t.assignee_id === userId(req);
+  const canEdit = can(req, "tasks.manage") || can(req, "projects.manage") || t.pm_user_id === userId(req) || t.my_role === "pm" || t.my_role === "tl" || t.i_am_assignee;
   if (!canEdit) throw forbidden();
   if (b.estimatedMinutes !== undefined && (b.estimatedMinutes ?? 0) !== (t.estimated_minutes ?? 0)) {
     const logged = Number((await db.query("SELECT coalesce(sum(minutes),0) AS m FROM time_entries WHERE task_id = $1", [id])).rows[0].m);
@@ -626,19 +649,24 @@ projectsRouter.put("/tasks/:id", h(async (req, db) => {
     await checkTaskHours(db, t.project_id, b.estimatedMinutes, id);
   }
   await db.query(
-    `UPDATE tasks SET title = coalesce($2,title), status = coalesce($3,status), assignee_id = CASE WHEN $4 THEN $5::uuid ELSE assignee_id END,
-       description = coalesce($6, description), priority = coalesce($7, priority), due_date = CASE WHEN $8 THEN $9::date ELSE due_date END,
-       estimated_minutes = CASE WHEN $10 THEN $11::int ELSE estimated_minutes END, links = coalesce($12, links), updated_at = now() WHERE id = $1`, [
-    id, b.title ?? null, b.status ?? null, b.assigneeId !== undefined, b.assigneeId ?? null, b.description ?? null, b.priority ?? null,
+    `UPDATE tasks SET title = coalesce($2,title), status = coalesce($3,status),
+       description = coalesce($4, description), priority = coalesce($5, priority), due_date = CASE WHEN $6 THEN $7::date ELSE due_date END,
+       estimated_minutes = CASE WHEN $8 THEN $9::int ELSE estimated_minutes END, links = coalesce($10, links), updated_at = now() WHERE id = $1`, [
+    id, b.title ?? null, b.status ?? null, b.description ?? null, b.priority ?? null,
     b.dueDate !== undefined, b.dueDate ?? null, b.estimatedMinutes !== undefined, b.estimatedMinutes ?? null, b.links ?? null,
   ]);
   if (b.description !== undefined) await saveMentions(req, db, { project_id: t.project_id, task_id: id }, "task details", b.description, t.description);
   const changes: Record<string, [unknown, unknown]> = {};
   if (b.status && b.status !== t.status) changes.status = [t.status, b.status];
-  if (b.assigneeId !== undefined && b.assigneeId !== t.assignee_id) {
-    const nm = b.assigneeId ? (await db.query("SELECT name FROM users WHERE id = $1", [b.assigneeId])).rows[0]?.name : null;
-    changes.assignee = [null, nm ?? "nobody"];
-    if (b.assigneeId && b.assigneeId !== userId(req)) await notify(db, [b.assigneeId], { kind: "task.assigned", title: `Task assigned to you: ${b.title ?? t.title}`, link: `/projects/${t.project_id}?tab=tasks` });
+  if (b.assigneeIds !== undefined) {
+    const before = (await db.query("SELECT user_id FROM task_assignees WHERE task_id = $1", [id])).rows.map((r: any) => r.user_id as string);
+    await setTaskAssignees(db, req.tenant!.id, id, b.assigneeIds);
+    const added = b.assigneeIds.filter((a) => !before.includes(a) && a !== userId(req));
+    if (added.length) await notify(db, added, { kind: "task.assigned", title: `Task assigned to you: ${b.title ?? t.title}`, link: `/projects/${t.project_id}?tab=tasks` });
+    if (before.slice().sort().join() !== b.assigneeIds.slice().sort().join()) {
+      const names = b.assigneeIds.length ? (await db.query("SELECT string_agg(name, ', ' ORDER BY name) AS n FROM users WHERE id = ANY($1::uuid[])", [b.assigneeIds])).rows[0].n : "nobody";
+      changes.assignees = [null, names];
+    }
   }
   if (Object.keys(changes).length) await audit(db, req, "task.update", "project", t.project_id, { taskId: t.id, title: b.title ?? t.title, changes });
   return { ok: true };

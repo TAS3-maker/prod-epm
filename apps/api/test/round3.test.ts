@@ -104,7 +104,7 @@ describe("clients and projects", () => {
     await api("post", "/assignments/transfer", owner).send({ fromUserId: owner.id, toUserId: tl.id, role: "tl", projectIds: [ids.project] }).expect(200);
   });
   it("keeps task details and statuses", async () => {
-    const t = await api("post", `/projects/${ids.project}/tasks`, owner).send({ title: "Checkout", assigneeId: emp.id, priority: "high", description: "Validate cards", status: "in_progress", estimatedMinutes: 600 });
+    const t = await api("post", `/projects/${ids.project}/tasks`, owner).send({ title: "Checkout", assigneeIds: [emp.id], priority: "high", description: "Validate cards", status: "in_progress", estimatedMinutes: 600 });
     expect(t.status, JSON.stringify(t.body)).toBe(200);
     await api("put", `/tasks/${t.body.id}`, emp).send({ status: "review" }).expect(200);
     const list = (await api("get", `/projects/${ids.project}/tasks`, owner)).body;

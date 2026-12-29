@@ -556,7 +556,7 @@ function TaskBoard({ project, onChange }: { project: any; onChange: () => void }
   const [view, setView] = useState<"board" | "list">("board");
   const [open, setOpen] = useState<any | null>(null);
   const [who, setWho] = useState("");
-  const tasks = project.tasks.filter((t: any) => !who || (who === "me" ? t.assignee_id === me!.user.id : t.assignee_id === who));
+  const tasks = project.tasks.filter((t: any) => !who || (t.assignees ?? []).some((a: any) => a.id === (who === "me" ? me!.user.id : who)));
   const canAdd = can("tasks.manage") || can("projects.manage") || project.pm_user_id === me!.user.id;
   const budget = useQuery({ queryKey: ["task-budget", project.id], queryFn: () => get<any>(`/projects/${project.id}/task-budget`) });
   const [extra, setExtra] = useState(false);
@@ -612,7 +612,7 @@ function TaskBoard({ project, onChange }: { project: any; onChange: () => void }
                       <div className={cx("line-clamp-2 text-[13px] font-semibold leading-snug", t.status === "done" && "text-[var(--muted)] line-through")}>{t.title}</div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-[var(--muted)]">
                         <Pill status={t.priority}>{t.priority}</Pill>
-                        <span>{t.assignee_name ?? "Unassigned"}</span>
+                        <span>{(t.assignees ?? []).length ? t.assignees.map((a: any) => a.name).join(", ") : "Unassigned"}</span>
                         {t.due_date && <span className={cx("inline-flex items-center gap-1", t.status !== "done" && t.due_date < new Date().toISOString().slice(0, 10) && "font-semibold text-[#9c3a19]")}><CalendarClock className="size-3" />{fmtDate(t.due_date, { day: "numeric", month: "short" })}</span>}
                         {!t.estimated_minutes && t.logged_minutes > 0 && <span>{hrs(t.logged_minutes)} logged</span>}
                         {t.log_count > 0 && <span>{t.log_count} sheet notes</span>}
@@ -636,7 +636,7 @@ function TaskBoard({ project, onChange }: { project: any; onChange: () => void }
         <DataTable rows={tasks} rowKey={(t: any) => t.id} onRowClick={setOpen} searchPlaceholder="Search tasks" pageSize={50}
           columns={[
             { key: "t", header: "Task", cell: (t: any) => <span className="font-semibold">{t.title}</span>, sort: (t: any) => t.title, text: (t: any) => `${t.title} ${t.description}` },
-            { key: "a", header: "Assignee", cell: (t: any) => t.assignee_name ?? "—", sort: (t: any) => t.assignee_name ?? "", text: (t: any) => t.assignee_name ?? "" },
+            { key: "a", header: "Assignees", cell: (t: any) => (t.assignees ?? []).map((a: any) => a.name).join(", ") || "—", sort: (t: any) => (t.assignees ?? []).map((a: any) => a.name).join(", "), text: (t: any) => (t.assignees ?? []).map((a: any) => a.name).join(", ") },
             { key: "p", header: "Priority", cell: (t: any) => <Pill status={t.priority}>{t.priority}</Pill>, sort: (t: any) => ({ high: 0, medium: 1, low: 2 } as any)[t.priority] },
             { key: "d", header: "Due", cell: (t: any) => fmtDate(t.due_date), sort: (t: any) => t.due_date ?? "9" },
             { key: "e", header: "Hours given", cell: (t: any) => hrs(t.estimated_minutes), align: "right", sort: (t: any) => t.estimated_minutes ?? 0 },
@@ -658,7 +658,7 @@ function TaskDrawer({ task, project, onClose, onDone }: { task: any; project: an
   const [extra, setExtra] = useState(false);
   const isNew = task && !task.id;
   const [f, setF] = useState<any>(null);
-  const v = f ?? { title: task?.title ?? "", description: task?.description ?? "", assigneeId: task?.assignee_id ?? null, status: task?.status ?? "todo", priority: task?.priority ?? "medium", dueDate: task?.due_date ?? "", estimatedMinutes: task?.estimated_minutes ?? null, links: task?.links ?? [] };
+  const v = f ?? { title: task?.title ?? "", description: task?.description ?? "", assigneeIds: (task?.assignees ?? []).map((a: any) => a.id), status: task?.status ?? "todo", priority: task?.priority ?? "medium", dueDate: task?.due_date ?? "", estimatedMinutes: task?.estimated_minutes ?? null, links: task?.links ?? [] };
   const close = () => { setF(null); act.setErr(null); onClose(); };
   return (
     <Drawer open={!!task} onClose={close} title={isNew ? "New task" : "Task"} width="max-w-2xl"
@@ -671,7 +671,7 @@ function TaskDrawer({ task, project, onClose, onDone }: { task: any; project: an
         <Field label="Task" required><Input value={v.title} onChange={(e) => setF({ ...v, title: e.target.value })} placeholder="What needs doing" /></Field>
         <Field label="Details"><Textarea mention={project.id} value={v.description} onChange={(e) => setF({ ...v, description: e.target.value })} className="min-h-32" placeholder="Steps, acceptance criteria, links" /></Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Assignee"><Combobox value={v.assigneeId} onChange={(x) => setF({ ...v, assigneeId: x })} options={project.members.map((m: any) => ({ value: m.id, label: m.name }))} placeholder="Unassigned" /></Field>
+          <Field label="Assignees"><MultiSelect value={v.assigneeIds} onChange={(x) => setF({ ...v, assigneeIds: x })} options={project.members.map((m: any) => ({ value: m.id, label: m.name }))} placeholder="Add people" /></Field>
           <Field label="Priority"><Choose value={v.priority} onChange={(x) => setF({ ...v, priority: x })} options={[["high", "High"], ["medium", "Medium"], ["low", "Low"]]} /></Field>
           <Field label="Due date"><Input type="date" value={v.dueDate} onChange={(e) => setF({ ...v, dueDate: e.target.value })} /></Field>
           <Field label="Hours for this task" required={budget.data?.cap != null}
