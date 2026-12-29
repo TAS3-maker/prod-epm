@@ -42,4 +42,9 @@ describe("HR reporting access", () => {
   it("HR can still load Leave reporting", async () => {
     expect((await api("get", `/reporting/leave?from=${today}&to=${today}`, hr)).status).toBe(200);
   });
+
+  it("HR cannot do handovers (needs projects.assign)", async () => {
+    expect((await api("get", "/handovers", hr)).status).toBe(403);
+    expect((await api("get", "/handovers", owner)).status).toBe(200);
+  });
 });
