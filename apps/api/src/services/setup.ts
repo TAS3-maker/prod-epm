@@ -63,7 +63,11 @@ export async function setupProject(db: Db, tenantId: string, settings: CompanySe
       ...base, type: "hourly", billingType: "postpaid", hourlyRateMinor: s.hourlyRateMinor!, invoicing: auto ? "recurring" : "one_time",
       billingPeriod: auth?.period ?? (s.cycle === "week" || s.cycle === "month" ? s.cycle : null),
       // Weekly cycles close on the company's first day of the week, monthly ones on the 1st; "every n days" counts from the start date.
-      ...(auto ? { invoiceFrequency: s.cycle as any, invoiceWeekday: isWeekly(s.cycle) ? settings.locale.weekStartsOn : null, invoiceMonthDay: isWeekly(s.cycle) || isDaily(s.cycle) ? null : 1, invoiceStartsOn: s.startDate } : {}),
+      // The first invoice date sets which weekday (weekly) or day of the month (monthly) each cycle closes on.
+      ...(auto ? (() => {
+        const first = s.firstInvoiceOn ?? (isWeekly(s.cycle) || isDaily(s.cycle) ? s.startDate : firstOfNextMonth(s.startDate));
+        return { invoiceFrequency: s.cycle as any, invoiceWeekday: isWeekly(s.cycle) ? dow(first) : null, invoiceMonthDay: isWeekly(s.cycle) || isDaily(s.cycle) ? null : dom(first) > 28 ? 0 : dom(first), invoiceStartsOn: first };
+      })() : {}),
     };
     extra.client_cap_minutes = s.clientCapMinutes ?? null;
   } else if (s.billing === "fixed") {
@@ -130,12 +134,13 @@ export async function updateProjectSetup(db: Db, settings: CompanySettings, p: a
     if (s.billing === "hourly") set.task_budget_minutes = s.clientCapMinutes ? null : s.budgetMinutes ?? null;
     if (s.billing === "hourly") {
       const changed = p.invoice_frequency !== s.cycle;
+      const first = auto ? (s.firstInvoiceOn ?? p.invoice_starts_on ?? (isWeekly(s.cycle) || isDaily(s.cycle) ? s.startDate : firstOfNextMonth(s.startDate))) : null;
       Object.assign(set, {
         type: "hourly", billing_type: "postpaid", fixed_option: null, hourly_rate_minor: s.hourlyRateMinor, client_cap_minutes: s.clientCapMinutes ?? null,
         invoicing: auto ? "recurring" : "one_time", invoice_frequency: auto ? s.cycle : null,
-        invoice_weekday: auto && isWeekly(s.cycle) ? settings.locale.weekStartsOn : null,
-        invoice_month_day: auto && !isWeekly(s.cycle) && !isDaily(s.cycle) ? 1 : null,
-        invoice_starts_on: auto ? p.invoice_starts_on ?? s.startDate : null,
+        invoice_weekday: auto && isWeekly(s.cycle) ? dow(first!) : null,
+        invoice_month_day: auto && !isWeekly(s.cycle) && !isDaily(s.cycle) ? (dom(first!) > 28 ? 0 : dom(first!)) : null,
+        invoice_starts_on: first,
         ...(changed || !auto ? { next_billing_date: null } : {}),
       });
     } else if (s.billing === "fixed") {
