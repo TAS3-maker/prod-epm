@@ -139,6 +139,17 @@ const NAV: { group: string; section: string; foldable?: boolean; foldedByDefault
 export const MENU_CATALOG: { label: string; items: { to: string; label: string }[] }[] =
   NAV.map((g) => ({ label: g.group || "Home", items: g.items.map((i) => ({ to: i.to, label: i.label })) }));
 
+/**
+ * Is a sidebar route visible to this user — permission + feature + the role's menu hide list? Pages with their own
+ * tabs (e.g. Reporting) use this so a tab mirrors its sidebar item instead of a separate hardcoded rule. A route
+ * that isn't in the menu returns true (the page's own gating decides).
+ */
+export function navRouteVisible(to: string, can: (...p: Permission[]) => boolean, has: (f: Feature) => boolean, hidden: Set<string>): boolean {
+  const item = NAV.flatMap((g) => g.items).find((i) => i.to === to);
+  if (!item) return true;
+  return (!item.perms || can(...item.perms)) && (!item.feature || has(item.feature)) && !hidden.has(to);
+}
+
 /** The tab a page opens on when the address has none. */
 const DEFAULT_TAB: Record<string, string> = { "/reports": "teams", "/approvals": "submitted" };
 /**
