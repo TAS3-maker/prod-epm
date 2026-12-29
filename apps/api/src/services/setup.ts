@@ -46,6 +46,8 @@ export async function setupProject(db: Db, tenantId: string, settings: CompanySe
   const extra: Record<string, unknown> = {
     currency: internal ? settings.locale.currency : s.currency, billing_channel: s.channel, marketplace: s.channel === "marketplace" ? s.marketplace : "",
     contract_ref: s.channel === "marketplace" ? s.contractRef : "", invoice_mode: s.invoiceMode, time_tracking: track, auth_scope: s.authScope,
+    // Soft caps log over-cap hours as non-billable; hard caps block logging past the cap. Internal work has no cap.
+    cap_mode: internal ? "soft" : s.capMode,
   };
   let input: Partial<ProjectInput>;
 
@@ -114,6 +116,7 @@ export async function updateProjectSetup(db: Db, settings: CompanySettings, p: a
     account_id: internal ? null : s.accountId ?? null, communication_type_ids: internal ? [] : s.communicationTypeIds,
     start_date: s.startDate, is_internal: internal, time_tracking: track, auth_scope: s.authScope,
     billing_cap_minutes: auth?.minutes ?? null, billing_period: auth?.period ?? null,
+    cap_mode: internal ? "soft" : s.capMode,
   };
   if (internal) Object.assign(set, { internal_tag: s.internalTag || "In-House", task_budget_minutes: s.budgetMinutes ?? null, hourly_rate_minor: 0, invoice_mode: "manual" });
   else {

@@ -30,7 +30,8 @@ export async function loggedMinutes(db: Db, projectId: string, opts: { excludeSh
  * authorization; when it applies to each employee (not the team), pass the person to get their own hours.
  */
 export async function projectRemaining(db: Db, project: any, date: string, weekStartsOn: number, excludeSheetId?: string, userId?: string) {
-  const cap = await projectCap(db, project.id);
+  // The project's total cap: fixed price has billing lines; hourly uses the overall client cap. Retainer has no total.
+  const cap = (await projectCap(db, project.id)) ?? (project.type === "hourly" ? project.client_cap_minutes ?? null : null);
   const used = await loggedMinutes(db, project.id, { excludeSheetId });
   let periodCap: number | null = null, periodUsed = 0, period: { start: string; end: string } | null = null;
   if (project.billing_cap_minutes && project.billing_period) {
@@ -38,9 +39,17 @@ export async function projectRemaining(db: Db, project: any, date: string, weekS
     periodCap = project.billing_cap_minutes;
     periodUsed = await loggedMinutes(db, project.id, { excludeSheetId, from: period.start, to: period.end, userId: project.auth_scope === "per_employee" ? userId : undefined });
   }
+  // A retainer's cap is the hours its fee covers each period (week or month retainers only).
+  let retainerCap: number | null = null, retainerUsed = 0, retainerPeriod: { start: string; end: string } | null = null;
+  if (project.type === "retainer" && project.retainer_kind === "hours" && project.retainer_minutes && (project.invoice_frequency === "week" || project.invoice_frequency === "month")) {
+    retainerPeriod = periodBounds(date, project.invoice_frequency, weekStartsOn);
+    retainerCap = project.retainer_minutes;
+    retainerUsed = await loggedMinutes(db, project.id, { excludeSheetId, from: retainerPeriod.start, to: retainerPeriod.end });
+  }
   return {
     projectCap: cap, projectUsed: used, projectLeft: cap === null ? null : cap - used,
     periodCap, periodUsed, periodLeft: periodCap === null ? null : periodCap - periodUsed, period,
+    retainerCap, retainerUsed, retainerLeft: retainerCap === null ? null : retainerCap - retainerUsed, retainerPeriod,
   };
 }
 
@@ -133,8 +142,12 @@ export async function saveSheet(db: Db, tenantId: string, userId: string, date: 
     if (p.time_tracking === false) { problems.push(`Time tracking is off on ${p.name}, so hours can't be logged on it.`); continue; }
     if (p.status !== "active") { problems.push(p.status === "awaiting_payment" ? `${p.name} is waiting for the client's first payment, so it can't take hours yet.` : `${p.name} is ${p.status}, so it can't take new hours.`); continue; }
     const left = await projectRemaining(db, p, date, settings.locale.weekStartsOn, sheet.id, userId);
-    if (left.projectLeft !== null && minutes > left.projectLeft) {
+    // A hard cap blocks logging past the cap; a soft cap lets the hours through and the invoice drops the over-cap part.
+    if (p.cap_mode === "hard" && left.projectLeft !== null && minutes > left.projectLeft) {
       problems.push(`${p.name} has ${formatMinutes(Math.max(0, left.projectLeft))} left of its ${formatMinutes(left.projectCap)} project cap. Ask the Billing Manager to add hours.`);
+    }
+    if (p.cap_mode === "hard" && left.retainerLeft !== null && minutes > left.retainerLeft) {
+      problems.push(`${p.name} has ${formatMinutes(Math.max(0, left.retainerLeft))} left of the ${formatMinutes(left.retainerCap)} its retainer covers this ${p.invoice_frequency}.`);
     }
     if (left.periodLeft !== null && minutes > left.periodLeft) {
       problems.push(p.auth_scope === "per_employee"
