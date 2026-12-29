@@ -186,7 +186,11 @@ reportsRouter.get("/dashboard", h(async (req, db) => {
               count(*) FILTER (WHERE status IN ('unpaid','partially_paid') AND due_date BETWEEN $3 AND $4)::int AS due_soon_count
        FROM invoices`, [month.start, month.end, today, addDays(today, s.invoices.dueSoonDays)],
     )).rows[0];
-    const collected = (await db.query("SELECT coalesce(sum(amount_minor),0)::bigint AS n FROM payments WHERE received_on BETWEEN $1 AND $2", [month.start, month.end])).rows[0].n;
+    // Net of refunds: money taken in this month minus money refunded this month.
+    const collected = (await db.query(
+      `SELECT (coalesce((SELECT sum(amount_minor) FROM payments WHERE received_on BETWEEN $1 AND $2),0)
+             - coalesce((SELECT sum(amount_minor) FROM refunds WHERE refunded_on BETWEEN $1 AND $2),0))::bigint AS n`,
+      [month.start, month.end])).rows[0].n;
     out.money = { ...inv, collected_month: collected, currency: s.locale.currency };
   }
   if (can(req, "projects.view_all")) {
@@ -220,7 +224,11 @@ reportsRouter.get("/dashboard/widgets", h(async (req, db) => {
               coalesce(sum(discount_minor) FILTER (WHERE status IN ('unpaid','partially_paid','paid')),0)::bigint AS discounts,
               coalesce(sum(tax_minor) FILTER (WHERE status IN ('unpaid','partially_paid','paid')),0)::bigint AS tax
        FROM invoices WHERE issue_date BETWEEN $1 AND $2`);
-    const [c] = await q("SELECT coalesce(sum(amount_minor),0)::bigint AS collected, count(*)::int AS payments FROM payments WHERE received_on BETWEEN $1 AND $2");
+    // Collected is net of refunds recorded in the same window; the count stays the number of payments taken.
+    const [c] = await q(
+      `SELECT (coalesce((SELECT sum(amount_minor) FROM payments WHERE received_on BETWEEN $1 AND $2),0)
+             - coalesce((SELECT sum(amount_minor) FROM refunds WHERE refunded_on BETWEEN $1 AND $2),0))::bigint AS collected,
+              (SELECT count(*) FROM payments WHERE received_on BETWEEN $1 AND $2)::int AS payments`);
     const [o] = await q("SELECT coalesce(sum(total_minor - paid_minor),0)::bigint AS owed FROM invoices WHERE status IN ('unpaid','partially_paid')", []);
     // Same length window just before, for the "vs previous" change.
     const days = daysBetween(from, to) + 1;
