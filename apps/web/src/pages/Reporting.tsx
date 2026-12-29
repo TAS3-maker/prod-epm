@@ -6,6 +6,7 @@ import { AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
 import { formatMinutes } from "@eszy/shared";
 import { download, get, qs } from "../lib/api";
 import { useSession } from "../lib/session";
+import { navRouteVisible } from "../components/Layout";
 import { pct, useDepartments, useTeams } from "../lib/hooks";
 import { BarChart, CATS, SplitBar } from "../components/Charts";
 import { AttendanceGrid, AttendanceLegend, HourCards, KIND_NOTE, LeftNote, expectedHours, tagTotals } from "../components/Timesheets";
@@ -19,18 +20,20 @@ import { Rates } from "./Insights";
 const HIDDEN = new Set(["hours", "revenue"]);
 
 export function Reporting() {
-  const { can, has } = useSession();
+  const { can, has, me } = useSession();
   const [params, setParams] = useSearchParams();
   const money = can("money.view");
-  // Who sees the work reports: anyone with reporting rights or who approves sheets. Leave reporting also opens to leave managers/approvers.
-  const workReports = can("reports.view") || can("time.approve_team") || can("time.approve_all");
-  const leaveReports = workReports || can("leave.manage") || can("leave.approve_team");
+  // Each tab mirrors its sidebar item: same permission + feature + the role's menu hide list, set in Roles & Permissions.
+  // No role visibility is hardcoded here. (Attendance has no sidebar item, so it rides along with the time reports.)
+  const hidden = new Set(me?.menuHidden ?? []);
+  const vis = (to: string) => navRouteVisible(to, can, has, hidden);
+  const timeReports = vis("/reports?tab=teams") || vis("/reports?tab=sheets") || vis("/reports?tab=timesheets") || vis("/reports?tab=unfilled");
   const tabs = [
-    { id: "teams", label: "Teams", group: "Time", hide: !(workReports || money) }, { id: "sheets", label: "Sheets", group: "Time", hide: !workReports }, { id: "timesheets", label: "Timesheets", group: "Time", hide: !workReports },
-    { id: "attendance", label: "Attendance", group: "Time", hide: !workReports }, { id: "unfilled", label: "Unfilled sheets", group: "Time", hide: !workReports }, { id: "leave", label: "Leave", group: "Time", hide: !leaveReports },
+    { id: "teams", label: "Teams", group: "Time", hide: !vis("/reports?tab=teams") }, { id: "sheets", label: "Sheets", group: "Time", hide: !vis("/reports?tab=sheets") }, { id: "timesheets", label: "Timesheets", group: "Time", hide: !vis("/reports?tab=timesheets") },
+    { id: "attendance", label: "Attendance", group: "Time", hide: !timeReports }, { id: "unfilled", label: "Unfilled sheets", group: "Time", hide: !vis("/reports?tab=unfilled") }, { id: "leave", label: "Leave", group: "Time", hide: !vis("/reports?tab=leave") },
     // Hours and payments, and Revenue, are hidden for now (their pages stay in the code).
-    { id: "hours", label: "Hours and payments", hide: HIDDEN.has("hours"), group: "Money" }, { id: "revenue", label: "Revenue", hide: HIDDEN.has("revenue"), group: "Money" }, { id: "receivables", label: "Money owed", hide: !money, group: "Money" },
-    { id: "rates", label: "Rates and profit", hide: !money || !has("performance_rates"), group: "Money" },
+    { id: "hours", label: "Hours and payments", hide: HIDDEN.has("hours"), group: "Money" }, { id: "revenue", label: "Revenue", hide: HIDDEN.has("revenue"), group: "Money" }, { id: "receivables", label: "Money owed", hide: !vis("/reports?tab=receivables"), group: "Money" },
+    { id: "rates", label: "Rates and profit", hide: !vis("/reports?tab=rates"), group: "Money" },
     { id: "exports", label: "Exports", hide: !can("import_export") },
   ];
   const firstVisible = tabs.find((t) => !t.hide)?.id ?? "leave";
