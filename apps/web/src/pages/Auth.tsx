@@ -13,6 +13,14 @@ function Shell({ title, children }: { title: string; children: ReactNode }) {
   const cfg = useQuery({ queryKey: ["auth-config"], queryFn: () => get("/auth/config"), retry: false });
   const name = cfg.data?.company?.name;
   const reduce = useReducedMotion();
+  // The auth screens are a fixed design (dark backdrop, white card). Render them in light mode so no dark-mode
+  // styling leaks into the white card (e.g. a faint error message); the dark backdrop is hardcoded, so it stays.
+  useEffect(() => {
+    const root = document.documentElement;
+    const wasDark = root.classList.contains("dark");
+    root.classList.remove("dark");
+    return () => { if (wasDark) root.classList.add("dark"); };
+  }, []);
   useEffect(() => {
     const c = cfg.data?.company?.primaryColor;
     if (c && !["#0f5f52", "#2563eb", "#1f2a37"].includes(c.toLowerCase())) document.documentElement.style.setProperty("--brand", c);
