@@ -104,7 +104,7 @@ export const DEFAULT_ROLES: { key: string; name: string; permissions: Permission
     name: "Reporting Manager",
     permissions: ["dashboard.view", "time.approve_team", "leave.approve_team", "performance.view_team", "leave.request"],
   },
-  { key: "hr", name: "HR", permissions: ["dashboard.people", "dashboard.view", "users.view", "users.manage", "teams.manage", "roles.view", "leave.manage", "leave.request", "reports.view", "assets.manage", "events.manage", "standup.view_all"] },
+  { key: "hr", name: "HR", permissions: ["dashboard.people", "dashboard.view", "users.view", "users.manage", "teams.manage", "roles.view", "leave.manage", "leave.request", "assets.manage", "events.manage", "standup.view_all"] },
   { key: "employee", name: "Employee", permissions: ["dashboard.view", "time.own", "leave.request"] },
 ];
 
@@ -136,7 +136,7 @@ export const ACCESS_MODULES: AccessModule[] = [
   { key: "leads", group: "Sales", label: "Leads", info: "View: every lead. Edit: create, assign and edit any lead.", view: ["leads.view_all"], edit: ["leads.create", "leads.assign", "leads.manage"] },
   { key: "lead_contacts", group: "Sales", label: "Lead phone numbers and emails", info: "See phone numbers and emails on leads. The person who brought a lead and its caller always see them.", view: ["leads.contacts"], edit: [] },
   { key: "clients", group: "Projects", label: "Client master", info: "View: see clients. Edit: create and edit clients.", view: ["clients.view"], edit: ["clients.manage"] },
-  { key: "projects", group: "Projects", label: "Projects", info: "View: every project. Edit: create projects and change their team, stage and status.", view: ["projects.view_all"], edit: ["projects.manage"] },
+  { key: "projects", group: "Projects", label: "Projects", info: "View: see every project. Turn View off and they see only the projects they're assigned to (as PM, Team Lead or member). Edit: create projects and change their team, stage and status.", view: ["projects.view_all"], edit: ["projects.manage"] },
   { key: "assign", group: "Projects", label: "Project assignment", info: "Assign Project Managers and Team Leads to any project.", view: [], edit: ["projects.assign"] },
   { key: "tasks", group: "Projects", label: "Tasks", info: "Create, assign and edit tasks on projects.", view: [], edit: ["tasks.manage"] },
   { key: "project_billing", group: "Projects", label: "Project billing", info: "Billing lines, caps and extra hours.", view: [], edit: ["projects.billing"] },

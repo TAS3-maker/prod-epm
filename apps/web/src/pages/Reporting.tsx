@@ -22,18 +22,24 @@ export function Reporting() {
   const { can, has } = useSession();
   const [params, setParams] = useSearchParams();
   const money = can("money.view");
+  // Who sees the work reports: anyone with reporting rights or who approves sheets. Leave reporting also opens to leave managers/approvers.
+  const workReports = can("reports.view") || can("time.approve_team") || can("time.approve_all");
+  const leaveReports = workReports || can("leave.manage") || can("leave.approve_team");
   const tabs = [
-    { id: "teams", label: "Teams", group: "Time" }, { id: "sheets", label: "Sheets", group: "Time" }, { id: "timesheets", label: "Timesheets", group: "Time" },
-    { id: "attendance", label: "Attendance", group: "Time" }, { id: "unfilled", label: "Unfilled sheets", group: "Time" }, { id: "leave", label: "Leave", group: "Time" },
+    { id: "teams", label: "Teams", group: "Time", hide: !(workReports || money) }, { id: "sheets", label: "Sheets", group: "Time", hide: !workReports }, { id: "timesheets", label: "Timesheets", group: "Time", hide: !workReports },
+    { id: "attendance", label: "Attendance", group: "Time", hide: !workReports }, { id: "unfilled", label: "Unfilled sheets", group: "Time", hide: !workReports }, { id: "leave", label: "Leave", group: "Time", hide: !leaveReports },
     // Hours and payments, and Revenue, are hidden for now (their pages stay in the code).
     { id: "hours", label: "Hours and payments", hide: HIDDEN.has("hours"), group: "Money" }, { id: "revenue", label: "Revenue", hide: HIDDEN.has("revenue"), group: "Money" }, { id: "receivables", label: "Money owed", hide: !money, group: "Money" },
     { id: "rates", label: "Rates and profit", hide: !money || !has("performance_rates"), group: "Money" },
     { id: "exports", label: "Exports", hide: !can("import_export") },
   ];
-  const raw = params.get("tab") ?? "teams";
-  const tab = raw === "master" ? "timesheets" : HIDDEN.has(raw) ? (money ? "receivables" : "teams") : raw;
+  const firstVisible = tabs.find((t) => !t.hide)?.id ?? "leave";
+  const raw = params.get("tab") ?? firstVisible;
+  const wanted = raw === "master" ? "timesheets" : HIDDEN.has(raw) ? (money ? "receivables" : firstVisible) : raw;
+  // Fall back to a tab the person is allowed to see (e.g. HR landing on "teams" via an old link → their Leave tab).
+  const tab = tabs.some((t) => t.id === wanted && !t.hide) ? wanted : firstVisible;
   // Keep the address in step, so the menu lights up the page actually shown.
-  useEffect(() => { if (HIDDEN.has(raw)) setParams({ tab }, { replace: true }); }, [raw]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tab !== raw) setParams({ tab }, { replace: true }); }, [raw, tab]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <PageHeader title="Reporting" sub="Working hours, utilization and attendance for teams and people, plus billing reports. Click any team or person to drill down." />
