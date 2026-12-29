@@ -34,6 +34,8 @@ export interface UserCtx {
   teamOnly: boolean;
   /** An Account Manager limited to their own accounts (see lib/accounts.ts). */
   accountLimited: boolean;
+  /** Sidebar items (by route) hidden for this user — hidden in every one of their roles. Owner: none. */
+  menuHidden: string[];
   /** Set on each request of such a person: the people on their projects, and themselves. */
   accountPeople?: string[];
 }

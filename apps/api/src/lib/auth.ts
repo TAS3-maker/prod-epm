@@ -41,6 +41,7 @@ export async function loadUserCtx(db: Db, userId: string): Promise<UserCtx | nul
               coalesce(array_agg(DISTINCT r.key) FILTER (WHERE r.key IS NOT NULL), '{}') AS role_keys,
               coalesce(array_agg(DISTINCT p) FILTER (WHERE p IS NOT NULL), '{}') AS perms,
               coalesce((SELECT array_agg(t.id) FROM teams t WHERE t.lead_user_id = u.id), '{}') AS leads_teams,
+              (SELECT coalesce(json_agg(r2.hidden_nav), '[]') FROM user_roles ur2 JOIN roles r2 ON r2.id = ur2.role_id WHERE ur2.user_id = u.id) AS role_hidden_nav,
               EXISTS (SELECT 1 FROM users r LEFT JOIN teams rt ON rt.id = r.team_id
                       WHERE r.status = 'active' AND r.id <> u.id AND coalesce(r.reporting_manager_id, rt.lead_user_id) = u.id) AS has_reports,
               account_limited(u.id) AS account_limited
@@ -63,9 +64,13 @@ export async function loadUserCtx(db: Db, userId: string): Promise<UserCtx | nul
   // Without company-wide "See people" from a role, they see only their own team.
   const teamOnly = !permissions.has("users.view");
   if (u.has_reports) for (const p of ["time.approve_team", "leave.approve_team", "performance.view_team", "users.view"] as Permission[]) permissions.add(p);
+  // A menu item is hidden for the user only when every one of their roles hides it (any role can reveal it).
+  // The owner hides nothing.
+  const roleHidden: string[][] = (u.role_hidden_nav ?? []).map((a: string[] | null) => a ?? []);
+  const menuHidden = u.is_owner || roleHidden.length === 0 ? [] : roleHidden.reduce((acc, list) => acc.filter((x) => list.includes(x)), [...roleHidden[0]]);
   return {
     id: u.id, name: u.name, email: u.email, isOwner: u.is_owner, teamId: u.team_id,
-    permissions, roleKeys: u.role_keys, leadsTeamIds: u.leads_teams, teamOnly, accountLimited: u.account_limited,
+    permissions, roleKeys: u.role_keys, leadsTeamIds: u.leads_teams, teamOnly, accountLimited: u.account_limited, menuHidden,
   };
 }
 

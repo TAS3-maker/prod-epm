@@ -33,6 +33,7 @@ peopleRouter.get("/me", h(async (req, db) => {
     user: { id: u.id, name: u.name, email: u.email, isOwner: u.isOwner, teamId: u.teamId, roles: u.roleKeys, leadsTeamIds: u.leadsTeamIds, teamOnly: u.teamOnly || u.accountLimited, accountLimited: u.accountLimited, ...prof,
       mustSetUpTwoFactor: s.auth.twoFactor === "required" && !prof.totp_enabled },
     permissions: [...u.permissions],
+    menuHidden: u.menuHidden,
     tenant: { id: req.tenant!.id, slug: req.tenant!.slug, name: req.tenant!.name, status: req.tenant!.status, features: [...req.tenant!.features] },
     subscription: sub ?? null,
     settings: { branding: s.branding, locale: s.locale, policies: s.policies, invoices: { dueSoonDays: s.invoices.dueSoonDays, defaultDueDays: s.invoices.defaultDueDays, showSignature: s.invoices.showSignature, hasSignatureImage: !!s.invoices.signatureImage }, auth: { twoFactor: s.auth.twoFactor }, tax: { country: s.tax.country, rates: s.tax.rates } },
@@ -391,7 +392,7 @@ peopleRouter.put("/users/:id/access", requirePerm("roles.manage"), h(async (req,
 
 peopleRouter.get("/roles", h(async (_req, db) =>
   (await db.query("SELECT r.*, (SELECT count(*)::int FROM user_roles ur WHERE ur.role_id = r.id) AS user_count FROM roles r ORDER BY r.is_system DESC, r.name")).rows));
-const roleSchema = z.object({ name: z.string().min(1), permissions: z.array(z.enum(ALL_PERMISSIONS as [string, ...string[]])) });
+const roleSchema = z.object({ name: z.string().min(1), permissions: z.array(z.enum(ALL_PERMISSIONS as [string, ...string[]])), hiddenNav: z.array(z.string().max(80)).max(200).optional() });
 peopleRouter.post("/roles", requirePerm("roles.manage"), h(async (req, db) => {
   const b = roleSchema.parse(req.body);
   const key = `custom_${b.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 30)}_${randomToken(3).toLowerCase()}`;
@@ -406,7 +407,7 @@ peopleRouter.put("/roles/:id", requirePerm("roles.manage"), h(async (req, db) =>
   if (!role) throw notFound();
   if (role.key === "admin" && b.permissions) throw badRequest("The Admin role always has every permission");
   const before = await snapshot(db, "roles", id);
-  await db.query("UPDATE roles SET name = coalesce($2, name), permissions = coalesce($3, permissions) WHERE id = $1", [id, b.name ?? null, b.permissions ?? null]);
+  await db.query("UPDATE roles SET name = coalesce($2, name), permissions = coalesce($3, permissions), hidden_nav = coalesce($4, hidden_nav) WHERE id = $1", [id, b.name ?? null, b.permissions ?? null, b.hiddenNav ?? null]);
   await auditChange(db, req, "role.update", "roles", id, before);
   return { ok: true };
 }));
