@@ -64,7 +64,7 @@ const NAV: { group: string; section: string; foldable?: boolean; foldedByDefault
   {
     group: "Projects", section: "projects",
     items: [
-      { to: "/projects", label: "Projects", icon: <Briefcase /> },
+      { to: "/projects", label: "Projects", icon: <Briefcase />, perms: ["projects.view_all", "projects.manage", "projects.assign", "time.approve_team", "time.approve_all", "time.own"] },
       { to: "/assignments", label: "Project assignments", icon: <Network />, perms: ["projects.assign", "projects.manage", "time.approve_team", "projects.view_all"] },
       { to: "/handover", label: "Handover", icon: <ArrowLeftRight />, perms: ["projects.assign", "users.manage"] },
     ],
