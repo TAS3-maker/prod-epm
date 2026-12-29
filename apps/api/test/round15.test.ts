@@ -136,12 +136,14 @@ describe("client and project from the lead", () => {
     expect((await api("get", `/clients/${c.id}`, owner)).body).toMatchObject({ tax_not_registered: true, tax_id: "" });
   });
 
-  it("asks the people who set up projects when the salesperson can't, with the form ready", async () => {
+  it("lets the salesperson set up the client and project from the lead, or hand it to a PM with the form ready", async () => {
     const r = await api("post", `/leads/${ids.lead}/client`, sales).send({});
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     ids.leadClient = r.body.id;
     expect(r.body.source_id).toBe(ids.upwork);
-    expect((await api("post", "/projects", sales).send({ clientId: ids.leadClient, name: "x", type: "hourly", billingType: "postpaid", hourlyRateMinor: 0 })).status).toBe(403);
+    // Salespeople can now create the project themselves.
+    expect((await api("post", "/projects", sales).send({ clientId: ids.leadClient, name: "x", type: "hourly", billingType: "postpaid", hourlyRateMinor: 0 })).status).toBe(200);
+    // They can still hand it off to a PM, who gets the project form pre-filled.
     const q = await api("post", `/leads/${ids.lead}/request-project`, sales).send({});
     expect(q.status).toBe(200);
     const n = ((await api("get", "/notifications", pm)).body as any[]).find((x) => x.kind === "lead.project_needed");
