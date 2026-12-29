@@ -58,6 +58,8 @@ function Shell({ title, children }: { title: string; children: ReactNode }) {
         </div>
         <div className="grid place-items-center p-6">
           <motion.div initial={reduce ? false : { opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.5, ease: [0.2, 0.7, 0.2, 1] }}
+            /* The card is always white, so pin the light theme inside it — otherwise dark mode turns the inputs black and the labels faint. */
+            style={{ "--card": "#ffffff", "--bg": "#f4f5f8", "--line": "#e4e6ec", "--text": "#0b0a10", "--muted": "#5f6272", "--brand": "#6d28d9", "--brand-2": "#a855f7", "--brand-soft": "#f3ecff", "--accent": "#c026d3" } as React.CSSProperties}
             className="relative w-full max-w-[420px] rounded-3xl bg-white p-8 text-[#0b0a10] shadow-[0_30px_90px_-20px_rgb(109_40_217/.6)]">
             <BorderBeam size={120} duration={9} radius={24} />
             <div className="mb-6 flex items-center gap-2.5 lg:hidden"><span className="size-8 rounded-lg bg-brand-gradient" /><span className="font-display text-lg font-bold">{name ?? "eszy"}</span></div>
