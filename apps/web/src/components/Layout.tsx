@@ -92,7 +92,7 @@ const NAV: { group: string; section: string; foldable?: boolean; foldedByDefault
     group: "People", section: "people",
     items: [
       { to: "/people", label: "Employees and teams", icon: <Users />, perms: ["users.view"] },
-      { to: "/handover", label: "Handover", icon: <ArrowLeftRight />, perms: ["projects.assign", "users.manage"] },
+      { to: "/handover", label: "Handover", icon: <ArrowLeftRight />, perms: ["projects.assign"] },
       { to: "/org", label: "Org chart", icon: <Workflow /> },
       { to: "/performance", label: "Performance", icon: <Gauge />, perms: ["performance.view", "performance.view_team"], feature: "performance_rates" },
       { to: "/accessories", label: "Accessories", icon: <Laptop /> },

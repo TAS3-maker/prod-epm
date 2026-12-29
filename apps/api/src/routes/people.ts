@@ -640,7 +640,7 @@ peopleRouter.post("/users/:id/reset-2fa", requirePerm("users.manage"), h(async (
 }));
 
 // ---------- handovers: move one person's projects, teams, reports, tasks and leads to another ----------
-const canHandover = (req: any) => can(req, "projects.assign") || can(req, "users.manage");
+const canHandover = (req: any) => can(req, "projects.assign");
 peopleRouter.get("/handovers/responsibilities/:id", h(async (req, db) => {
   if (!canHandover(req)) throw forbidden();
   return responsibilities(db, uuid.parse(req.params.id));
@@ -654,7 +654,7 @@ peopleRouter.get("/handovers", h(async (req, db) => {
      WHERE ($1::uuid IS NULL OR h.from_user_id = $1 OR h.to_user_id = $1) ORDER BY h.created_at DESC LIMIT 200`, [q.userId ?? null])).rows;
 }));
 peopleRouter.post("/handovers", h(async (req, db) => {
-  if (!canHandover(req)) throw forbidden("Only Admin, HR or whoever assigns PMs and Team Leads can hand responsibilities over");
+  if (!canHandover(req)) throw forbidden("Only Admin, Billing, Sales or whoever assigns PMs and Team Leads can hand responsibilities over");
   const ids = z.array(uuid).default([]);
   const b = z.object({
     fromUserId: uuid, toUserId: uuid, projectIds: ids, teamIds: ids, reportIds: ids, taskIds: ids, leadIds: ids,
