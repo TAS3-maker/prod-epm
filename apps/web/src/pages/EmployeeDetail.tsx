@@ -28,7 +28,10 @@ export function EmployeeDetail() {
   const [edit, setEdit] = useState(false);
   const [access, setAccess] = useState(false);
   const [addProj, setAddProj] = useState(false);
+  // Admin / Billing / Sales set any role on any project; a PM or Team Lead can add members to projects they run.
   const canAssign = can("projects.assign") || can("projects.manage");
+  const isLead = can("time.approve_team") || can("leave.approve_team") || can("performance.view_team");
+  const canAddProject = canAssign || isLead;
   const q = useQuery({ queryKey: ["employee", id, range.from, range.to], queryFn: () => get(`/users/${id}/overview${qs({ from: range.from, to: range.to })}`) });
   const full = useQuery({ queryKey: ["user", id], queryFn: () => get(`/users/${id}`), enabled: can("users.view") });
   // Only people who fill daily sheets have Timesheet and Attendance tabs (no sheet stats means they don't).
@@ -90,7 +93,7 @@ export function EmployeeDetail() {
           {u.roles.some((r: any) => r.key === "account_manager") && can("users.manage") && <AccountsCard userId={u.id} onEdit={() => setEdit(true)} />}
           {/* Project list on the left (it's the long one); the rest stack beside it so no card leaves a gap. */}
           <div className="grid items-start gap-5 lg:grid-cols-3 [&>*]:min-w-0">
-            <Card title="Project overview" actions={canAssign ? <Button size="sm" variant="secondary" onClick={() => setAddProj(true)}><Plus />Add to a project</Button> : undefined}>
+            <Card title="Project overview" actions={canAddProject ? <Button size="sm" variant="secondary" onClick={() => setAddProj(true)}><Plus />Add to a project</Button> : undefined}>
               <div className="grid grid-cols-3 gap-2">
                 <Stat label="Total" value={d.projects.length} icon={false} />
                 <Stat label="Active" value={byStatus("active")} tone="paid" icon={false} />
@@ -131,7 +134,7 @@ export function EmployeeDetail() {
         </>
       )}
 
-      {tab === "projects" && canAssign && <div className="mb-3 flex justify-end"><Button onClick={() => setAddProj(true)}><Plus />Add to a project</Button></div>}
+      {tab === "projects" && canAddProject && <div className="mb-3 flex justify-end"><Button onClick={() => setAddProj(true)}><Plus />Add to a project</Button></div>}
       {tab === "projects" && (
         <DataTable dateFilter={false} rows={d.projects} rowKey={(p: any) => p.id} rowHref={(p: any) => `/projects/${p.id}`} exportName={`${u.name}-projects`}
           columns={[
@@ -241,19 +244,21 @@ export function EmployeeDetail() {
           ]} />
       )}
       <EmployeeForm open={edit} user={full.data} onClose={() => setEdit(false)} />
-      {addProj && <AddToProject userId={u.id} userName={u.name} canAssign={can("projects.assign")} alreadyIn={d.projects.map((p: any) => p.id)} onClose={() => setAddProj(false)} onDone={() => { setAddProj(false); q.refetch(); }} />}
+      {addProj && <AddToProject userId={u.id} userName={u.name} canAssign={canAssign} meId={me!.user.id} alreadyIn={d.projects.map((p: any) => p.id)} onClose={() => setAddProj(false)} onDone={() => { setAddProj(false); q.refetch(); }} />}
     </>
   );
 }
 
 /** Assign this person to an existing project straight from their profile, without going to the Projects section. */
-function AddToProject({ userId, userName, canAssign, alreadyIn, onClose, onDone }: { userId: string; userName: string; canAssign: boolean; alreadyIn: string[]; onClose: () => void; onDone: () => void }) {
+function AddToProject({ userId, userName, canAssign, meId, alreadyIn, onClose, onDone }: { userId: string; userName: string; canAssign: boolean; meId: string; alreadyIn: string[]; onClose: () => void; onDone: () => void }) {
   const act = useAction();
   const [projectId, setProjectId] = useState<string | null>(null);
   const [role, setRole] = useState<"member" | "tl" | "pm">("member");
   const list = useQuery({ queryKey: ["assignable-projects"], queryFn: () => get<any[]>("/projects") });
+  // Admin/Billing/Sales can add to any project; a PM/Team Lead only to projects they run, so limit the picker to those.
+  const runs = (p: any) => p.pm_user_id === meId || (p.pms ?? []).some((x: any) => x.id === meId) || (p.tls ?? []).some((x: any) => x.id === meId);
   const options = (list.data ?? [])
-    .filter((p: any) => p.status !== "archived")
+    .filter((p: any) => p.status !== "archived" && (canAssign || runs(p)))
     .map((p: any) => ({ value: p.id, label: p.name, sub: [p.client_name, alreadyIn.includes(p.id) ? "already a member" : null].filter(Boolean).join(" · ") }));
   const save = async () => {
     if (!projectId) return;
@@ -272,7 +277,7 @@ function AddToProject({ userId, userName, canAssign, alreadyIn, onClose, onDone 
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button busy={!!act.busy} disabled={!projectId} onClick={save}>Add to project</Button></>}>
       <div className="grid gap-4">
         <Field label="Project">
-          {list.isLoading ? <Spinner /> : <Combobox value={projectId} onChange={setProjectId} placeholder="Pick a project" options={options} />}
+          {list.isLoading ? <Spinner /> : options.length ? <Combobox value={projectId} onChange={setProjectId} placeholder="Pick a project" options={options} /> : <p className="text-[13px] text-[var(--muted)]">{canAssign ? "No projects to add to yet." : "You can only add people to projects you're the PM or Team Lead on, and you have none yet."}</p>}
         </Field>
         {canAssign && (
           <Field label="Role on the project">
