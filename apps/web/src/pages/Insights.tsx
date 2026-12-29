@@ -147,7 +147,7 @@ function StaffCost() {
         { key: "c", header: "Current cost / hour", cell: (u: any) => (u.cost_per_hour_minor != null ? money(u.cost_per_hour_minor) : <span className="text-[var(--muted)]">Not set</span>), sort: (u: any) => Number(u.cost_per_hour_minor ?? -1), align: "right" },
         { key: "x", header: "", cell: (u: any) => (
           <span className="inline-flex items-center gap-2">
-            <span className="w-36"><MoneyInput currency={me!.settings.locale.currency} value={u.id in edit ? edit[u.id] : u.cost_per_hour_minor} onChange={(m) => setEdit((e) => ({ ...e, [u.id]: m }))} aria-label={`Cost per hour for ${u.name}`} /></span>
+            <span className="w-36"><MoneyInput currency={me!.settings.locale.currency} value={u.id in edit ? edit[u.id] : u.cost_per_hour_minor} onChange={(m) => setEdit((e) => ({ ...e, [u.id]: m == null ? null : Math.max(0, m) }))} aria-label={`Cost per hour for ${u.name}`} /></span>
             <Button size="sm" variant="secondary" disabled={!(u.id in edit)} busy={busy === u.id} onClick={() => save(u)}>Save</Button>
           </span>
         ) },

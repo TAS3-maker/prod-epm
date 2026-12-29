@@ -285,6 +285,7 @@ export function NewInvoice() {
   const taxable = total - discountMinor;
   const customTax = taxes.map((t) => ({ name: t.name.trim(), rateBp: Math.round((Number(t.rate) || 0) * 100) })).filter((t) => t.name && t.rateBp > 0);
   const taxAmount = taxMode === "custom" ? customTax.reduce((a, t) => a + Math.round((taxable * t.rateBp) / 10000), 0) : 0;
+  const grandTotal = taxable + taxAmount;
   return (
     <>
       <PageHeader title="New invoice" sub="For one-off charges. Project invoices are created on their own from the billing set-up." />
@@ -295,7 +296,7 @@ export function NewInvoice() {
           <Field label="Project" className="sm:col-span-2" hint={!clientId ? "Pick the client first" : !projectOpts.length ? "This client has no projects" : undefined}><Combobox value={f.projectId || null} onChange={(v) => setF({ ...f, projectId: v ?? "" })} options={projectOpts} disabled={!clientId} placeholder={clientId ? "Pick a project…" : "Pick a client first"} searchPlaceholder="Search projects" aria-label="Project" /></Field>
           <Field label="Invoice date"><Input type="date" value={f.issueDate} onChange={(e) => setF({ ...f, issueDate: e.target.value })} /></Field>
           <Field label="Due days" hint="Blank = project or company default"><Input type="number" min={0} max={365} value={f.dueDays} onChange={(e) => setF({ ...f, dueDays: e.target.value === "" ? "" : String(Math.max(0, Math.min(365, Math.floor(Number(e.target.value) || 0)))) })} /></Field>
-          <Field label="Already received"><MoneyInput currency={me!.settings.locale.currency} value={f.initialPaymentMinor} onChange={(m) => setF({ ...f, initialPaymentMinor: m })} /></Field>
+          <Field label="Already received" hint={grandTotal > 0 ? `Up to ${im({ currency: me!.settings.locale.currency }, grandTotal)}` : undefined}><MoneyInput currency={me!.settings.locale.currency} value={f.initialPaymentMinor} onChange={(m) => setF({ ...f, initialPaymentMinor: m == null ? null : Math.max(0, Math.min(m, grandTotal)) })} /></Field>
         </div>
         <div className="mt-5 grid gap-2">
           {lines.map((l, i) => (
@@ -320,7 +321,7 @@ export function NewInvoice() {
               <Segmented<"percent" | "amount"> value={disc.kind} onChange={(k) => setDisc({ ...disc, kind: k })} options={[{ id: "percent", label: "%" }, { id: "amount", label: "Amount" }]} /></div>
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-2">
               {disc.kind === "percent"
-                ? <Input type="number" min={0} max={100} step="0.01" placeholder="0" value={disc.percent} onChange={(e) => setDisc({ ...disc, percent: e.target.value })} aria-label="Discount percent" />
+                ? <Input type="number" min={0} max={100} step="0.01" placeholder="0" value={disc.percent} onChange={(e) => setDisc({ ...disc, percent: e.target.value === "" ? "" : String(Math.max(0, Math.min(100, Number(e.target.value) || 0))) })} aria-label="Discount percent" />
                 : <MoneyInput currency={me!.settings.locale.currency} placeholder="0" value={disc.amountMinor} onChange={(m) => setDisc({ ...disc, amountMinor: m })} />}
               <Input placeholder="Label, e.g. Loyalty" value={disc.label} onChange={(e) => setDisc({ ...disc, label: e.target.value })} aria-label="Discount label" />
             </div>
@@ -370,7 +371,7 @@ export function NewInvoice() {
       </Card>
       <InvoicePreview client={clientOpts.find((c) => c.value === clientId)?.label} project={all.find((p) => p.id === f.projectId)} issueDate={f.issueDate}
         dueDays={f.dueDays !== "" ? Number(f.dueDays) : all.find((p) => p.id === f.projectId)?.due_days ?? inv.defaultDueDays} lines={lines} discountMinor={discountMinor} discountLabel={disc.label}
-        taxMode={taxMode} customTax={customTax} taxable={taxable} taxAmount={taxAmount} notes={f.notes} signature={signature} received={f.initialPaymentMinor ?? 0} />
+        taxMode={taxMode} customTax={customTax} taxable={taxable} taxAmount={taxAmount} notes={f.notes} signature={signature} received={Math.min(f.initialPaymentMinor ?? 0, grandTotal)} />
       </div>
     </>
   );
