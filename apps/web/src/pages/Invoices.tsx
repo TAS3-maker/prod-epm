@@ -45,8 +45,8 @@ export function Invoices() {
           { key: "d", header: "Date", cell: (i: any) => fmtDate(i.issue_date), sort: (i: any) => i.issue_date },
           { key: "due", header: "Due", cell: (i: any) => fmtDate(i.due_date), sort: (i: any) => i.due_date ?? "" },
           ...(moneyOn ? [
-            { key: "t", header: "Total", cell: (i: any) => im(i, i.total_minor), sort: (i: any) => i.total_minor, align: "right" as const },
-            { key: "pd", header: "Paid", cell: (i: any) => im(i, i.paid_minor), sort: (i: any) => i.paid_minor, align: "right" as const },
+            { key: "t", header: "Total", cell: (i: any) => im(i, i.total_minor), text: (i: any) => im(i, i.total_minor), sort: (i: any) => i.total_minor, align: "right" as const },
+            { key: "pd", header: "Paid", cell: (i: any) => im(i, i.paid_minor), text: (i: any) => im(i, i.paid_minor), sort: (i: any) => i.paid_minor, align: "right" as const },
           ] : []),
           { key: "s", header: "Status", cell: (i: any) => <Pill status={i.display_status} />, sort: (i: any) => i.display_status, filter: (i: any) => STATUS_NAME(i.display_status) },
         ]} />
@@ -294,7 +294,7 @@ export function NewInvoice() {
           <Field label="Client"><Combobox value={clientId || null} onChange={(v) => { setClientId(v ?? ""); if (!v || (projects.data ?? []).find((p) => p.id === f.projectId)?.client_id !== v) setF({ ...f, projectId: "" }); }} options={clientOpts} placeholder="Pick a client…" searchPlaceholder="Search clients" aria-label="Client" /></Field>
           <Field label="Project" className="sm:col-span-2" hint={!clientId ? "Pick the client first" : !projectOpts.length ? "This client has no projects" : undefined}><Combobox value={f.projectId || null} onChange={(v) => setF({ ...f, projectId: v ?? "" })} options={projectOpts} disabled={!clientId} placeholder={clientId ? "Pick a project…" : "Pick a client first"} searchPlaceholder="Search projects" aria-label="Project" /></Field>
           <Field label="Invoice date"><Input type="date" value={f.issueDate} onChange={(e) => setF({ ...f, issueDate: e.target.value })} /></Field>
-          <Field label="Due days" hint="Blank = project or company default"><Input type="number" value={f.dueDays} onChange={(e) => setF({ ...f, dueDays: e.target.value })} /></Field>
+          <Field label="Due days" hint="Blank = project or company default"><Input type="number" min={0} max={365} value={f.dueDays} onChange={(e) => setF({ ...f, dueDays: e.target.value === "" ? "" : String(Math.max(0, Math.min(365, Math.floor(Number(e.target.value) || 0)))) })} /></Field>
           <Field label="Already received"><MoneyInput currency={me!.settings.locale.currency} value={f.initialPaymentMinor} onChange={(m) => setF({ ...f, initialPaymentMinor: m })} /></Field>
         </div>
         <div className="mt-5 grid gap-2">
@@ -362,7 +362,7 @@ export function NewInvoice() {
         <ErrorNote error={err} />
         <Button className="mt-4" disabled={!f.projectId || !total || taxable <= 0 || (taxMode === "custom" && !customTax.length)} onClick={async () => {
           try {
-            const r = await post("/invoices", { projectId: f.projectId, issueDate: f.issueDate, dueDays: f.dueDays === "" ? undefined : Number(f.dueDays), notes: f.notes, initialPaymentMinor: f.initialPaymentMinor ?? 0,
+            const r = await post("/invoices", { projectId: f.projectId, issueDate: f.issueDate, dueDays: f.dueDays === "" ? undefined : Math.max(0, Number(f.dueDays)), notes: f.notes, initialPaymentMinor: f.initialPaymentMinor ?? 0,
               discount: discountMinor > 0 ? { kind: "amount", value: discountMinor, label: disc.label.trim() } : null, taxMode, taxes: taxMode === "custom" ? customTax : [], showSignature: signature, lines: lines.filter((l) => l.description && l.amountMinor).map((l) => ({ description: l.description, minutes: l.minutes ?? 0, amountMinor: l.amountMinor! })) });
             nav(`/invoices/${r.id}`);
           } catch (e) { setErr(e); }
@@ -390,7 +390,7 @@ function InvoicePreview({ client, project, issueDate, dueDays, lines, discountMi
   const cur = project?.currency ?? me!.settings.locale.currency;
   const m = (v: number) => formatMoney(v, cur);
   const color = inv.color || "#7c3aed";
-  const due = (() => { const d = new Date(`${issueDate}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + (Number(dueDays) || 0)); return d.toISOString().slice(0, 10); })();
+  const due = (() => { const d = new Date(`${issueDate}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + Math.max(0, Number(dueDays) || 0)); return d.toISOString().slice(0, 10); })();
   const shown = lines.filter((l) => l.description || l.amountMinor);
   const sum = lines.reduce((a, l) => a + (l.amountMinor ?? 0), 0);
   return (
