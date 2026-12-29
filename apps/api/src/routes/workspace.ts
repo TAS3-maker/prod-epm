@@ -693,7 +693,8 @@ workspaceRouter.get("/charts", h(async (req, db) => {
     out.revenue = (await db.query(
       `SELECT to_char(m, 'YYYY-MM') AS month,
          coalesce((SELECT sum(subtotal_minor) FROM invoices i WHERE date_trunc('month', i.issue_date) = m AND i.status IN ('unpaid','partially_paid','paid')),0)::bigint AS invoiced,
-         coalesce((SELECT sum(amount_minor) FROM payments p WHERE date_trunc('month', p.received_on) = m),0)::bigint AS collected
+         (coalesce((SELECT sum(amount_minor) FROM payments p WHERE date_trunc('month', p.received_on) = m),0)
+        - coalesce((SELECT sum(amount_minor) FROM refunds r WHERE date_trunc('month', r.refunded_on) = m),0))::bigint AS collected
        FROM generate_series(date_trunc('month', $1::date) - make_interval(months => $2), date_trunc('month', $1::date), interval '1 month') m ORDER BY m`, [today, monthsBack],
     )).rows;
     out.invoiceStatus = (await db.query(
