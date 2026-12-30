@@ -1,7 +1,7 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { ACCESS_MODULES, ADMIN_PERMISSIONS, ALL_PERMISSIONS, PERMISSIONS, FEATURES, accessFor, applyAccessOverrides, userInputSchema, companySettingsSchema } from "../../../../packages/shared/src/index.ts";
+import { ACCESS_MODULES, ADMIN_PERMISSIONS, ALL_PERMISSIONS, PERMISSIONS, PERMISSION_INFO, FEATURES, accessFor, applyAccessOverrides, userInputSchema, companySettingsSchema } from "../../../../packages/shared/src/index.ts";
 import { creditLeave, withPlatform } from "../../../../packages/db/src/index.ts";
 import { can, h, pool, teamOnly, userId } from "../lib/context.ts";
 import { requirePerm } from "../lib/auth.ts";
@@ -339,7 +339,7 @@ peopleRouter.put("/users/:id", requirePerm("users.manage"), h(async (req, db) =>
 }));
 
 // ---------- roles & permissions ----------
-peopleRouter.get("/permissions", h(async () => ({ permissions: PERMISSIONS, features: FEATURES })));
+peopleRouter.get("/permissions", h(async () => ({ permissions: PERMISSIONS, info: PERMISSION_INFO, features: FEATURES })));
 /** One person's access per module: what their roles give, their overrides, and the result. */
 peopleRouter.get("/users/:id/access", requirePerm("roles.view", "roles.manage"), h(async (req, db) => {
   const id = uuid.parse(req.params.id);

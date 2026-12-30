@@ -80,6 +80,7 @@ function ByRole({ editable }: { editable: boolean }) {
   const [err, setErr] = useState<unknown>(null);
   const role = roles.data?.find((r) => r.id === (sel ?? roles.data?.[0]?.id));
   useEffect(() => { if (role) setDraft({ name: role.name, permissions: role.permissions, hiddenNav: role.hidden_nav ?? [] }); }, [role?.id, roles.data]); // eslint-disable-line
+  const info = (catalog.data?.info ?? {}) as Record<string, string>;
   const groups = useMemo(() => Object.entries((catalog.data?.permissions ?? {}) as Record<string, string>).reduce<Record<string, [string, string][]>>((a, [k, v]) => { const g = k.split(".")[0]; (a[g] ??= []).push([k, v]); return a; }, {}), [catalog.data]);
   if (!roles.data || !catalog.data || !role || !draft) return <Spinner page />;
   const isAdmin = role.key === "admin";
@@ -87,7 +88,7 @@ function ByRole({ editable }: { editable: boolean }) {
   const has = (k: string) => isAdmin || draft.permissions.includes(k);
   const setMany = (ks: string[], on: boolean) => setDraft({ ...draft, permissions: on ? [...new Set([...draft.permissions, ...ks])] : draft.permissions.filter((x) => !ks.includes(x)) });
   const t = q.trim().toLowerCase();
-  const shownGroups = Object.entries(groups).map(([g, items]) => [g, items.filter(([k, label]) => (!t || `${label} ${GROUP_LABEL[g] ?? g} ${k}`.toLowerCase().includes(t)) && (only === "all" || (only === "on") === has(k)))] as const).filter(([, items]) => items.length);
+  const shownGroups = Object.entries(groups).map(([g, items]) => [g, items.filter(([k, label]) => (!t || `${label} ${info[k] ?? ""} ${GROUP_LABEL[g] ?? g} ${k}`.toLowerCase().includes(t)) && (only === "all" || (only === "on") === has(k)))] as const).filter(([, items]) => items.length);
   const total = Object.values(groups).flat().length;
   const hiddenSet = new Set(draft.hiddenNav);
   const toggleNav = (to: string, visible: boolean) => setDraft({ ...draft, hiddenNav: visible ? draft.hiddenNav.filter((x) => x !== to) : [...new Set([...draft.hiddenNav, to])] });
@@ -157,7 +158,7 @@ function ByRole({ editable }: { editable: boolean }) {
                     <li key={k}>
                       <label className={cx("flex items-start gap-3 rounded-lg px-2.5 py-2 text-[13px] transition", locked ? "cursor-default" : "cursor-pointer hover:bg-[var(--bg)]")}>
                         <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-[var(--brand)]" disabled={locked} checked={has(k)} onChange={(e) => setMany([k], e.target.checked)} />
-                        <span className="min-w-0"><span className="block">{label}</span>{k === "money.view" && <span className="block text-[12px] text-[var(--muted)]">Amounts, rates, revenue, costs and payment status</span>}</span>
+                        <span className="min-w-0"><span className="block font-medium">{label}</span>{info[k] && <span className="mt-0.5 block text-[12px] leading-snug text-[var(--muted)]">{info[k]}</span>}</span>
                       </label>
                     </li>
                   ))}
