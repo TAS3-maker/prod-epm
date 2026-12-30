@@ -11,6 +11,7 @@ import { todayIn } from "../lib/dates.ts";
 import { selfCall } from "../lib/selfCall.ts";
 import { DEFAULT_MODELS, PROVIDER_LABEL, ProviderError, chat, type Msg, type Provider } from "../services/assistant/providers.ts";
 import { TOOLS, ToolError, prepareWrite, runRead, toolsFor } from "../services/assistant/tools.ts";
+import { PERMISSIONS, ALL_PERMISSIONS } from "../../../../packages/shared/src/index.ts";
 
 /**
  * The in-app assistant (called Astra unless the company renames it). It answers from the company's data through tools that call
@@ -28,12 +29,38 @@ async function keyFor(db: any, provider: Provider): Promise<{ key: string; sourc
   return ENV_KEY[provider] ? { key: ENV_KEY[provider], source: "platform" } : null;
 }
 
-/** What everyone needs to show the assistant: its name, icon, and whether it's ready. */
-assistantRouter.get("/assistant/info", h(async (_req, db) => {
+/** Built-in starter prompts when the admin hasn't set any — tailored to what the person can do. */
+function defaultPrompts(canFn: (p: string) => boolean): string[] {
+  const out = ["How many hours have I logged this month?", "How much leave do I have left?", "How do I request leave or work-from-home?"];
+  if (canFn("time.approve_team") || canFn("time.approve_all")) out.push("Whose timesheets are waiting for me?", "How do I approve my team's timesheets?");
+  if (canFn("leave.approve_team")) out.push("Who on my team is off this week?");
+  if (canFn("users.manage")) out.push("How do I add a new employee?");
+  else if (canFn("users.view")) out.push("Who is out today?");
+  if (canFn("leads.create") || canFn("leads.manage") || canFn("leads.view_all")) out.push("How many leads are open?", "How do I add a new lead?");
+  if (canFn("invoices.view")) out.push("Which invoices are unpaid?");
+  if (canFn("invoices.manage")) out.push("How do I create an invoice?");
+  if (canFn("projects.manage") || canFn("projects.assign")) out.push("Which of my projects are active right now?");
+  if (canFn("roles.manage")) out.push("How do I change what a role can see?");
+  return out;
+}
+
+/** The starter prompts this person should see: admin-configured ones for their roles, else the built-in defaults. */
+function promptsFor(a: any, req: any, canFn: (p: string) => boolean): string[] {
+  const configured: { text: string; roles: string[] }[] = a.prompts ?? [];
+  if (configured.length) {
+    const mine = new Set<string>(((req.user?.roleKeys ?? []) as string[]));
+    if (req.user?.isOwner) mine.add("admin");
+    return configured.filter((p) => !p.roles.length || p.roles.some((r) => mine.has(r))).map((p) => p.text);
+  }
+  return defaultPrompts(canFn);
+}
+
+/** What everyone needs to show the assistant: its name, icon, whether it's ready, and this person's starter prompts. */
+assistantRouter.get("/assistant/info", h(async (req, db) => {
   const s = await getSettings(db);
   const a = s.assistant;
   const key = await keyFor(db, a.provider);
-  return { enabled: a.enabled, ready: a.enabled && !!key, name: a.name, icon: a.icon, greeting: a.greeting, provider: a.provider, providerLabel: PROVIDER_LABEL[a.provider] };
+  return { enabled: a.enabled, ready: a.enabled && !!key, name: a.name, icon: a.icon, greeting: a.greeting, provider: a.provider, providerLabel: PROVIDER_LABEL[a.provider], prompts: promptsFor(a, req, (p) => can(req, p as any)) };
 }));
 
 // ---------- keys (settings.manage) ----------
@@ -93,7 +120,18 @@ assistantRouter.delete("/assistant/conversations/:id", h(async (req, db) => {
   return { ok: true };
 }));
 
-function systemPrompt(name: string, company: string, me: any, today: string, tz: string, currency: string, extra: string, canWrite: string[]) {
+// A short map of where things live in the app, so how-to guidance points to the right place. Menu names may be renamed per company.
+const APP_MAP = `Where things live (menu names may differ if this company renamed them):
+- People: the list of employees; open a person for their profile, timesheets, leave and performance. Adding, editing or disabling people, and roles & permissions, are here for those allowed.
+- Time / Timesheets: fill in and submit your daily sheet; approvers review their team's or everyone's sheets here.
+- Leave: request leave and work-from-home, see balances; approvers handle their team's requests here.
+- Projects: projects, their members, tasks and status; billing and assigning PMs/Team Leads for those allowed.
+- Clients & Leads: clients and the sales pipeline (leads, callers, stages).
+- Invoices / Billing: invoices, payments and refunds.
+- Reports & Dashboard: time, attendance, leave, money and performance reports.
+- Settings: company settings, the assistant, roles and masters — admins only.`;
+
+function systemPrompt(name: string, company: string, me: any, today: string, tz: string, currency: string, extra: string, canWrite: string[], canList: string[]) {
   return [
     `You are ${name}, the assistant inside ${company}'s eszy workspace (timesheets, projects, leave, clients, invoices and reports).`,
     `You are talking to ${me.name} (${me.roles.join(", ") || "employee"}). Today is ${today} (${tz}).`,
@@ -101,9 +139,12 @@ function systemPrompt(name: string, company: string, me: any, today: string, tz:
     `- Stay strictly on this workspace's topics: company policies, rules and settings; people, teams and profiles; projects, tasks and clients; timesheets, attendance, leave and work-from-home; leads, invoices, payments and reports. If asked anything outside that — general knowledge, trivia, world facts, coding, writing unrelated content, maths, personal chit-chat — politely decline in one short line and point them back to what you can help with here, even if you know the answer. Do not answer out-of-scope questions.`,
     "- Answer only from what the tools return. If a tool says something isn't allowed or doesn't exist, say so plainly. Never guess numbers, names or dates.",
     "- You can only see what this person can see in the app. Don't offer to look up things outside their access.",
+    // How-to guidance, scoped to what this person is actually allowed to do.
+    `- When they ask HOW to do something ("how do I…", "where do I…"), give clear, short step-by-step guidance (which menu to open, what to click) — but ONLY for things this person is allowed to do. Here is what they can do: ${canList.length ? canList.join("; ") : "fill in and submit their own timesheet; request leave and work-from-home"}. If they ask how to do something that is NOT in that list, tell them it's outside their access and an admin or the right role handles it — do not walk them through steps for it.`,
+    APP_MAP,
     canWrite.length
       ? `- To change something use the matching tool (${canWrite.join(", ")}). It does NOT happen straight away: the app shows the person a confirmation card. Tell them to confirm it below. Ask first if anything needed is missing (date, project, hours, reason).`
-      : "- You can't change anything for this person; explain how they can do it in the app.",
+      : "- You can't change anything directly; when they ask how, guide them through doing it in the app (within their access).",
     `- Amounts ending in _minor are in the smallest currency unit: divide by 100 and show them in ${currency}.`,
     "- Be brief and friendly. Use short lists for several items. Use the person's words for dates (convert to YYYY-MM-DD for tools).",
     extra ? `Company notes:\n${extra}` : "",
@@ -137,7 +178,8 @@ assistantRouter.post("/assistant/chat", h(async (req, db) => {
   messages.push({ role: "user", content: b.message });
   await save("user", b.message);
 
-  const system = systemPrompt(a.name, s.branding.displayName || req.tenant!.name, me, today, s.locale.timezone, s.locale.currency, a.instructions, tools.filter((t) => t.kind === "write").map((t) => t.name));
+  const canList = ALL_PERMISSIONS.filter((p) => canFn(p)).map((p) => PERMISSIONS[p]);
+  const system = systemPrompt(a.name, s.branding.displayName || req.tenant!.name, me, today, s.locale.timezone, s.locale.currency, a.instructions, tools.filter((t) => t.kind === "write").map((t) => t.name), canList);
   const model = a.model || DEFAULT_MODELS[a.provider];
   const actions: any[] = [];
   let reply = "";

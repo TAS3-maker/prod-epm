@@ -9,7 +9,7 @@ import { AnimatePresence, BorderBeam, motion } from "./magic";
 import { cx } from "./ui";
 
 export const ASSISTANT_ICONS = { sparkles: Sparkles, bot: Bot, brain: Brain, rocket: Rocket, star: Star, zap: Zap, wand: WandSparkles, orbit: Orbit } as const;
-export type AssistantInfo = { enabled: boolean; ready: boolean; name: string; icon: keyof typeof ASSISTANT_ICONS; greeting?: string; providerLabel?: string };
+export type AssistantInfo = { enabled: boolean; ready: boolean; name: string; icon: keyof typeof ASSISTANT_ICONS; greeting?: string; providerLabel?: string; prompts?: string[] };
 export const AssistantIcon = ({ icon, className }: { icon: string; className?: string }) => {
   const I = ASSISTANT_ICONS[icon as keyof typeof ASSISTANT_ICONS] ?? Sparkles;
   return <I className={className} />;
@@ -30,11 +30,8 @@ export function AstraButton({ info, onClick }: { info: AssistantInfo; onClick: (
 type Msg = { id: string; role: "user" | "assistant"; content: string; actions?: Action[]; error?: boolean };
 type Action = { id: string; summary: string; status: "pending" | "done" | "declined" | "failed"; message?: string };
 
-const SUGGEST: Record<string, string[]> = {
-  base: ["How many hours have I logged this month?", "What are my open tasks?", "How much leave do I have left?", "Who is out today?"],
-  team: ["Whose sheets are waiting for me?", "Who in my team is below 60% utilization this month?"],
-  billing: ["Which invoices are unpaid?"],
-};
+// Fallback starter prompts if the server sends none (older cache). Normally info.prompts drives these, tailored to the person's role.
+const FALLBACK_PROMPTS = ["How many hours have I logged this month?", "How much leave do I have left?", "How do I request leave or work-from-home?"];
 
 /** The assistant: a chat panel that slides in from the right. Changes it prepares wait for the person's confirmation. */
 export function AstraPanel({ open, onClose, info }: { open: boolean; onClose: () => void; info: AssistantInfo }) {
@@ -97,7 +94,7 @@ export function AstraPanel({ open, onClose, info }: { open: boolean; onClose: ()
     setConv(id); setMsgs(out); setShowHistory(false);
   };
   const fresh = () => { setConv(null); setMsgs([]); setShowHistory(false); setTimeout(() => input.current?.focus(), 50); };
-  const suggestions = [...SUGGEST.base, ...(can("time.approve_team", "time.approve_all") ? SUGGEST.team : []), ...(can("invoices.view") ? SUGGEST.billing : [])];
+  const suggestions = info.prompts?.length ? info.prompts : FALLBACK_PROMPTS;
   const first = me!.user.name.split(" ")[0];
 
   return (
