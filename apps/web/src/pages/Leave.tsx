@@ -188,7 +188,12 @@ function RequestModal({ kind, onClose, types, onDone, dailyMinutes }: { kind: "l
       <div className="grid gap-4">
         {kind === "leave" ? (
           <>
-            <Segmented<"full" | "multiple" | "half" | "short"> value={mode} onChange={setMode} options={[{ id: "full", label: "Full day" }, { id: "multiple", label: "Multiple days" }, { id: "half", label: "Half day" }, { id: "short", label: "Short leave" }]} />
+            <Segmented<"full" | "multiple" | "half" | "short"> value={mode} onChange={setMode} options={[{ id: "full", label: "Full day" }, { id: "multiple", label: "Multiple days" }, { id: "half", label: "Half day" }, { id: "short", label: "A few hours" }]} />
+            <p className="-mt-1 text-[12.5px] text-[var(--muted)]">{
+              mode === "full" || mode === "multiple" ? "Whole working day(s) off — no timesheet needed on those days."
+                : mode === "half" ? `Half the day off — you'll still log about ${formatMinutes(Math.round(dailyMinutes / 2))} on your timesheet that day.`
+                  : `Just a few hours off — you'll still log ${formatMinutes(Math.max(0, dailyMinutes - (f.shortMinutes ?? 0)))} on your timesheet that day (a ${formatMinutes(dailyMinutes)} day minus your hours off).`
+            }</p>
             <Field label="Leave type"><Select value={f.leaveTypeId || active[0]?.id || ""} onChange={(e) => setF({ ...f, leaveTypeId: e.target.value })}>{active.map((t) => <option key={t.id} value={t.id}>{t.name}{t.paid ? "" : " (unpaid)"}</option>)}</Select></Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label={mode === "multiple" ? "From" : "Date"}><Input type="date" value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} /></Field>
