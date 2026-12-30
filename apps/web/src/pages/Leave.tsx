@@ -24,12 +24,14 @@ export function Leave() {
   const wfh = useQuery({ queryKey: ["wfh", scope], queryFn: () => get<any[]>(`/wfh${qs({ scope })}`), enabled: ["mine", "team", "all"].includes(tab) });
   const balances = useQuery({ queryKey: ["balances"], queryFn: () => get<any[]>("/leave/balances") });
   const types = useQuery({ queryKey: ["leave-types"], queryFn: () => get<any[]>("/leave/types") });
+  // Pending counts for the approval tabs, always loaded (not just when that tab is open) so a lead sees the badge at a glance.
+  const teamPending = useQuery({ queryKey: ["leave-pending", "team"], queryFn: async () => { const [l, w] = await Promise.all([get<any[]>("/leave/requests?scope=team&status=pending"), get<any[]>("/wfh?scope=team&status=pending")]); return l.length + w.length; }, enabled: isLead });
+  const allPending = useQuery({ queryKey: ["leave-pending", "all"], queryFn: async () => { const [l, w] = await Promise.all([get<any[]>("/leave/requests?scope=all&status=pending"), get<any[]>("/wfh?scope=all&status=pending")]); return l.length + w.length; }, enabled: can("leave.manage") });
   const [modal, setModal] = useState<"leave" | "wfh" | null>(null);
   const act = useAction();
-  const refresh = () => ["leave", "wfh", "balances", "dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+  const refresh = () => ["leave", "wfh", "balances", "leave-pending", "dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
   const decide = (kind: "leave" | "wfh", id: string, action: string, msg: string) => act.run(() => post(kind === "leave" ? `/leave/requests/${id}/${action}` : `/wfh/${id}/${action}`), msg).then(refresh);
   const pol = me!.settings.policies;
-  const pendingFor = (rows?: any[]) => (rows ?? []).filter((r) => r.status === "pending").length;
 
   const leaveCols: Column<any>[] = [
     { key: "u", header: "Employee", cell: (r) => <><Link to={`/people/${r.user_id}?tab=leave`} className="font-semibold hover:underline">{r.user_name}</Link><DeactivatedTag id={r.user_id} /></>, sort: (r) => r.user_name, text: (r) => r.user_name, hide: scope === "mine" },
@@ -60,7 +62,7 @@ export function Leave() {
     <>
       <PageHeader title="Leave and work from home" sub={`A normal day needs ${formatMinutes(pol.dailyMinimumMinutes)}; an approved WFH day ${formatMinutes(pol.wfhFullDayMinutes)} (half day ${formatMinutes(pol.wfhHalfDayMinutes)}).${pol.sandwichRule ? " Weekends between two leave days count as leave." : ""}`}
         actions={can("leave.request") && <><Button variant="secondary" onClick={() => setModal("wfh")}><Home />Ask to work from home</Button><Button onClick={() => setModal("leave")}><CalendarPlus />Request leave</Button></>} />
-      {can("leave.request") && (
+      {can("leave.request") && tab === "mine" && (
         <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {(balances.data ?? []).map((b) => {
             const total = Number(b.credited_days) + Number(b.carried_days ?? 0);
@@ -77,8 +79,8 @@ export function Leave() {
       )}
       <Tabs value={tab} onChange={(t) => setParams({ tab: t })} tabs={[
         { id: "mine", label: "My requests", hide: !can("leave.request"), group: "Mine" },
-        { id: "team", label: "My team", hide: !isLead, count: tab === "team" ? pendingFor(leave.data) + pendingFor(wfh.data) : undefined, group: "To approve" },
-        { id: "all", label: "Everyone", hide: !can("leave.manage"), group: "To approve" },
+        { id: "team", label: "My team", hide: !isLead, count: teamPending.data || undefined, group: "To approve" },
+        { id: "all", label: "Everyone", hide: !can("leave.manage"), count: allPending.data || undefined, group: "To approve" },
         { id: "credits", label: "Leave credits", hide: !can("leave.manage"), group: "Setup" }, { id: "holidays", label: "Holidays", group: "Setup" },
       ]} />
       <ErrorNote error={act.err} />
@@ -186,7 +188,12 @@ function RequestModal({ kind, onClose, types, onDone, dailyMinutes }: { kind: "l
       <div className="grid gap-4">
         {kind === "leave" ? (
           <>
-            <Segmented<"full" | "multiple" | "half" | "short"> value={mode} onChange={setMode} options={[{ id: "full", label: "Full day" }, { id: "multiple", label: "Multiple days" }, { id: "half", label: "Half day" }, { id: "short", label: "Short leave" }]} />
+            <Segmented<"full" | "multiple" | "half" | "short"> value={mode} onChange={setMode} options={[{ id: "full", label: "Full day" }, { id: "multiple", label: "Multiple days" }, { id: "half", label: "Half day" }, { id: "short", label: "A few hours" }]} />
+            <p className="-mt-1 text-[12.5px] text-[var(--muted)]">{
+              mode === "full" || mode === "multiple" ? "Whole working day(s) off — no timesheet needed on those days."
+                : mode === "half" ? `Half the day off — you'll still log about ${formatMinutes(Math.round(dailyMinutes / 2))} on your timesheet that day.`
+                  : `Just a few hours off — you'll still log ${formatMinutes(Math.max(0, dailyMinutes - (f.shortMinutes ?? 0)))} on your timesheet that day (a ${formatMinutes(dailyMinutes)} day minus your hours off).`
+            }</p>
             <Field label="Leave type"><Select value={f.leaveTypeId || active[0]?.id || ""} onChange={(e) => setF({ ...f, leaveTypeId: e.target.value })}>{active.map((t) => <option key={t.id} value={t.id}>{t.name}{t.paid ? "" : " (unpaid)"}</option>)}</Select></Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label={mode === "multiple" ? "From" : "Date"}><Input type="date" value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} /></Field>
