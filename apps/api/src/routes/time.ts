@@ -446,6 +446,9 @@ timeRouter.post("/leave/requests", requirePerm("leave.request"), h(async (req, d
   } else unpaid = calc.days;
   const overlap = (await db.query("SELECT 1 FROM leave_requests WHERE user_id = $1 AND status IN ('pending','approved') AND start_date <= $3 AND end_date >= $2", [userId(req), b.startDate, b.endDate])).rowCount;
   if (overlap) throw conflict("You already have leave on some of these dates");
+  // Can't be on leave and working from home the same day — block the clash so both can't be approved.
+  const wfhClash = (await db.query("SELECT 1 FROM wfh_requests WHERE user_id = $1 AND status IN ('pending','approved') AND date BETWEEN $2 AND $3", [userId(req), b.startDate, b.endDate])).rowCount;
+  if (wfhClash) throw conflict("You have a work-from-home request on one of these dates. Cancel it before taking leave.");
   const r = (await db.query(
     "INSERT INTO leave_requests (tenant_id, user_id, leave_type_id, start_date, end_date, half_day, days, reason, sandwich_days, unpaid_days, part, short_minutes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *",
     [req.tenant!.id, userId(req), type.id, b.startDate, b.endDate, part === "first_half" || part === "second_half", calc.days, b.reason, calc.sandwich, unpaid, part, part === "short" ? b.shortMinutes : null],
@@ -503,6 +506,9 @@ timeRouter.post("/wfh", requirePerm("leave.request"), h(async (req, db) => {
   const auto = !s.policies.wfhNeedsApproval;
   const sheet = (await db.query("SELECT status FROM sheets WHERE user_id = $1 AND date = $2", [userId(req), b.date])).rows[0];
   if (sheet && ["submitted", "approved"].includes(sheet.status)) throw conflict("That day's sheet is already submitted");
+  // Can't work from home on a day you're already on leave.
+  const leaveClash = (await db.query("SELECT 1 FROM leave_requests WHERE user_id = $1 AND status IN ('pending','approved') AND $2 BETWEEN start_date AND end_date", [userId(req), b.date])).rowCount;
+  if (leaveClash) throw conflict("You have leave on this date. Cancel it before requesting work-from-home.");
   const r = (await db.query(
     "INSERT INTO wfh_requests (tenant_id, user_id, date, kind, reason, status, decided_at, minutes) VALUES ($1,$2,$3,$4,$5,$6, CASE WHEN $6 = 'approved' THEN now() END, $7) RETURNING *",
     [req.tenant!.id, userId(req), b.date, b.kind, b.reason, auto ? "approved" : "pending", b.kind === "hours" ? (b.minutes ?? 120) : null],
