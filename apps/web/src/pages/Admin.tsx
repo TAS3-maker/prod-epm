@@ -193,7 +193,7 @@ function ByRole({ editable }: { editable: boolean }) {
                   <Card key={sec.label} pad={false}>
                     <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
                       {editNames
-                        ? <input value={names[gk] ?? ""} placeholder={sec.label} onChange={(e) => setNames({ ...names, [gk]: e.target.value })} className="h-8 w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2 text-[13.5px] font-bold" aria-label={`Rename ${sec.label}`} />
+                        ? <div className="flex min-w-0 flex-1 items-center gap-2"><span className="shrink-0 rounded bg-[var(--bg)] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--muted)]">Heading</span><input value={names[gk] ?? ""} placeholder={sec.label} onChange={(e) => setNames({ ...names, [gk]: e.target.value })} className="h-8 w-full rounded-lg border border-[var(--line)] bg-[var(--card)] px-2 text-[13.5px] font-bold" aria-label={`Rename heading ${sec.label}`} /></div>
                         : <h3 className="text-[13.5px] font-bold">{savedLabels[gk] || sec.label}<span className="ml-2 text-[12px] font-semibold text-[var(--muted)] tabnum">{onCount}/{tos.length}</span></h3>}
                       {!locked && !editNames && <div className="flex gap-1 text-[12.5px] font-semibold"><button className="rounded-md px-2 py-0.5 text-[var(--brand)] hover:bg-[var(--brand-soft)] dark:text-[var(--accent)]" onClick={() => setDraft({ ...draft, hiddenNav: draft.hiddenNav.filter((x) => !tos.includes(x)) })}>All</button><button className="rounded-md px-2 py-0.5 text-[var(--muted)] hover:bg-[var(--bg)]" onClick={() => setDraft({ ...draft, hiddenNav: [...new Set([...draft.hiddenNav, ...tos])] })}>None</button></div>}
                     </div>
@@ -201,7 +201,7 @@ function ByRole({ editable }: { editable: boolean }) {
                       {sec.items.map((i) => (
                         <li key={i.to}>
                           {editNames
-                            ? <div className="flex items-center gap-2 px-2.5 py-1.5"><input value={names[i.to] ?? ""} placeholder={i.label} onChange={(e) => setNames({ ...names, [i.to]: e.target.value })} className="h-8 w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2 text-[13px]" aria-label={`Rename ${i.label}`} /></div>
+                            ? <div className="flex items-center gap-2 px-2.5 py-1.5"><span className="w-24 shrink-0 truncate text-[12px] text-[var(--muted)]" title={i.label}>{i.label}</span><span className="shrink-0 text-[var(--muted)]">→</span><input value={names[i.to] ?? ""} placeholder="New name" onChange={(e) => setNames({ ...names, [i.to]: e.target.value })} className="h-8 w-full rounded-lg border border-[var(--line)] bg-[var(--card)] px-2 text-[13px]" aria-label={`Rename ${i.label}`} /></div>
                             : <label className={cx("flex items-center gap-3 rounded-lg px-2.5 py-2 text-[13px] transition", locked ? "cursor-default" : "cursor-pointer hover:bg-[var(--bg)]")}>
                                 <input type="checkbox" className="size-4 shrink-0 accent-[var(--brand)]" disabled={locked} checked={!hiddenSet.has(i.to)} onChange={(e) => toggleNav(i.to, e.target.checked)} />
                                 <span>{savedLabels[i.to] || i.label}</span>
