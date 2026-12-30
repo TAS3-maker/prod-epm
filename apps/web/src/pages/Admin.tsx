@@ -132,7 +132,7 @@ function ByRole({ editable }: { editable: boolean }) {
             </div>
             {editable && (
               <div className="flex gap-2">
-                {!role.is_system && <Button variant="ghost" onClick={async () => { if (await confirm({ title: `Delete ${role.name}?`, body: "People with only this role lose its permissions.", confirm: "Delete role" }) === false) return; try { await del(`/roles/${role.id}`); setSel(null); qc.invalidateQueries({ queryKey: ["roles"] }); } catch (e) { setErr(e); } }}><Trash2 />Delete</Button>}
+                {role.key !== "admin" && <Button variant="ghost" onClick={async () => { if (await confirm({ title: `Delete ${role.name}?`, body: role.user_count ? `This removes the role from ${role.user_count} ${role.user_count === 1 ? "person" : "people"}; anyone left with no role keeps no permissions until you give them one.` : "This role has no one on it.", confirm: "Delete role" }) === false) return; try { await del(`/roles/${role.id}`); setSel(null); qc.invalidateQueries({ queryKey: ["roles"] }); } catch (e) { setErr(e); } }}><Trash2 />Delete</Button>}
                 <Button onClick={save} disabled={!dirty}>Save role</Button>
               </div>
             )}

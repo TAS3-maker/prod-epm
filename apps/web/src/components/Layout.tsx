@@ -137,7 +137,14 @@ const NAV: { group: string; section: string; foldable?: boolean; foldedByDefault
  * always available unless a role hides them here.
  */
 export const MENU_CATALOG: { label: string; items: { to: string; label: string }[] }[] =
-  NAV.map((g) => ({ label: g.group || "Home", items: g.items.map((i) => ({ to: i.to, label: i.label })) }));
+  NAV.map((g) => ({
+    label: g.group || "Home",
+    items: [
+      ...g.items.map((i) => ({ to: i.to, label: i.label })),
+      // Reporting tabs that live only inside the Reporting page (no sidebar link) but are still hideable per role.
+      ...(g.section === "reports" ? [{ to: "/reports?tab=attendance", label: "Attendance" }, { to: "/reports?tab=exports", label: "Exports" }] : []),
+    ],
+  }));
 
 /**
  * Is a sidebar route visible to this user — permission + feature + the role's menu hide list? Pages with their own
@@ -146,7 +153,9 @@ export const MENU_CATALOG: { label: string; items: { to: string; label: string }
  */
 export function navRouteVisible(to: string, can: (...p: Permission[]) => boolean, has: (f: Feature) => boolean, hidden: Set<string>): boolean {
   const item = NAV.flatMap((g) => g.items).find((i) => i.to === to);
-  if (!item) return true;
+  // A route with no sidebar item (e.g. the Attendance/Exports report tabs) is visible unless the role hides it;
+  // the page still applies its own permission check on top.
+  if (!item) return !hidden.has(to);
   return (!item.perms || can(...item.perms)) && (!item.feature || has(item.feature)) && !hidden.has(to);
 }
 
