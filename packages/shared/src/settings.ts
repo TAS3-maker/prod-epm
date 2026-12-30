@@ -27,6 +27,11 @@ export const companySettingsSchema = z.object({
     model: z.string().max(80).default(""),
     instructions: z.string().max(2000).default(""),
     greeting: z.string().max(200).default(""),
+    // Starter prompts shown when a chat opens. roles = role keys it's shown to; [] = everyone. Empty list → built-in role-aware defaults.
+    prompts: z.array(z.object({
+      text: z.string().trim().min(1).max(120),
+      roles: z.array(z.string().max(40)).max(20).default([]),
+    })).max(40).default([]),
   }).default({}),
   locale: z.object({
     currency: z.string().length(3).default("USD"),

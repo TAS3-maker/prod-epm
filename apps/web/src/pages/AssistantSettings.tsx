@@ -20,6 +20,7 @@ export function AssistantSettings() {
   const confirm = useConfirm();
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => get<any>("/settings") });
   const keys = useQuery({ queryKey: ["assistant-keys"], queryFn: () => get<any[]>("/assistant/keys") });
+  const roles = useQuery({ queryKey: ["roles"], queryFn: () => get<any[]>("/roles") });
   const [v, setV] = useState<any>(null);
   const [newKey, setNewKey] = useState<Record<string, string>>({});
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
@@ -51,6 +52,7 @@ export function AssistantSettings() {
             </Field>
           </div>
         </Card>
+        <PromptEditor v={v} setV={setV} roles={roles.data ?? []} />
         <Card title="AI provider" sub="Pick the provider and, if you like, a specific model. The key you add is stored encrypted and only its last four characters are shown.">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Provider"><Select value={v.provider} onChange={(e) => { setV({ ...v, provider: e.target.value, model: "" }); setTest(null); }}>{PROVIDERS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</Select></Field>
@@ -66,7 +68,7 @@ export function AssistantSettings() {
           </div>
         </Card>
         <ErrorNote error={act.err} />
-        <div><Button busy={!!act.busy} onClick={async () => { if (await act.run(() => put("/settings", { assistant: v }), "Assistant saved")) refresh(); }}>Save assistant settings</Button></div>
+        <div><Button busy={!!act.busy} onClick={async () => { const clean = { ...v, prompts: (v.prompts ?? []).map((p: any) => ({ text: (p.text ?? "").trim(), roles: p.roles ?? [] })).filter((p: any) => p.text) }; if (await act.run(() => put("/settings", { assistant: clean }), "Assistant saved")) refresh(); }}>Save assistant settings</Button></div>
       </div>
 
       <Card title="API keys" sub="One key per provider. Only admins can see this.">
@@ -96,5 +98,38 @@ export function AssistantSettings() {
         <p className="mt-4 flex items-start gap-2 text-[12.5px] text-[var(--muted)]"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#1c7a4f]" />Usage is billed by the provider to whoever owns the key. Each chat sends the person's question and only the data the tools fetched for it.</p>
       </Card>
     </div>
+  );
+}
+
+/** Settings → Assistant: the starter prompts people see when they open a chat, each shown to chosen roles (or everyone). */
+function PromptEditor({ v, setV, roles }: { v: any; setV: (x: any) => void; roles: any[] }) {
+  const prompts: { text: string; roles: string[] }[] = v.prompts ?? [];
+  const set = (next: { text: string; roles: string[] }[]) => setV({ ...v, prompts: next });
+  const update = (i: number, patch: Partial<{ text: string; roles: string[] }>) => set(prompts.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+  const toggleRole = (i: number, key: string) => update(i, { roles: prompts[i].roles.includes(key) ? prompts[i].roles.filter((r) => r !== key) : [...prompts[i].roles, key] });
+  return (
+    <Card title="Suggested prompts" sub="The example questions people see when they open a new chat. Pick who each one shows to, or leave it for everyone. Leave the list empty to use smart defaults based on each person's role.">
+      <div className="grid gap-3">
+        {!prompts.length && <p className="rounded-xl border border-dashed border-[var(--line)] px-3 py-4 text-center text-[13px] text-[var(--muted)]">No custom prompts — everyone sees role-based defaults. Add one to take over.</p>}
+        {prompts.map((p, i) => (
+          <div key={i} className="rounded-xl border border-[var(--line)] p-3">
+            <div className="flex items-start gap-2">
+              <Input value={p.text} maxLength={120} placeholder="e.g. How do I add a new employee?" onChange={(e) => update(i, { text: e.target.value })} />
+              <Button size="sm" variant="ghost" aria-label="Remove prompt" onClick={() => set(prompts.filter((_, j) => j !== i))}><Trash2 className="size-4" /></Button>
+            </div>
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-[12px] font-semibold text-[var(--muted)]">Show to:</span>
+              <button type="button" onClick={() => update(i, { roles: [] })} aria-pressed={!p.roles.length}
+                className={cx("rounded-full border px-2.5 py-1 text-[12px] font-medium transition", !p.roles.length ? "border-transparent bg-brand-gradient text-white" : "border-[var(--line)] text-[var(--muted)] hover:border-[var(--brand-2)]/60")}>Everyone</button>
+              {roles.map((r) => (
+                <button key={r.key} type="button" onClick={() => toggleRole(i, r.key)} aria-pressed={p.roles.includes(r.key)}
+                  className={cx("rounded-full border px-2.5 py-1 text-[12px] font-medium transition", p.roles.includes(r.key) ? "border-transparent bg-brand-gradient text-white" : "border-[var(--line)] text-[var(--muted)] hover:border-[var(--brand-2)]/60")}>{r.name}</button>
+              ))}
+            </div>
+          </div>
+        ))}
+        {prompts.length < 40 && <div><Button size="sm" variant="secondary" onClick={() => set([...prompts, { text: "", roles: [] }])}>Add a prompt</Button></div>}
+      </div>
+    </Card>
   );
 }
