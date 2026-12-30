@@ -50,6 +50,57 @@ export const PERMISSIONS = {
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
+
+/** A longer, plain-English description of what each permission actually lets a role do — shown under its label on the Roles page. */
+export const PERMISSION_INFO: Record<Permission, string> = {
+  "dashboard.view": "Opens the Home dashboard. Without it, the person lands on their own work instead of the company overview.",
+  "dashboard.revenue": "Adds the revenue tile to the dashboard: invoiced, collected (net of refunds), amount owed and top clients for the period.",
+  "dashboard.projects": "Adds the projects tile: active, new and finished counts, plus a breakdown by stage.",
+  "dashboard.clients": "Adds the clients tile: new clients and the busiest clients for the period.",
+  "dashboard.leads": "Adds the leads tile: new, converted and lost leads, and a split by source.",
+  "dashboard.people": "Adds the employees tile: headcount, joiners and leavers.",
+  "users.view": "See the People directory and open anyone's profile. Needed to reach most People pages.",
+  "users.manage": "Invite new people, edit their profiles, and deactivate or re-activate accounts.",
+  "roles.view": "Open Roles & permissions read-only: see each role and who holds it, without changing anything.",
+  "roles.manage": "Create and edit roles, their permissions and their menu visibility (this page).",
+  "teams.manage": "Create and rename teams, and set each team's Team Lead and reporting manager.",
+  "settings.manage": "Change company-wide settings: company profile, branding, working days, timesheet rules and similar.",
+  "masters.manage": "Edit the shared lists (masters): work types, project stages, onboarding sources, source accounts, communication types, lost reasons and payment methods.",
+  "subscription.manage": "See and change the eszy plan, seats and billing for the company account itself.",
+  "leads.view_all": "See every lead in the pipeline, not only the ones they brought or were assigned.",
+  "leads.contacts": "Reveal phone numbers and emails on leads. The person who brought a lead and its assigned caller always see them.",
+  "leads.create": "Add new leads to the pipeline.",
+  "leads.assign": "Assign or reassign the caller on any lead.",
+  "leads.manage": "Edit or delete any lead, including ones they didn't create.",
+  "clients.view": "See the client list and client profiles.",
+  "clients.manage": "Create clients and edit their details.",
+  "clients.am_per_project": "Switch this role's Account Manager scope to per-project (chosen on each project) instead of owning the whole client. Only meaningful on an Account Manager-style role.",
+  "projects.view_all": "See every project. Turn this off and the person sees only the projects they're on (as PM, Team Lead or member).",
+  "projects.manage": "Create and edit projects: details, members, stage and status.",
+  "projects.billing": "Set up a project's billing (rates, caps, cycle) and add extra authorised hours.",
+  "projects.assign": "Assign Project Managers and Team Leads to projects, and hand work over between people.",
+  "tasks.manage": "Create, edit and assign tasks on the projects they can see.",
+  "time.own": "Fill in and submit their own daily timesheet. Give it to anyone who logs hours.",
+  "time.approve_team": "Review and approve or return the timesheets of the teams they lead.",
+  "time.approve_all": "Review and approve or return anyone's timesheet, across all teams.",
+  "leave.request": "Request leave and work-from-home for themselves.",
+  "leave.approve_team": "Approve or decline leave and WFH for the teams they lead.",
+  "leave.manage": "Manage leave company-wide (leave types, credits, holidays, working days) and see Leave reporting.",
+  "invoices.view": "See invoices and their status.",
+  "invoices.manage": "Create, edit, send and cancel invoices.",
+  "payments.record": "Record payments received against invoices.",
+  "refunds.manage": "Issue refunds on invoices.",
+  "money.view": "See money figures everywhere: amounts, rates, revenue and costs, plus the billing reports (Money owed, Rates and profit).",
+  "expenses.manage": "Record internal costs and expenses against projects.",
+  "reports.view": "Open the work reports: Teams, Sheets, Timesheets, Attendance and Unfilled sheets.",
+  "performance.view": "See everyone's performance scores.",
+  "performance.view_team": "See performance only for the teams they lead.",
+  "import_export": "Import data from CSV and export lists and reports to CSV.",
+  "audit.view": "Open the change history / activity log.",
+  "assets.manage": "Manage accessories (laptops, phones and so on) and who they're assigned to.",
+  "events.manage": "Add and edit company calendar events.",
+  "standup.view_all": "See everyone's daily standups, not only their own team's.",
+};
 export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
 /**
  * Only people who log hours fill a daily sheet: the Employee role, or anyone switched on under their access
