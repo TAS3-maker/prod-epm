@@ -62,3 +62,17 @@ describe("per-role menu visibility", () => {
     expect(ok(await api("get", "/me", owner)).menuHidden).toEqual([]);
   });
 });
+
+describe("role delete", () => {
+  it("deletes a role that still has people, dropping it from them; Admin can't be deleted", async () => {
+    const r = ok(await api("post", "/roles", owner).send({ name: "Temp role", permissions: ["dashboard.view"] }));
+    const u = await mkUser("Temp holder", "temp@r32.test", [r.id]);
+    const del = (id: string, who: Who) => request(app).delete(`/api/v1/roles/${id}`).set("X-Tenant", T).set("Authorization", `Bearer ${who.token}`);
+    expect((await del(r.id, owner)).status).toBe(200);
+    expect((ok(await api("get", "/roles", owner)) as any[]).some((x) => x.id === r.id)).toBe(false);
+    // The person stays, just without that role.
+    expect(ok(await api("get", "/me", u)).permissions).not.toContain("dashboard.view");
+    const adminId = (ok(await api("get", "/roles", owner)) as any[]).find((x) => x.key === "admin").id;
+    expect((await del(adminId, owner)).status).toBe(400);
+  });
+});

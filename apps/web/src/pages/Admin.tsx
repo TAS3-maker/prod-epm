@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Coffee, CreditCard, Columns3, Factory, IdCard, Package, Sidebar, ThumbsDown, KeyRound, ListTree, MessagesSquare, Plus, Radar, Search, ShieldCheck, Trash2, UserCog, Users } from "lucide-react";
+import { Coffee, CreditCard, Columns3, Factory, IdCard, Package, Pencil, Sidebar, ThumbsDown, KeyRound, ListTree, MessagesSquare, Plus, Radar, Search, ShieldCheck, Trash2, UserCog, Users } from "lucide-react";
 import type { Permission } from "@eszy/shared";
 import { del, get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -70,6 +70,7 @@ function ByRole({ editable }: { editable: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
+  const { me, reload, can } = useSession();
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => get<any[]>("/roles") });
   const catalog = useQuery({ queryKey: ["permissions"], queryFn: () => get("/permissions") });
   const [sel, setSel] = useState<string | null>(null);
@@ -78,6 +79,12 @@ function ByRole({ editable }: { editable: boolean }) {
   const [q, setQ] = useState("");
   const [only, setOnly] = useState<"all" | "on" | "off">("all");
   const [err, setErr] = useState<unknown>(null);
+  const savedLabels = (me?.settings.navLabels ?? {}) as Record<string, string>;
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [editNames, setEditNames] = useState(false);
+  const canRename = editable && can("settings.manage");
+  const startRename = () => { setNames({ ...savedLabels }); setEditNames(true); };
+  const saveNames = async () => { try { await put("/settings", { navLabels: names }); toast("Menu names saved"); reload(); setEditNames(false); } catch (e) { setErr(e); } };
   const role = roles.data?.find((r) => r.id === (sel ?? roles.data?.[0]?.id));
   useEffect(() => { if (role) setDraft({ name: role.name, permissions: role.permissions, hiddenNav: role.hidden_nav ?? [] }); }, [role?.id, roles.data]); // eslint-disable-line
   const info = (catalog.data?.info ?? {}) as Record<string, string>;
@@ -132,7 +139,7 @@ function ByRole({ editable }: { editable: boolean }) {
             </div>
             {editable && (
               <div className="flex gap-2">
-                {!role.is_system && <Button variant="ghost" onClick={async () => { if (await confirm({ title: `Delete ${role.name}?`, body: "People with only this role lose its permissions.", confirm: "Delete role" }) === false) return; try { await del(`/roles/${role.id}`); setSel(null); qc.invalidateQueries({ queryKey: ["roles"] }); } catch (e) { setErr(e); } }}><Trash2 />Delete</Button>}
+                {role.key !== "admin" && <Button variant="ghost" onClick={async () => { if (await confirm({ title: `Delete ${role.name}?`, body: role.user_count ? `This removes the role from ${role.user_count} ${role.user_count === 1 ? "person" : "people"}; anyone left with no role keeps no permissions until you give them one.` : "This role has no one on it.", confirm: "Delete role" }) === false) return; try { await del(`/roles/${role.id}`); setSel(null); qc.invalidateQueries({ queryKey: ["roles"] }); } catch (e) { setErr(e); } }}><Trash2 />Delete</Button>}
                 <Button onClick={save} disabled={!dirty}>Save role</Button>
               </div>
             )}
@@ -170,25 +177,35 @@ function ByRole({ editable }: { editable: boolean }) {
         </div>
         {!isAdmin && !t && (
           <div className="mt-8">
-            <div className="mb-1 flex items-center gap-2"><Sidebar className="size-4 text-[var(--muted)]" /><h2 className="text-[14px] font-bold">Menu</h2></div>
-            <p className="mb-3 text-[12.5px] text-[var(--muted)]">Tick what this role sees in the sidebar. Unticking hides it; permissions still control what the page itself shows, and a heading with nothing ticked disappears.</p>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2"><Sidebar className="size-4 text-[var(--muted)]" /><h2 className="text-[14px] font-bold">Menu</h2></div>
+              {canRename && (editNames
+                ? <div className="flex gap-2"><Button variant="secondary" size="sm" onClick={() => setEditNames(false)}>Cancel</Button><Button size="sm" onClick={saveNames}>Save names</Button></div>
+                : <Button variant="secondary" size="sm" onClick={startRename}><Pencil />Rename menu</Button>)}
+            </div>
+            <p className="mb-3 text-[12.5px] text-[var(--muted)]">{editNames ? "Rename any heading or item. Names apply to everyone in the company; clear a box to use the default." : "Tick what this role sees in the sidebar. Unticking hides it; permissions still control what the page itself shows, and a heading with nothing ticked disappears."}</p>
             <div className="grid gap-4 md:grid-cols-2">
               {MENU_CATALOG.map((sec) => {
                 const tos = sec.items.map((i) => i.to);
                 const onCount = tos.filter((to) => !hiddenSet.has(to)).length;
+                const gk = `group:${sec.key}`;
                 return (
                   <Card key={sec.label} pad={false}>
                     <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
-                      <h3 className="text-[13.5px] font-bold">{sec.label}<span className="ml-2 text-[12px] font-semibold text-[var(--muted)] tabnum">{onCount}/{tos.length}</span></h3>
-                      {!locked && <div className="flex gap-1 text-[12.5px] font-semibold"><button className="rounded-md px-2 py-0.5 text-[var(--brand)] hover:bg-[var(--brand-soft)] dark:text-[var(--accent)]" onClick={() => setDraft({ ...draft, hiddenNav: draft.hiddenNav.filter((x) => !tos.includes(x)) })}>All</button><button className="rounded-md px-2 py-0.5 text-[var(--muted)] hover:bg-[var(--bg)]" onClick={() => setDraft({ ...draft, hiddenNav: [...new Set([...draft.hiddenNav, ...tos])] })}>None</button></div>}
+                      {editNames
+                        ? <input value={names[gk] ?? ""} placeholder={sec.label} onChange={(e) => setNames({ ...names, [gk]: e.target.value })} className="h-8 w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2 text-[13.5px] font-bold" aria-label={`Rename ${sec.label}`} />
+                        : <h3 className="text-[13.5px] font-bold">{savedLabels[gk] || sec.label}<span className="ml-2 text-[12px] font-semibold text-[var(--muted)] tabnum">{onCount}/{tos.length}</span></h3>}
+                      {!locked && !editNames && <div className="flex gap-1 text-[12.5px] font-semibold"><button className="rounded-md px-2 py-0.5 text-[var(--brand)] hover:bg-[var(--brand-soft)] dark:text-[var(--accent)]" onClick={() => setDraft({ ...draft, hiddenNav: draft.hiddenNav.filter((x) => !tos.includes(x)) })}>All</button><button className="rounded-md px-2 py-0.5 text-[var(--muted)] hover:bg-[var(--bg)]" onClick={() => setDraft({ ...draft, hiddenNav: [...new Set([...draft.hiddenNav, ...tos])] })}>None</button></div>}
                     </div>
                     <ul className="grid gap-0.5 p-2">
                       {sec.items.map((i) => (
                         <li key={i.to}>
-                          <label className={cx("flex items-center gap-3 rounded-lg px-2.5 py-2 text-[13px] transition", locked ? "cursor-default" : "cursor-pointer hover:bg-[var(--bg)]")}>
-                            <input type="checkbox" className="size-4 shrink-0 accent-[var(--brand)]" disabled={locked} checked={!hiddenSet.has(i.to)} onChange={(e) => toggleNav(i.to, e.target.checked)} />
-                            <span>{i.label}</span>
-                          </label>
+                          {editNames
+                            ? <div className="flex items-center gap-2 px-2.5 py-1.5"><input value={names[i.to] ?? ""} placeholder={i.label} onChange={(e) => setNames({ ...names, [i.to]: e.target.value })} className="h-8 w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2 text-[13px]" aria-label={`Rename ${i.label}`} /></div>
+                            : <label className={cx("flex items-center gap-3 rounded-lg px-2.5 py-2 text-[13px] transition", locked ? "cursor-default" : "cursor-pointer hover:bg-[var(--bg)]")}>
+                                <input type="checkbox" className="size-4 shrink-0 accent-[var(--brand)]" disabled={locked} checked={!hiddenSet.has(i.to)} onChange={(e) => toggleNav(i.to, e.target.checked)} />
+                                <span>{savedLabels[i.to] || i.label}</span>
+                              </label>}
                         </li>
                       ))}
                     </ul>

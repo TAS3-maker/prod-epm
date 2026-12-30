@@ -30,11 +30,11 @@ export function Reporting() {
   const timeReports = vis("/reports?tab=teams") || vis("/reports?tab=sheets") || vis("/reports?tab=timesheets") || vis("/reports?tab=unfilled");
   const tabs = [
     { id: "teams", label: "Teams", group: "Time", hide: !vis("/reports?tab=teams") }, { id: "sheets", label: "Sheets", group: "Time", hide: !vis("/reports?tab=sheets") }, { id: "timesheets", label: "Timesheets", group: "Time", hide: !vis("/reports?tab=timesheets") },
-    { id: "attendance", label: "Attendance", group: "Time", hide: !timeReports }, { id: "unfilled", label: "Unfilled sheets", group: "Time", hide: !vis("/reports?tab=unfilled") }, { id: "leave", label: "Leave", group: "Time", hide: !vis("/reports?tab=leave") },
+    { id: "attendance", label: "Attendance", group: "Time", hide: !timeReports || !vis("/reports?tab=attendance") }, { id: "unfilled", label: "Unfilled sheets", group: "Time", hide: !vis("/reports?tab=unfilled") }, { id: "leave", label: "Leave", group: "Time", hide: !vis("/reports?tab=leave") },
     // Hours and payments, and Revenue, are hidden for now (their pages stay in the code).
     { id: "hours", label: "Hours and payments", hide: HIDDEN.has("hours"), group: "Money" }, { id: "revenue", label: "Revenue", hide: HIDDEN.has("revenue"), group: "Money" }, { id: "receivables", label: "Money owed", hide: !vis("/reports?tab=receivables"), group: "Money" },
     { id: "rates", label: "Rates and profit", hide: !vis("/reports?tab=rates"), group: "Money" },
-    { id: "exports", label: "Exports", hide: !can("import_export") },
+    { id: "exports", label: "Exports", hide: !can("import_export") || !vis("/reports?tab=exports") },
   ];
   const firstVisible = tabs.find((t) => !t.hide)?.id ?? "leave";
   const raw = params.get("tab") ?? firstVisible;

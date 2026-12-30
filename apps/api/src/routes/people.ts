@@ -36,7 +36,7 @@ peopleRouter.get("/me", h(async (req, db) => {
     menuHidden: u.menuHidden,
     tenant: { id: req.tenant!.id, slug: req.tenant!.slug, name: req.tenant!.name, status: req.tenant!.status, features: [...req.tenant!.features] },
     subscription: sub ?? null,
-    settings: { branding: s.branding, locale: s.locale, policies: s.policies, invoices: { dueSoonDays: s.invoices.dueSoonDays, defaultDueDays: s.invoices.defaultDueDays, showSignature: s.invoices.showSignature, hasSignatureImage: !!s.invoices.signatureImage }, auth: { twoFactor: s.auth.twoFactor }, tax: { country: s.tax.country, rates: s.tax.rates } },
+    settings: { branding: s.branding, locale: s.locale, policies: s.policies, navLabels: s.navLabels, invoices: { dueSoonDays: s.invoices.dueSoonDays, defaultDueDays: s.invoices.defaultDueDays, showSignature: s.invoices.showSignature, hasSignatureImage: !!s.invoices.signatureImage }, auth: { twoFactor: s.auth.twoFactor }, tax: { country: s.tax.country, rates: s.tax.rates } },
     amPerProject: await accountManagerPerProject(db),
     unreadNotifications: unread,
   };
@@ -413,10 +413,11 @@ peopleRouter.put("/roles/:id", requirePerm("roles.manage"), h(async (req, db) =>
 }));
 peopleRouter.delete("/roles/:id", requirePerm("roles.manage"), h(async (req, db) => {
   const id = uuid.parse(req.params.id);
-  const role = (await db.query("SELECT is_system, (SELECT count(*) FROM user_roles WHERE role_id = $1)::int AS n FROM roles WHERE id = $1", [id])).rows[0];
+  const role = (await db.query("SELECT key FROM roles WHERE id = $1", [id])).rows[0];
   if (!role) throw notFound();
-  if (role.is_system) throw badRequest("Built-in roles can be renamed or changed, but not deleted");
-  if (role.n) throw conflict("Move the people in this role to another role first");
+  if (role.key === "admin") throw badRequest("The Admin role can be renamed but not deleted");
+  // Removing the role drops it from anyone who holds it; they keep their other roles (and the warning says so).
+  await db.query("DELETE FROM user_roles WHERE role_id = $1", [id]);
   await db.query("DELETE FROM roles WHERE id = $1", [id]);
   return { ok: true };
 }));
