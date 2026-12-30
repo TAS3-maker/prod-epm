@@ -10,7 +10,7 @@ export interface Me {
   tenant: { id: string; slug: string; name: string; status: string; features: Feature[] };
   subscription: any;
   amPerProject?: boolean;
-  settings: { branding: any; locale: { currency: string; timezone: string; dateFormat: string; weekStartsOn: number }; policies: any; invoices: { dueSoonDays: number; defaultDueDays?: number; showSignature?: boolean; hasSignatureImage?: boolean }; auth?: { twoFactor: string }; tax?: { country: string; rates?: { name: string; rateBp: number }[] } };
+  settings: { branding: any; locale: { currency: string; timezone: string; dateFormat: string; weekStartsOn: number }; policies: any; navLabels?: Record<string, string>; invoices: { dueSoonDays: number; defaultDueDays?: number; showSignature?: boolean; hasSignatureImage?: boolean }; auth?: { twoFactor: string }; tax?: { country: string; rates?: { name: string; rateBp: number }[] } };
   unreadNotifications: number;
 }
 

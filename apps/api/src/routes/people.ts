@@ -36,7 +36,7 @@ peopleRouter.get("/me", h(async (req, db) => {
     menuHidden: u.menuHidden,
     tenant: { id: req.tenant!.id, slug: req.tenant!.slug, name: req.tenant!.name, status: req.tenant!.status, features: [...req.tenant!.features] },
     subscription: sub ?? null,
-    settings: { branding: s.branding, locale: s.locale, policies: s.policies, invoices: { dueSoonDays: s.invoices.dueSoonDays, defaultDueDays: s.invoices.defaultDueDays, showSignature: s.invoices.showSignature, hasSignatureImage: !!s.invoices.signatureImage }, auth: { twoFactor: s.auth.twoFactor }, tax: { country: s.tax.country, rates: s.tax.rates } },
+    settings: { branding: s.branding, locale: s.locale, policies: s.policies, navLabels: s.navLabels, invoices: { dueSoonDays: s.invoices.dueSoonDays, defaultDueDays: s.invoices.defaultDueDays, showSignature: s.invoices.showSignature, hasSignatureImage: !!s.invoices.signatureImage }, auth: { twoFactor: s.auth.twoFactor }, tax: { country: s.tax.country, rates: s.tax.rates } },
     amPerProject: await accountManagerPerProject(db),
     unreadNotifications: unread,
   };

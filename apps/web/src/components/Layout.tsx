@@ -136,8 +136,9 @@ const NAV: { group: string; section: string; foldable?: boolean; foldedByDefault
  * keyed by route. Headings with no label (Dashboard/Inbox) are shown as "Home". Items without a permission are
  * always available unless a role hides them here.
  */
-export const MENU_CATALOG: { label: string; items: { to: string; label: string }[] }[] =
+export const MENU_CATALOG: { key: string; label: string; items: { to: string; label: string }[] }[] =
   NAV.map((g) => ({
+    key: g.group,
     label: g.group || "Home",
     items: [
       ...g.items.map((i) => ({ to: i.to, label: i.label })),
@@ -203,7 +204,13 @@ export function Layout() {
   const toggle = () => setCollapsed((c) => { try { localStorage.setItem(COLLAPSE_KEY, c ? "0" : "1"); } catch { /* private mode */ } return !c; });
   // Items a role hides from its menu (set per role in Roles & Permissions). A heading with no items left drops out.
   const hidden = new Set(me?.menuHidden ?? []);
-  const visible = NAV.map((g) => ({ ...g, items: g.items.filter((i) => (!i.perms || can(...i.perms)) && (!i.feature || has(i.feature)) && !hidden.has(i.to)) })).filter((g) => g.items.length);
+  // Company-wide custom names for headings and items (Roles & Permissions → Menu). Empty = keep the default.
+  const labels = me?.settings.navLabels ?? {};
+  const visible = NAV.map((g) => ({
+    ...g,
+    group: labels[`group:${g.group}`] || g.group,
+    items: g.items.filter((i) => (!i.perms || can(...i.perms)) && (!i.feature || has(i.feature)) && !hidden.has(i.to)).map((i) => ({ ...i, label: labels[i.to] || i.label })),
+  })).filter((g) => g.items.length);
   const approvals = useQuery({ queryKey: ["approvals-count"], queryFn: () => get<any[]>("/approvals/sheets?status=submitted&summary=1"), enabled: can("time.approve_team", "time.approve_all"), refetchInterval: 120_000 });
   const badgeCount = (b?: string) => (b === "approvals" ? approvals.data?.length ?? 0 : 0);
   const info = useQuery({ queryKey: ["assistant-info"], queryFn: () => get<any>("/assistant/info"), staleTime: 300_000 });

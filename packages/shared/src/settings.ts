@@ -147,6 +147,9 @@ export const companySettingsSchema = z.object({
     encryptionPassphrase: z.string().default(""), // stored encrypted
     schedule: z.enum(["daily", "weekly"]).default("daily"),
   }).default({}),
+  // Company-wide custom names for sidebar headings and items, keyed by route (items) or "group:<heading>" (headings).
+  // Empty string means "use the default name".
+  navLabels: z.record(z.string(), z.string().max(40)).default({}),
 });
 export type CompanySettings = z.infer<typeof companySettingsSchema>;
 export const SECRET_SETTING_PATHS = ["email.password", "auth.googleClientSecret", "backups.secretAccessKey", "backups.encryptionPassphrase"] as const;
