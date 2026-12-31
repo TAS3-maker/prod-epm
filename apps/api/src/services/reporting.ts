@@ -59,7 +59,7 @@ export const TAG_SQL = `CASE WHEN a.name IS NOT NULL THEN a.name WHEN e.category
 /** The kind of work an entry counts as (billable, in-house, no work). Needs e, p, a. */
 export const KIND_SQL = "CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END";
 
-export interface Scope { userIds?: string[]; teamId?: string | null; departmentId?: string | null; managerId?: string | null; includeInactive?: boolean }
+export interface Scope { userIds?: string[]; teamIds?: string[] | null; departmentIds?: string[] | null; managerIds?: string[] | null; includeInactive?: boolean }
 
 export async function peopleInScope(db: Db, scope: Scope) {
   return (await db.query(
@@ -69,10 +69,10 @@ export async function peopleInScope(db: Db, scope: Scope) {
      FROM users u LEFT JOIN teams t ON t.id = u.team_id LEFT JOIN departments d ON d.id = u.department_id
      WHERE u.status <> 'invited' AND ($5 OR u.status = 'active' OR u.last_working_day IS NOT NULL OR u.inactive_from IS NOT NULL)
        AND ${fillsSheets("u")}
-       AND ($1::uuid[] IS NULL OR u.id = ANY($1)) AND ($2::uuid IS NULL OR u.team_id = $2) AND ($3::uuid IS NULL OR u.department_id = $3)
-       AND ($4::uuid IS NULL OR u.id IN (SELECT reports_under($4)) OR u.id = $4)
+       AND ($1::uuid[] IS NULL OR u.id = ANY($1)) AND ($2::uuid[] IS NULL OR u.team_id = ANY($2)) AND ($3::uuid[] IS NULL OR u.department_id = ANY($3))
+       AND ($4::uuid[] IS NULL OR u.id IN (SELECT reports_under(m) FROM unnest($4) m) OR u.id = ANY($4))
      ORDER BY t.name NULLS LAST, u.name`,
-    [scope.userIds ?? null, scope.teamId ?? null, scope.departmentId ?? null, scope.managerId ?? null, !!scope.includeInactive],
+    [scope.userIds ?? null, scope.teamIds ?? null, scope.departmentIds ?? null, scope.managerIds ?? null, !!scope.includeInactive],
   )).rows;
 }
 

@@ -15,11 +15,12 @@ const uuid = z.string().uuid();
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 const filters = z.object({
-  from: date.optional(), to: date.optional(), teamId: uuid.optional(), departmentId: uuid.optional(), userId: uuid.optional(), managerId: uuid.optional(),
+  from: date.optional(), to: date.optional(), userId: uuid.optional(),
   // These filters accept several values at once (comma-separated), matched with ANY(...).
+  teamId: z.string().optional(), departmentId: z.string().optional(), managerId: z.string().optional(),
   projectId: z.string().optional(), clientId: z.string().optional(), status: z.string().optional(),
   activityTypeId: z.string().optional(), category: z.string().optional(), search: z.string().optional(),
-  offline: z.enum(["1", "0"]).optional(), includeInactive: z.enum(["1"]).optional(),
+  offline: z.string().optional(), includeInactive: z.enum(["1"]).optional(),
   invoiceState: z.string().optional(),
   page: z.coerce.number().int().min(0).optional(), size: z.coerce.number().int().min(10).max(500).optional(),
   group: z.enum(["day"]).optional(),
@@ -27,15 +28,18 @@ const filters = z.object({
   who: z.enum(["employees", "everyone"]).optional(),
 });
 
+/** Split a comma-separated filter value into an array (or null when empty), for the multi-select filters. */
+const csv = (v?: string): string[] | null => { const a = (v ?? "").split(",").map((x) => x.trim()).filter(Boolean); return a.length ? a : null; };
 /** An Account Manager reports on the people who work on their projects. */
 const ownAccounts = (req: any, ids?: string[]): string[] => (ids ? ids.filter((x) => req.user.accountPeople.includes(x)) : req.user.accountPeople);
 /** Who the signed-in person may report on: everyone (reports.view or approve_all), the people who report to them (TLs), or only themselves. */
 function scopeFor(req: any, q: z.infer<typeof filters>): Scope {
   const all = can(req, "reports.view") || can(req, "time.approve_all");
-  const base: Scope = { teamId: q.teamId, departmentId: q.departmentId, userIds: q.userId ? [q.userId] : undefined, managerId: q.managerId, includeInactive: !!q.includeInactive };
+  // team / department / reporting-manager are multi-select: each is a comma-separated list matched with ANY(...).
+  const base: Scope = { teamIds: csv(q.teamId), departmentIds: csv(q.departmentId), userIds: q.userId ? [q.userId] : undefined, managerIds: csv(q.managerId), includeInactive: !!q.includeInactive };
   if (all && req.user!.accountLimited) return { ...base, userIds: ownAccounts(req, base.userIds) };
   if (all) return base;
-  if (can(req, "time.approve_team")) return { ...base, managerId: userId(req) };
+  if (can(req, "time.approve_team")) return { ...base, managerIds: [userId(req)] };
   return { ...base, userIds: [userId(req)] };
 }
 async function window(req: any, db: any) {
@@ -118,8 +122,8 @@ reportingRouter.get("/reporting/entries", h(async (req, db, res) => {
   const sc = scopeFor(req, q);
   const where = [
     "e.date BETWEEN $1 AND $2",
-    "($3::uuid[] IS NULL OR e.user_id = ANY($3))", "($4::uuid IS NULL OR u.team_id = $4)", "($5::uuid IS NULL OR u.department_id = $5)",
-    "($6::uuid IS NULL OR u.id IN (SELECT reports_under($6)) OR u.id = $6)",
+    "($3::uuid[] IS NULL OR e.user_id = ANY($3))", "($4::uuid[] IS NULL OR u.team_id = ANY($4))", "($5::uuid[] IS NULL OR u.department_id = ANY($5))",
+    "($6::uuid[] IS NULL OR u.id IN (SELECT reports_under(m) FROM unnest($6) m) OR u.id = ANY($6))",
     "($7::uuid[] IS NULL OR e.project_id = ANY($7))", "($8::uuid[] IS NULL OR p.client_id = ANY($8))", `($9::text[] IS NULL OR ${ENTRY_STATUS} = ANY($9))`,
     "($10::uuid[] IS NULL OR e.activity_type_id = ANY($10))",
     "($11::text[] IS NULL OR (CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END) = ANY($11))",
@@ -129,10 +133,10 @@ reportingRouter.get("/reporting/entries", h(async (req, db, res) => {
     // Employees only unless "everyone" is picked, or one person is picked by name (then show that person, whatever their role).
     ...(q.who !== "everyone" && !q.userId ? [fillsSheets("u")] : []),
   ].join(" AND ");
-  // Each of these filters can carry several comma-separated values (multi-select); split them into arrays for ANY(...).
-  const csv = (v?: string) => { const a = (v ?? "").split(",").map((x) => x.trim()).filter(Boolean); return a.length ? a : null; };
-  const args = [from, to, sc.userIds ?? null, sc.teamId ?? null, sc.departmentId ?? null, sc.managerId ?? null, csv(q.projectId), csv(q.clientId), csv(q.status),
-    csv(q.activityTypeId), csv(q.category), q.search ? `%${q.search}%` : null, q.offline ? q.offline === "1" : null, csv(q.invoiceState)];
+  // Offline/tracked is multi too: picking both (or neither) means no filter; one value filters to it.
+  const off = csv(q.offline);
+  const args = [from, to, sc.userIds ?? null, sc.teamIds ?? null, sc.departmentIds ?? null, sc.managerIds ?? null, csv(q.projectId), csv(q.clientId), csv(q.status),
+    csv(q.activityTypeId), csv(q.category), q.search ? `%${q.search}%` : null, off && off.length === 1 ? off[0] === "1" : null, csv(q.invoiceState)];
   // The list is paged on the server so it stays quick however many entries there are; the Excel export takes everything.
   const xlsx = String(req.query.format ?? "") === "xlsx";
   const size = q.size ?? 50, page = q.page ?? 0;
@@ -271,8 +275,8 @@ reportingRouter.get("/reporting/standup", h(async (req, db) => {
        string_agg(DISTINCT nullif(e.description, ''), '; ') AS notes
      FROM time_entries e JOIN sheets s ON s.id = e.sheet_id AND s.status IN ('submitted','approved') JOIN users u ON u.id = e.user_id LEFT JOIN teams t ON t.id = u.team_id
      JOIN projects p ON p.id = e.project_id JOIN clients c ON c.id = p.client_id LEFT JOIN activity_types a ON a.id = e.activity_type_id
-     WHERE e.date = $1 AND ($2::uuid[] IS NULL OR u.id = ANY($2)) AND ($3::uuid IS NULL OR u.team_id = $3) AND ($4::uuid IS NULL OR u.id IN (SELECT reports_under($4)) OR u.id = $4)
-     GROUP BY 1,2,3,4,5,6,7 ORDER BY 3 NULLS LAST, 2, 8 DESC`, [d, sc.userIds ?? null, sc.teamId ?? null, sc.managerId ?? null])).rows;
+     WHERE e.date = $1 AND ($2::uuid[] IS NULL OR u.id = ANY($2)) AND ($3::uuid[] IS NULL OR u.team_id = ANY($3)) AND ($4::uuid[] IS NULL OR u.id IN (SELECT reports_under(m) FROM unnest($4) m) OR u.id = ANY($4))
+     GROUP BY 1,2,3,4,5,6,7 ORDER BY 3 NULLS LAST, 2, 8 DESC`, [d, sc.userIds ?? null, sc.teamIds ?? null, sc.managerIds ?? null])).rows;
   const plans = (await db.query("SELECT st.user_id, st.today, st.blockers FROM standups st WHERE st.date = $1", [today])).rows;
   return { date: d, rows, plans };
 }));
@@ -309,18 +313,18 @@ reportingRouter.get("/reporting/leave-credits", h(async (req, db) => {
 reportingRouter.get("/reporting/leave", h(async (req, db) => {
   const { s, q, from, to } = await window(req, db);
   const all = can(req, "reports.view") || can(req, "time.approve_all") || can(req, "leave.manage");
-  const base: Scope = { teamId: q.teamId, departmentId: q.departmentId, userIds: q.userId ? [q.userId] : undefined, managerId: q.managerId, includeInactive: !!q.includeInactive };
+  const base: Scope = { teamIds: csv(q.teamId), departmentIds: csv(q.departmentId), userIds: q.userId ? [q.userId] : undefined, managerIds: csv(q.managerId), includeInactive: !!q.includeInactive };
   if (req.user!.accountLimited && !can(req, "leave.manage")) base.userIds = ownAccounts(req, base.userIds);
-  const sc: Scope = all ? base : can(req, "leave.approve_team") || can(req, "time.approve_team") ? { ...base, managerId: userId(req) } : { ...base, userIds: [userId(req)] };
+  const sc: Scope = all ? base : can(req, "leave.approve_team") || can(req, "time.approve_team") ? { ...base, managerIds: [userId(req)] } : { ...base, userIds: [userId(req)] };
   const extra = z.object({ leaveTypeId: uuid.optional(), leaveStatus: z.enum(["pending", "approved", "rejected", "cancelled"]).optional() }).parse(req.query);
   const people = (await db.query(
     `SELECT u.id, u.name, u.employee_code, u.employment_status, t.name AS team_name, d.name AS department_name,
        (SELECT name FROM users x WHERE x.id = coalesce(u.reporting_manager_id, t.lead_user_id)) AS manager_name
      FROM users u LEFT JOIN teams t ON t.id = u.team_id LEFT JOIN departments d ON d.id = u.department_id
      WHERE u.status <> 'invited' AND ($5 OR u.status = 'active')
-       AND ($1::uuid[] IS NULL OR u.id = ANY($1)) AND ($2::uuid IS NULL OR u.team_id = $2) AND ($3::uuid IS NULL OR u.department_id = $3)
-       AND ($4::uuid IS NULL OR u.id IN (SELECT reports_under($4)) OR u.id = $4)
-     ORDER BY u.name`, [sc.userIds ?? null, sc.teamId ?? null, sc.departmentId ?? null, sc.managerId ?? null, !!sc.includeInactive])).rows;
+       AND ($1::uuid[] IS NULL OR u.id = ANY($1)) AND ($2::uuid[] IS NULL OR u.team_id = ANY($2)) AND ($3::uuid[] IS NULL OR u.department_id = ANY($3))
+       AND ($4::uuid[] IS NULL OR u.id IN (SELECT reports_under(m) FROM unnest($4) m) OR u.id = ANY($4))
+     ORDER BY u.name`, [sc.userIds ?? null, sc.teamIds ?? null, sc.departmentIds ?? null, sc.managerIds ?? null, !!sc.includeInactive])).rows;
   const ids = people.map((p: any) => p.id);
   const types = (await db.query("SELECT id, name, paid FROM leave_types ORDER BY active DESC, name")).rows;
   const requests = ids.length ? (await db.query(
