@@ -10,7 +10,7 @@ import { Button, Card, Checkbox, ErrorNote, Field, HoursInput, Input, Modal, Pag
 import { Appearance } from "./Appearance";
 import { InvoiceDesign } from "./InvoiceDesign";
 import { EmailSending } from "./EmailSending";
-import { ArrowDownUp, BellRing, Mail, FileText, Building2, CalendarDays, Clock3, CreditCard, DatabaseBackup, History, Palette, Receipt, ShieldCheck, Send, Sparkles } from "lucide-react";
+import { ArrowDownUp, BellRing, Mail, FileText, Building2, CalendarDays, Clock3, CreditCard, DatabaseBackup, History, Palette, Receipt, ShieldCheck, Send, Sparkles, Trash2 } from "lucide-react";
 import { Exports } from "./Insights";
 import { AlertsTab, NotificationsTab, DangerZone, EszyInvoices, LeaveTypesTab, PolicyExtras, RestoreCard, SecurityFields } from "./SettingsExtra";
 import { BACKUP_HINTS } from "./backupHints";
@@ -108,6 +108,19 @@ function CompanySettings({ section }: { section: string }) {
       <div className="mt-4 grid gap-2"><Checkbox label="WFH needs TL approval" checked={p.wfhNeedsApproval} onChange={(v) => up("policies", { wfhNeedsApproval: v })} />
         <Checkbox label="A day can't go over its hours" hint="8h 30m in the office or the WFH hours from home; days off have no limit" checked={p.dayLimit ?? true} onChange={(v) => up("policies", { dayLimit: v })} /></div>
       <PolicyExtras p={p} up={up} />
+      <div className="mt-6 border-t border-[var(--line)] pt-5">
+        <div className="text-sm font-semibold">Timesheet notes</div>
+        <p className="mt-0.5 text-[13px] text-[var(--muted)]">The bullet points shown in the "Notes" box beside everyone's daily timesheet. Leave empty to use the built-in defaults.</p>
+        <div className="mt-3 grid gap-2">
+          {((p.timesheetNotes ?? []) as string[]).map((note: string, i: number) => (
+            <div key={i} className="flex items-start gap-2">
+              <Textarea rows={2} value={note} maxLength={300} placeholder="e.g. Log at least 8:30 hours or the rest counts as No-Work." onChange={(e) => up("policies", { timesheetNotes: (p.timesheetNotes as string[]).map((x, j) => (j === i ? e.target.value : x)) })} className="min-h-[52px]" />
+              <Button size="sm" variant="ghost" aria-label="Remove note" onClick={() => up("policies", { timesheetNotes: (p.timesheetNotes as string[]).filter((_, j) => j !== i) })}><Trash2 className="size-4" /></Button>
+            </div>
+          ))}
+          {(p.timesheetNotes ?? []).length < 20 && <div><Button size="sm" variant="secondary" onClick={() => up("policies", { timesheetNotes: [...(p.timesheetNotes ?? []), ""] })}>Add a note</Button></div>}
+        </div>
+      </div>
       <p className="mt-3 text-sm text-[var(--muted)]">Now: normal day {formatMinutes(p.dailyMinimumMinutes)}, WFH {formatMinutes(p.wfhFullDayMinutes)} (half {formatMinutes(p.wfhHalfDayMinutes)}). Holidays and leave types are under Leave and WFH, and Leave types.</p>
       <ErrorNote error={err} />
       <Button className="mt-5" busy={busy} onClick={() => save(["policies"])}>Save</Button>

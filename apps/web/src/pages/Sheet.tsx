@@ -229,7 +229,6 @@ function DaySheet() {
   const editing = locked ? [] : rows.filter((r) => r.open).slice(0, 1);
   const showForm = !locked && d.editable;
 
-  const capped = projects.filter((p) => p.remaining?.projectCap != null || p.remaining?.periodCap != null);
   const dayName = new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "long", timeZone: "UTC" });
   const dayDate = new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "long", year: date.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric", timeZone: "UTC" });
   const left = Math.max(0, expected - total);
@@ -331,20 +330,6 @@ function DaySheet() {
                   );
                 })}
               </section>
-              {capped.length > 0 && (
-                <Card title="Hours left" sub="On your capped projects">
-                  <ul className="grid gap-4">
-                    {capped.map((p) => (
-                      <li key={p.id}>
-                        <div className="mb-1 truncate text-[13.5px] font-semibold">{p.name}</div>
-                        {p.remaining.projectCap !== null && <CapBar used={p.remaining.projectUsed} cap={p.remaining.projectCap} label={`${formatMinutes(Math.max(0, p.remaining.projectLeft))} left on the project`} />}
-                        {p.remaining.periodCap !== null && <div className="mt-2"><CapBar used={p.remaining.periodUsed} cap={p.remaining.periodCap} label={`${formatMinutes(Math.max(0, p.remaining.periodLeft))} left this period`} /></div>}
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="mt-4 text-[12.5px] text-[var(--muted)]">Hours past a cap can't be saved. Ask the Billing Manager if you need more.</p>
-                </Card>
-              )}
             </div>
           )}
 
@@ -456,6 +441,9 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
           placeholder={projects.length ? "Pick a project" : r.kind === "internal" ? "You're not on any internal project" : "You're not on any client project"}
           onChange={(v) => { if (!v) return; const t = projects.find((x) => x.id === v)?.trackers ?? []; set({ projectId: v, taskId: null, category: null, activityTypeId: null, offline: false, offlineReason: "", trackerId: t.length === 1 ? t[0].id : null, source: "eszy" }); }}
           options={projects.map((x) => ({ value: x.id, label: x.name, sub: x.clientName ?? x.client_name ?? undefined }))} />
+        {/* Hours left on the chosen project only — shown here instead of a list of every capped project. */}
+        {p?.remaining?.projectCap != null && <div className="mt-2.5"><CapBar used={p.remaining.projectUsed} cap={p.remaining.projectCap} label={`${formatMinutes(Math.max(0, p.remaining.projectLeft))} left on this project`} /></div>}
+        {p?.remaining?.periodCap != null && <div className="mt-2"><CapBar used={p.remaining.periodUsed} cap={p.remaining.periodCap} label={`${formatMinutes(Math.max(0, p.remaining.periodLeft))} left this period`} /></div>}
       </div>
 
       {/* 2 — how long + what kind of work, the two things every entry needs */}
@@ -601,12 +589,17 @@ function SheetRules() {
   const { me } = useSession();
   const pol = me!.settings.policies as any;
   const day = formatClock(pol.dailyMinimumMinutes ?? 510), wfh = formatClock(pol.wfhFullDayMinutes ?? 600);
+  // Custom notes set under Settings → Work policies take over; otherwise the built-in defaults (which use the hours above).
+  const custom: string[] = (pol.timesheetNotes ?? []).filter((x: string) => x.trim());
+  const notes = custom.length ? custom.map((t, i) => <span key={i}>{t}</span>) : [
+    <span key="d"><b>If total working hours are less than {day} hours</b>, the remaining hours will be counted as <b>No-Work</b>.</span>,
+    <span key="w"><b>If you have taken Work From Home</b>, you must complete <b>{wfh} hours</b>. Any hours less than {wfh} will be considered as <b>No-Work</b>.</span>,
+    <span key="e"><b>If you attend any event or function during working hours</b>, mention the <b>event/function hours under “No Work”</b> with a proper reason.</span>,
+  ];
   return (
     <Card title={<span className="flex items-center gap-2"><Info className="size-4 text-[var(--muted)]" />Notes</span>}>
       <ul className="grid gap-2.5 text-[13px] leading-relaxed">
-        <li className="flex gap-2.5"><i className="mt-2 size-1.5 shrink-0 rounded-full bg-[var(--brand-2)]" /><span><b>If total working hours are less than {day} hours</b>, the remaining hours will be counted as <b>No-Work</b>.</span></li>
-        <li className="flex gap-2.5"><i className="mt-2 size-1.5 shrink-0 rounded-full bg-[var(--brand-2)]" /><span><b>If you have taken Work From Home</b>, you must complete <b>{wfh} hours</b>. Any hours less than {wfh} will be considered as <b>No-Work</b>.</span></li>
-        <li className="flex gap-2.5"><i className="mt-2 size-1.5 shrink-0 rounded-full bg-[var(--brand-2)]" /><span><b>If you attend any event or function during working hours</b>, mention the <b>event/function hours under “No Work”</b> with a proper reason.</span></li>
+        {notes.map((n, i) => <li key={i} className="flex gap-2.5"><i className="mt-2 size-1.5 shrink-0 rounded-full bg-[var(--brand-2)]" />{n}</li>)}
       </ul>
     </Card>
   );

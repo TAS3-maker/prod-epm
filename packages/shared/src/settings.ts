@@ -52,6 +52,8 @@ export const companySettingsSchema = z.object({
     pendingReminderDays: z.number().int().min(0).max(30).default(2),   // remind the TL about sheets waiting this long; 0 = off
     backdateRequestHours: z.number().int().min(1).max(720).default(48), // how long an approved backdate request stays open
     requireActivityType: z.boolean().default(false),
+    /** The "Notes" shown beside the daily timesheet. Empty → the built-in defaults (which use the hours above). */
+    timesheetNotes: z.array(z.string().max(300)).max(20).default([]),
     /** "simple": people pick Billable, In-house or No work. "detailed": they pick a work type from Masters (Development, Meeting…). */
     workTypeMode: z.enum(["simple", "detailed"]).default("simple"),
     /** The reasons people can pick when hours on an hourly project weren't tracked. */
