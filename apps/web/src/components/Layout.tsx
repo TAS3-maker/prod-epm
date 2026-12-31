@@ -8,7 +8,7 @@ import { AstraButton, AstraPanel } from "./Astra";
 import { ThemeChoices, ThemeToggle } from "./ThemeToggle";
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Bell, BarChart3, CalendarDays, Laptop, MessageSquare, Briefcase, CalendarCheck, CheckSquare, ClipboardList, Gauge, Home, LogOut, Menu, PhoneCall,
+  Bell, BarChart3, CalendarDays, Laptop, MessageSquare, Briefcase, CalendarCheck, ClipboardList, Gauge, Home, LogOut, Menu, PhoneCall,
   Receipt, Settings, Users, Wallet, X, Building2, Percent, Network, StickyNote, ChevronsUpDown, CalendarRange, Activity, Sheet, PanelLeftClose, PanelLeftOpen, Workflow, ListTree, KeyRound, UserRound, History, Columns3,
   ArrowLeftRight, FileClock, CalendarX2, ReceiptText, HandCoins, TrendingUp, Clock3, SlidersHorizontal, FileText,
   Coffee, Factory, Package, ThumbsDown,
@@ -55,7 +55,7 @@ const NAV: { group: string; section: string; foldable?: boolean; foldedByDefault
     // The team's timesheets in one place: the ones waiting on you, requests for old days, gaps and the full list.
     group: "Timesheets", section: "sheets",
     items: [
-      { to: "/approvals?tab=submitted", label: "Pending for approval", icon: <CheckSquare />, perms: ["time.approve_team", "time.approve_all"], feature: "people_time", badge: "approvals" },
+      // "Pending for approval" is hidden from the nav — approvals are done from All timesheets. The page still exists at /approvals?tab=submitted.
       { to: "/approvals?tab=requests", label: "Old sheet requests", icon: <FileClock />, perms: ["time.approve_team", "time.approve_all"], feature: "people_time" },
       { to: "/reports?tab=unfilled", label: "Unfilled sheets", icon: <CalendarX2 />, perms: ["reports.view", "time.approve_team", "time.approve_all"] },
       { to: "/reports?tab=timesheets", label: "All timesheets", icon: <Sheet />, perms: ["reports.view", "time.approve_team", "time.approve_all"] },

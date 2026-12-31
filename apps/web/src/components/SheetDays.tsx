@@ -208,7 +208,8 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
                             <span className="inline-flex items-center gap-2.5">
                               <b className="whitespace-nowrap text-[13.5px] tabnum">{hrs(r.minutes)}</b>
                               {canAct && <EntryReviewButtons e={r} busy={er.busy} onReview={er.review} />}
-                              {onDecide && (x.status === "submitted" || x.status === "approved") && (
+                              {/* Fix hours/notes: for undecided entries while reviewing, or on an already-approved sheet. A decided entry's own pencil (change decision) already shows, so don't add a second one. */}
+                              {onDecide && (x.status === "approved" || (x.status === "submitted" && !r.review)) && (
                                 <button type="button" title="Change hours or notes" aria-label="Edit entry" className="rounded-md p-1 text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--text)]" onClick={() => setEditing({ e: r, approved: x.status === "approved" })}><Pencil className="size-3.5" /></button>
                               )}
                             </span>
