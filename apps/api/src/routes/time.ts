@@ -32,7 +32,7 @@ timeRouter.get("/sheets/day", requirePerm("time.own"), h(async (req, db) => {
   const s = await getSettings(db);
   const d = date.optional().parse(req.query.date) ?? todayIn(s.locale.timezone);
   const uid = userId(req);
-  const sheet = (await db.query("SELECT * FROM sheets WHERE user_id = $1 AND date = $2", [uid, d])).rows[0] ?? null;
+  const sheet = (await db.query("SELECT s.*, d.name AS decided_by_name FROM sheets s LEFT JOIN users d ON d.id = s.decided_by WHERE s.user_id = $1 AND s.date = $2", [uid, d])).rows[0] ?? null;
   const entries = sheet ? (await db.query(ENTRY_SQL, [[sheet.id]])).rows : [];
   const expected = await expectedMinutes(db, uid, d, s);
   const projects = (await db.query(
@@ -389,8 +389,8 @@ const scopeSql = `($1 = 'mine' AND r.user_id = $2) OR ($1 = 'team' AND (coalesce
 timeRouter.get("/leave/requests", h(async (req, db) => {
   const q = z.object({ scope: z.enum(["mine", "team", "all"]).default("mine"), status: z.string().optional() }).parse(req.query);
   return (await db.query(
-    `SELECT r.*, u.name AS user_name, lt.name AS leave_type FROM leave_requests r JOIN users u ON u.id = r.user_id
-     JOIN leave_types lt ON lt.id = r.leave_type_id LEFT JOIN teams t ON t.id = u.team_id
+    `SELECT r.*, u.name AS user_name, lt.name AS leave_type, d.name AS decided_by_name FROM leave_requests r JOIN users u ON u.id = r.user_id
+     JOIN leave_types lt ON lt.id = r.leave_type_id LEFT JOIN teams t ON t.id = u.team_id LEFT JOIN users d ON d.id = r.decided_by
      WHERE (${scopeSql}) AND ($4::text IS NULL OR r.status = $4) ORDER BY r.start_date DESC LIMIT 300`,
     [q.scope, userId(req), can(req, "leave.manage"), q.status ?? null],
   )).rows;
@@ -495,7 +495,7 @@ timeRouter.post("/leave/requests/:id/:action", h(async (req, db) => {
 timeRouter.get("/wfh", h(async (req, db) => {
   const q = z.object({ scope: z.enum(["mine", "team", "all"]).default("mine"), status: z.string().optional() }).parse(req.query);
   return (await db.query(
-    `SELECT r.*, u.name AS user_name FROM wfh_requests r JOIN users u ON u.id = r.user_id LEFT JOIN teams t ON t.id = u.team_id
+    `SELECT r.*, u.name AS user_name, d.name AS decided_by_name FROM wfh_requests r JOIN users u ON u.id = r.user_id LEFT JOIN teams t ON t.id = u.team_id LEFT JOIN users d ON d.id = r.decided_by
      WHERE (${scopeSql}) AND ($4::text IS NULL OR r.status = $4) ORDER BY r.date DESC LIMIT 300`,
     [q.scope, userId(req), can(req, "leave.manage"), q.status ?? null],
   )).rows;
