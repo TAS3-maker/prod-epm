@@ -235,54 +235,56 @@ function DaySheet() {
 
   return (
     <>
-      {/* Day header: which day, the week at a glance, and how much is logged. */}
-      <section className="mb-5 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5 shadow-[0_1px_2px_rgba(16,24,40,.05)] animate-fade-up">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+      {/* Day header: a dark summary card (matching the dashboard) with the day, the week at a glance, and the hours — leave/WFH included. */}
+      <section className="relative mb-5 overflow-hidden rounded-3xl border border-transparent bg-[#0b0912] p-5 text-white dark:border-white/10 dark:bg-[linear-gradient(135deg,#120d1f,#0b0912)] shadow-[0_30px_80px_-40px_rgb(109_40_217/.9)] sm:p-6 animate-fade-up">
+        <div aria-hidden className="pointer-events-none absolute -right-24 -top-32 size-96 rounded-full bg-[#7c3aed]/45 blur-[100px]" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-40 left-1/3 size-80 rounded-full bg-[#c026d3]/20 blur-[100px]" />
+        <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[.07] [background-image:linear-gradient(#fff_1px,transparent_1px),linear-gradient(90deg,#fff_1px,transparent_1px)] [background-size:36px_36px] [mask-image:radial-gradient(ellipse_at_top_right,black,transparent_70%)]" />
+        <div className="relative flex flex-wrap items-start justify-between gap-5">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <button onClick={() => go(-1)} aria-label="Previous day" className="grid size-8 place-items-center rounded-lg text-[var(--muted)] ring-1 ring-[var(--line)] hover:text-[var(--text)]"><ChevronLeft className="size-4" /></button>
-              <button onClick={() => go(1)} disabled={date >= today} aria-label="Next day" className="grid size-8 place-items-center rounded-lg text-[var(--muted)] ring-1 ring-[var(--line)] hover:text-[var(--text)] disabled:opacity-40"><ChevronRight className="size-4" /></button>
+              <button onClick={() => go(-1)} aria-label="Previous day" className="grid size-8 place-items-center rounded-lg text-white/70 ring-1 ring-white/15 transition hover:bg-white/10 hover:text-white"><ChevronLeft className="size-4" /></button>
+              <button onClick={() => go(1)} disabled={date >= today} aria-label="Next day" className="grid size-8 place-items-center rounded-lg text-white/70 ring-1 ring-white/15 transition hover:bg-white/10 hover:text-white disabled:opacity-40"><ChevronRight className="size-4" /></button>
               <Input type="date" value={date} max={today} onChange={(e) => e.target.value && setParams({ date: e.target.value })} className="h-8 w-[150px] text-[13px]" aria-label="Pick a day" />
-              {date !== today && <Button variant="ghost" size="sm" onClick={() => setParams({ date: today })}>Today</Button>}
+              {date !== today && <button onClick={() => setParams({ date: today })} className="rounded-lg px-2.5 py-1 text-[13px] font-semibold text-white/80 transition hover:bg-white/10 hover:text-white">Today</button>}
             </div>
-            <h2 className="mt-3 font-display text-[18px] font-bold leading-tight tracking-[-0.02em]">{dayName}<span className="font-semibold text-[var(--muted)]">, {dayDate}</span></h2>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px]">
-              <Pill status={status}>{status === "none" ? "Not started" : undefined}</Pill>
-              <span className="text-[var(--muted)]">{d.expected.reason}{d.expected.reason.startsWith("WFH") ? "" : d.expected.minutes ? " · from office" : ""}</span>
-            </div>
+            <h2 className="mt-3 font-display text-[clamp(20px,2.4vw,26px)] font-bold leading-tight tracking-[-0.02em]">{dayName}<span className="font-semibold text-white/55">, {dayDate}</span></h2>
+            <p className="mt-2 flex flex-wrap items-center gap-2 text-[13.5px] text-white/70">
+              <span className={cx("size-2 rounded-full", status === "approved" ? "bg-[#34d399]" : status === "submitted" ? "bg-[#b25cff]" : status === "rejected" ? "bg-[#fb923c]" : "bg-white/40")} />
+              {({ approved: "Approved", submitted: "Submitted, waiting for your TL", rejected: "Sent back — fix and resubmit", draft: "Draft, not submitted", none: "Not started" } as Record<string, string>)[status] ?? "Not started"}
+              <span className="text-white/30">·</span>
+              <span>{d.expected.reason}{d.expected.reason.startsWith("WFH") ? "" : d.expected.minutes ? " · from office" : ""}</span>
+            </p>
           </div>
-          <div className="flex items-center gap-4">
-            <Ring value={total} max={expected} size={96} stroke={9} tone={tone}>
-              <div className="text-center"><div className="font-display text-[14.5px] font-bold leading-none tabnum">{formatMinutes(total)}</div><div className="mt-0.5 text-[11px] text-[var(--muted)]">{expected ? `of ${formatMinutes(expected)}` : "day off"}</div></div>
+          <div className="flex items-center gap-5 rounded-2xl border border-white/10 bg-white/[.04] p-4 backdrop-blur">
+            <Ring value={total} max={expected || 1} size={100} stroke={10} tone={tone}>
+              <div className="text-center"><div className="font-display text-[15px] font-bold leading-none tabnum">{formatMinutes(total)}</div><div className="mt-0.5 text-[10.5px] text-white/50">{expected ? `of ${formatMinutes(expected)}` : "day off"}</div></div>
             </Ring>
-            <div className="text-[13px]">
-              <div className={cx("font-semibold", left ? "text-[#9c3a19]" : expected ? "text-[#1c7a4f]" : "text-[var(--muted)]")}>{left ? `${formatMinutes(left)} to log` : expected ? (over ? `${formatMinutes(total - expected)} over the day's limit` : `Day complete${total > expected ? ` · +${formatMinutes(total - expected)}` : ""}`) : "No hours needed"}</div>
-              <ul className="mt-1.5 grid gap-1">
-                {[...byCat.map((c) => ({ key: c.key, label: c.label, color: c.color, minutes: c.minutes })),
-                  { key: "leave", label: "Leave", color: "var(--series-4)", minutes: d.away?.leaveMinutes ?? 0 },
-                  { key: "holiday", label: d.away?.holiday ?? "Holiday", color: "var(--series-6)", minutes: d.away?.holidayMinutes ?? 0 },
-                  { key: "events", label: `Events${d.away?.events?.length ? ` (${d.away.events.length})` : ""}`, color: "var(--series-5)", minutes: d.away?.eventMinutes ?? 0 }]
-                  .filter((c) => c.minutes > 0)
-                  .map((c) => <li key={c.key} className="flex items-center gap-2"><i className="size-2 rounded-full" style={{ background: c.color }} /><span className="text-[var(--muted)]">{c.label}</span><b className="ml-auto pl-3 tabnum">{formatMinutes(c.minutes)}</b></li>)}
-                {!total && !(d.away?.leaveMinutes || d.away?.eventMinutes || d.away?.holidayMinutes) && <li className="text-[var(--muted)]">Nothing logged yet</li>}
-              </ul>
-            </div>
+            <dl className="grid min-w-[9rem] gap-1.5 text-[13px]">
+              <div className="flex justify-between gap-6"><dt className="text-white/55">{left ? "To log" : expected ? "Done" : "Logged"}</dt><dd className={cx("font-semibold tabnum", left ? "text-[#fdba74]" : "text-[#6ee7b7]")}>{left ? formatMinutes(left) : expected ? "Day complete" : formatMinutes(total)}</dd></div>
+              {byCat.filter((c) => c.minutes > 0).map((c) => <div key={c.key} className="flex justify-between gap-6"><dt className="flex items-center gap-1.5 text-white/55"><i className="size-2 rounded-full" style={{ background: c.color }} />{c.label}</dt><dd className="font-semibold tabnum">{formatMinutes(c.minutes)}</dd></div>)}
+              {d.expected.reason?.startsWith("WFH") && <div className="flex justify-between gap-6"><dt className="text-white/55">Work from home</dt><dd className="font-semibold tabnum text-[#c4b5fd]">{formatMinutes(expected)}</dd></div>}
+              {(d.away?.leaveMinutes ?? 0) > 0 && <div className="flex justify-between gap-6"><dt className="text-white/55">Leave</dt><dd className="font-semibold tabnum text-[#c4b5fd]">{formatMinutes(d.away.leaveMinutes)}</dd></div>}
+              {(d.away?.holidayMinutes ?? 0) > 0 && <div className="flex justify-between gap-6"><dt className="text-white/55">{d.away?.holiday ?? "Holiday"}</dt><dd className="font-semibold tabnum">{formatMinutes(d.away.holidayMinutes)}</dd></div>}
+              {(d.away?.eventMinutes ?? 0) > 0 && <div className="flex justify-between gap-6"><dt className="text-white/55">Events{d.away?.events?.length ? ` (${d.away.events.length})` : ""}</dt><dd className="font-semibold tabnum">{formatMinutes(d.away.eventMinutes)}</dd></div>}
+              {!total && !(d.away?.leaveMinutes || d.away?.eventMinutes || d.away?.holidayMinutes) && <div className="text-white/45">Nothing logged yet</div>}
+            </dl>
           </div>
         </div>
-        <div className="mt-4 grid grid-cols-7 gap-1.5">
+        <div className="relative mt-5 grid grid-cols-7 gap-1.5">
           {(week.data ?? []).map((w) => {
             const on = w.date === date, isToday = w.date === today;
             const fill = w.expected ? Math.min(1, w.minutes / w.expected) : w.minutes ? 1 : 0;
-            const dot = w.status === "approved" ? "bg-[#1c7a4f]" : w.status === "submitted" ? "bg-[var(--brand-2)]" : w.status === "rejected" ? "bg-[#b4441f]" : w.status === "draft" ? "bg-[#d29922]" : "";
+            const dot = w.status === "approved" ? "bg-[#34d399]" : w.status === "submitted" ? "bg-[#b25cff]" : w.status === "rejected" ? "bg-[#fb923c]" : w.status === "draft" ? "bg-[#fbbf24]" : "";
             return (
-              <button key={w.date} onClick={() => setParams({ date: w.date })} disabled={w.date > today} title={w.status ? `Sheet: ${w.status}` : undefined}
-                className={cx("rounded-xl px-2.5 py-2 text-left transition disabled:opacity-35", on ? "bg-[var(--brand-soft)] ring-2 ring-[var(--brand-2)]/60" : "ring-1 ring-[var(--line)] hover:ring-[var(--brand-2)]/50")}>
-                <div className="flex items-center justify-between text-[11.5px] font-semibold text-[var(--muted)]">
-                  <span className={cx(on && "text-[var(--brand)] dark:text-white")}>{new Date(`${w.date}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" })} {new Date(`${w.date}T00:00:00Z`).getUTCDate()}</span>
-                  {dot ? <i className={cx("size-1.5 rounded-full", dot)} /> : isToday ? <span className="text-[10px] font-bold uppercase text-[var(--brand)] dark:text-[var(--accent)]">Today</span> : null}
+              <button key={w.date} onClick={() => setParams({ date: w.date })} disabled={w.date > today}
+                className={cx("rounded-xl px-2.5 py-2 text-left transition disabled:opacity-35", on ? "bg-white/[.12] ring-2 ring-[#b25cff]/70" : "ring-1 ring-white/10 hover:bg-white/[.05] hover:ring-white/25")}>
+                <div className="flex items-center justify-between text-[11.5px] font-semibold text-white/55">
+                  <span className={cx(on && "text-white")}>{new Date(`${w.date}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" })} {new Date(`${w.date}T00:00:00Z`).getUTCDate()}</span>
+                  {dot ? <i className={cx("size-1.5 rounded-full", dot)} /> : isToday ? <span className="text-[10px] font-bold uppercase text-[#c4b5fd]">Today</span> : null}
                 </div>
-                <div className={cx("mt-0.5 text-[13.5px] font-bold tabnum", !w.minutes && "font-normal text-[var(--muted)]")}>{w.minutes ? formatMinutes(w.minutes) : "—"}</div>
-                <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-black/[.07] dark:bg-white/10"><div className={cx("h-full rounded-full", fill >= 1 ? "bg-[#1c7a4f]" : "bg-[var(--brand-2)]")} style={{ width: `${fill * 100}%` }} /></div>
+                <div className={cx("mt-0.5 text-[13.5px] font-bold tabnum text-white", !w.minutes && "font-normal text-white/40")}>{w.minutes ? formatMinutes(w.minutes) : "—"}</div>
+                <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10"><div className={cx("h-full rounded-full", fill >= 1 ? "bg-[#34d399]" : "bg-[#b25cff]")} style={{ width: `${fill * 100}%` }} /></div>
               </button>
             );
           })}
