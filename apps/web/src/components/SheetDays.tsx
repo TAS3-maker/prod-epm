@@ -193,7 +193,8 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
                     {x.entries.map((r) => {
                       const [ist, ilabel] = INVOICE_PILL[r.invoice_state ?? "not_invoiced"] ?? INVOICE_PILL.not_invoiced;
                       return (
-                        <li key={r.id} className="grid gap-x-5 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_auto]">
+                        <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1.05fr)_minmax(0,1.6fr)_auto]">
+                          {/* Project + kind */}
                           <div className="min-w-0">
                             <Link to={`/projects/${r.project_id}`} className="block truncate text-[13.5px] font-semibold hover:underline">{r.project_name}</Link>
                             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12.5px]">
@@ -202,20 +203,22 @@ export function SheetDays({ days, showPerson = true, totalLabel, onDecide, busy,
                               {r.offline && <Pill status="amber">{r.offline_reason ? `Offline: ${r.offline_reason}` : "Offline"}</Pill>}
                             </div>
                           </div>
-                          <div className="min-w-0 text-[13px]">
-                            {r.description?.trim() ? <ClampText text={r.description} /> : <p className="italic text-[var(--muted)]">No notes</p>}
-                            {r.task && <p className="mt-0.5 truncate text-[12.5px] text-[var(--muted)]">Task: {r.task}</p>}
-                            {x.status !== "approved" && <div className="mt-1"><ReviewBadge e={r} /></div>}
-                          </div>
-                          <div className="flex items-start justify-between gap-3 sm:flex-col sm:items-end">
-                            <span className="inline-flex items-center gap-3">
-                              <b className="text-[13.5px] tabnum">{hrs(r.minutes)}</b>
+                          {/* Hours + actions + invoice state. On phones this sits top-right of the first row; on wide screens it's the last column. */}
+                          <div className="col-start-2 row-start-1 flex flex-col items-end gap-1.5 sm:col-start-3 sm:row-auto">
+                            <span className="inline-flex items-center gap-2.5">
+                              <b className="whitespace-nowrap text-[13.5px] tabnum">{hrs(r.minutes)}</b>
                               {canAct && <EntryReviewButtons e={r} busy={er.busy} onReview={er.review} />}
                               {onDecide && (x.status === "submitted" || x.status === "approved") && (
                                 <button type="button" title="Change hours or notes" aria-label="Edit entry" className="rounded-md p-1 text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--text)]" onClick={() => setEditing({ e: r, approved: x.status === "approved" })}><Pencil className="size-3.5" /></button>
                               )}
                             </span>
                             {r.invoice_state !== undefined && <Pill status={ist}>{ilabel}</Pill>}
+                          </div>
+                          {/* Notes — full width under the project on phones, middle column on wide screens. */}
+                          <div className="col-span-2 min-w-0 break-words text-[13px] sm:col-span-1 sm:col-start-2 sm:row-start-1">
+                            {r.description?.trim() ? <ClampText text={r.description} /> : <p className="italic text-[var(--muted)]">No notes</p>}
+                            {r.task && <p className="mt-0.5 truncate text-[12.5px] text-[var(--muted)]">Task: {r.task}</p>}
+                            {x.status !== "approved" && <div className="mt-1"><ReviewBadge e={r} /></div>}
                           </div>
                         </li>
                       );

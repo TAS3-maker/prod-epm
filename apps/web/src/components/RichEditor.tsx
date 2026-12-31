@@ -200,7 +200,7 @@ export function ClampText({ text, lines = 2, className }: { text: string; lines?
   const clamp = lines === 2 ? "line-clamp-2" : lines === 3 ? "line-clamp-3" : "line-clamp-4";
   return (
     <div className={className}>
-      <div ref={box} className={cx(!open && clamp)}><RichText text={text} /></div>
+      <div ref={box} className={cx("break-words", open ? "max-h-72 overflow-y-auto pr-1" : clamp)}><RichText text={text} /></div>
       {(cut || open) && (
         <button type="button" onClick={(e) => { e.stopPropagation(); setOpen((x) => !x); }} className="mt-0.5 text-[12.5px] font-semibold text-[var(--brand)] hover:underline">
           {open ? "Show less" : "Show more"}
