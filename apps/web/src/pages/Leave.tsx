@@ -8,7 +8,7 @@ import { api, del, download, get, post, qs } from "../lib/api";
 import { useSession } from "../lib/session";
 import { EMPLOYMENT, useAction } from "../lib/hooks";
 import {
-  Button, Card, Checkbox, DataTable, ErrorNote, Field, HoursInput, Input, Modal, PageHeader, Pill, Segmented, Select, Spinner, Stat, StatGrid, Tabs, Textarea, cx, fmtDate, fmtDateTime, hrs, useView, type Column,
+  Button, Card, Checkbox, DataTable, ErrorNote, Field, HoursInput, Input, Modal, PageHeader, Pill, Segmented, Select, Spinner, Stat, StatGrid, Tabs, Textarea, fmtDate, fmtDateTime, hrs, useView, type Column,
 } from "../components/ui";
 import { partLabel } from "./EmployeeDetail";
 
@@ -211,15 +211,6 @@ function RequestModal({ kind, onClose, types, onDone, dailyMinutes }: { kind: "l
                 : mode === "half" ? `Half the day off — you'll still log about ${formatMinutes(Math.round(dailyMinutes / 2))} on your timesheet that day.`
                   : `Just a few hours off — you'll still log ${formatMinutes(Math.max(0, dailyMinutes - (f.shortMinutes ?? 0)))} on your timesheet that day (a ${formatMinutes(dailyMinutes)} day minus your hours off).`
             }</p>
-            <Field label="Leave type">
-              <div className="flex flex-wrap gap-1.5">
-                {active.map((t) => {
-                  const on = (f.leaveTypeId || active[0]?.id) === t.id;
-                  return <button key={t.id} type="button" onClick={() => setF({ ...f, leaveTypeId: t.id })} aria-pressed={on}
-                    className={cx("rounded-lg border px-3 py-1.5 text-[13px] font-semibold transition", on ? "border-transparent bg-brand-gradient text-white" : "border-[var(--line)] text-[var(--muted)] hover:border-[var(--brand-2)]/60 hover:text-[var(--text)]")}>{t.name}{t.paid ? "" : " (unpaid)"}</button>;
-                })}
-              </div>
-            </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label={mode === "multiple" ? "From" : "Date"}><Input type="date" value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} /></Field>
               {mode === "multiple" && <Field label="To"><Input type="date" value={f.endDate} min={f.startDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></Field>}
