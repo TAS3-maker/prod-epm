@@ -41,6 +41,7 @@ export function Leave() {
     { key: "r", header: "Reason", cell: (r) => <span className="line-clamp-2 max-w-[32ch] text-[13px]">{r.reason || "—"}</span>, text: (r) => r.reason },
     { key: "c", header: "Asked", cell: (r) => <span className="text-[13px]">{fmtDateTime(r.created_at)}</span>, sort: (r) => r.created_at },
     { key: "s", header: "Status", cell: (r) => <Pill status={r.status} />, sort: (r) => r.status, text: (r) => r.status },
+    { key: "dc", header: "Decided", cell: (r) => decidedText(r) ? <span className="text-[13px]">{r.status === "approved" ? "Approved" : "Rejected"} by {r.decided_by_name ?? "—"}<div className="text-[12px] text-[var(--muted)]">{fmtDateTime(r.decided_at)}</div></span> : <span className="text-[13px] text-[var(--muted)]">—</span>, sort: (r) => r.decided_at ?? "", text: (r) => r.decided_by_name ?? "" },
     { key: "x", header: "", cell: (r) => <div className="flex justify-end gap-1 whitespace-nowrap">
       {scope !== "mine" && r.status === "pending" && <><Button size="sm" variant="ghost" onClick={() => decide("leave", r.id, "reject", "Declined")}>Decline</Button><Button size="sm" onClick={() => decide("leave", r.id, "approve", "Leave approved")}>Approve</Button></>}
       {(scope === "mine" || can("leave.manage")) && ["pending", "approved"].includes(r.status) && <Button size="sm" variant="ghost" onClick={() => decide("leave", r.id, "cancel", "Cancelled")}>Cancel</Button>}
@@ -51,7 +52,9 @@ export function Leave() {
     { key: "d", header: "Date", cell: (r) => fmtDate(r.date, { weekday: "short", day: "numeric", month: "short" }), sort: (r) => r.date, text: (r) => r.date },
     { key: "k", header: "Mode", cell: (r) => (r.kind === "full" ? "Full day" : r.kind === "half" ? "Half day" : `${formatMinutes(r.minutes ?? 0)} from home`), text: (r) => r.kind },
     { key: "r", header: "Reason", cell: (r) => <span className="text-[13px]">{r.reason || "—"}</span>, text: (r) => r.reason },
+    { key: "c", header: "Asked", cell: (r) => <span className="text-[13px]">{fmtDateTime(r.created_at)}</span>, sort: (r) => r.created_at },
     { key: "s", header: "Status", cell: (r) => <Pill status={r.status} />, sort: (r) => r.status, text: (r) => r.status },
+    { key: "dc", header: "Decided", cell: (r) => decidedText(r) ? <span className="text-[13px]">{r.status === "approved" ? "Approved" : "Rejected"} by {r.decided_by_name ?? "—"}<div className="text-[12px] text-[var(--muted)]">{fmtDateTime(r.decided_at)}</div></span> : <span className="text-[13px] text-[var(--muted)]">—</span>, sort: (r) => r.decided_at ?? "", text: (r) => r.decided_by_name ?? "" },
     { key: "x", header: "", cell: (r) => <div className="flex justify-end gap-1 whitespace-nowrap">
       {scope !== "mine" && r.status === "pending" && <><Button size="sm" variant="ghost" onClick={() => decide("wfh", r.id, "reject", "Declined")}>Decline</Button><Button size="sm" onClick={() => decide("wfh", r.id, "approve", "WFH approved")}>Approve</Button></>}
       {scope === "mine" && ["pending", "approved"].includes(r.status) && <Button size="sm" variant="ghost" onClick={() => decide("wfh", r.id, "cancel", "Cancelled")}>Cancel</Button>}
@@ -107,6 +110,8 @@ export function Leave() {
 
 type Decide = (kind: "leave" | "wfh", id: string, action: string, msg: string) => void;
 const cardBox = "rounded-xl border border-[var(--line)] bg-[var(--card)] p-4";
+/** "Approved by Mo · 2 Jan, 4:10pm" — who decided a request and when. Null while still pending. */
+const decidedText = (r: any) => r.decided_at ? `${r.status === "approved" ? "Approved" : r.status === "rejected" ? "Rejected" : "Decided"}${r.decided_by_name ? ` by ${r.decided_by_name}` : ""} · ${fmtDateTime(r.decided_at)}` : null;
 
 /** Phone-friendly leave list: each request as a card, so nothing is cut off the way a wide table would be. */
 function LeaveCards({ rows, loading, scope, canManage, decide }: { rows?: any[]; loading: boolean; scope: string; canManage: boolean; decide: Decide }) {
@@ -129,6 +134,7 @@ function LeaveCards({ rows, loading, scope, canManage, decide }: { rows?: any[];
           </div>
           {r.reason && <p className="mt-2 text-[13px]">{r.reason}</p>}
           <div className="mt-2 text-[12px] text-[var(--muted)]">Asked {fmtDateTime(r.created_at)}</div>
+          {decidedText(r) && <div className="mt-0.5 text-[12px] text-[var(--muted)]">{decidedText(r)}</div>}
           <div className="mt-3 flex justify-end gap-2 empty:mt-0">
             {scope !== "mine" && r.status === "pending" && <><Button size="sm" variant="ghost" onClick={() => decide("leave", r.id, "reject", "Declined")}>Decline</Button><Button size="sm" onClick={() => decide("leave", r.id, "approve", "Leave approved")}>Approve</Button></>}
             {(scope === "mine" || canManage) && ["pending", "approved"].includes(r.status) && <Button size="sm" variant="ghost" onClick={() => decide("leave", r.id, "cancel", "Cancelled")}>Cancel</Button>}
@@ -156,6 +162,8 @@ function WfhCards({ rows, loading, scope, decide }: { rows?: any[]; loading: boo
           </div>
           <div className="mt-2 text-[13px]"><span className="text-[var(--muted)]">Mode: </span>{r.kind === "full" ? "Full day" : r.kind === "half" ? "Half day" : `${formatMinutes(r.minutes ?? 0)} from home`}</div>
           {r.reason && <p className="mt-2 text-[13px]">{r.reason}</p>}
+          <div className="mt-2 text-[12px] text-[var(--muted)]">Asked {fmtDateTime(r.created_at)}</div>
+          {decidedText(r) && <div className="mt-0.5 text-[12px] text-[var(--muted)]">{decidedText(r)}</div>}
           <div className="mt-3 flex justify-end gap-2 empty:mt-0">
             {scope !== "mine" && r.status === "pending" && <><Button size="sm" variant="ghost" onClick={() => decide("wfh", r.id, "reject", "Declined")}>Decline</Button><Button size="sm" onClick={() => decide("wfh", r.id, "approve", "WFH approved")}>Approve</Button></>}
             {scope === "mine" && ["pending", "approved"].includes(r.status) && <Button size="sm" variant="ghost" onClick={() => decide("wfh", r.id, "cancel", "Cancelled")}>Cancel</Button>}

@@ -7,7 +7,7 @@ import { Ring } from "../components/magic";
 import { formatMinutes } from "@eszy/shared";
 import { get, post, put, qs } from "../lib/api";
 import { useSession } from "../lib/session";
-import { Choose, Combobox, Stat, Button, Card, CapBar, ErrorNote, HoursInput, Input, PageHeader, Pill, Spinner, Table, Tabs, Textarea, cx, fmtDate, hrs, plainText, useRange, DateRange, useToast, RichText } from "../components/ui";
+import { Choose, Combobox, Stat, Button, Card, CapBar, ErrorNote, HoursInput, Input, PageHeader, Pill, Spinner, Table, Tabs, Textarea, cx, fmtDate, fmtDateTime, hrs, plainText, useRange, DateRange, useToast, RichText } from "../components/ui";
 import { EntriesTable } from "./EmployeeDetail";
 import { CATS } from "../components/Charts";
 
@@ -354,6 +354,7 @@ function DaySheet() {
                 <div>
                   <h3 className="text-[14px] font-semibold">{date === today ? "Today's entries" : "Entries"}{saved.length > 0 && <span className="ml-1.5 text-[var(--muted)] tabnum">· {saved.length}</span>}</h3>
                   <p className="text-[13px] text-[var(--muted)]">{locked ? (status === "approved" ? "Approved. Ask your TL if something needs changing." : status === "submitted" ? "Submitted and waiting for your TL." : "This day can't be changed.") : saved.length ? "Click an entry to change it." : "Entries you add show up here."}</p>
+                  {d.sheet?.submitted_at && <p className="mt-0.5 text-[12px] text-[var(--muted)]">Submitted {fmtDateTime(d.sheet.submitted_at)}{d.sheet.decided_at && <> · {status === "approved" ? "Approved" : status === "rejected" ? "Sent back" : "Decided"}{d.sheet.decided_by_name ? ` by ${d.sheet.decided_by_name}` : ""} {fmtDateTime(d.sheet.decided_at)}</>}</p>}
                 </div>
                 <SheetSteps status={status} />
               </header>

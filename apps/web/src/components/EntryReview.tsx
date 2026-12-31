@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, X } from "lucide-react";
+import { Check, Pencil, X } from "lucide-react";
 import { post } from "../lib/api";
 import { cx, useConfirm, useToast } from "./ui";
 
@@ -17,16 +17,29 @@ export function ReviewBadge({ e }: { e: { review?: string | null; review_note?: 
   return null;
 }
 
-/** ✓ and ✗ for one entry of a waiting day. */
-export function EntryReviewButtons({ e, onReview, busy }: { e: { id: string; review?: string | null }; onReview: (ids: string[], a: "approve" | "reject") => void; busy?: boolean }) {
+/**
+ * One entry's review control. Before a decision: ✓ and ✗. After a decision the status badge shows the outcome, so here we
+ * collapse to an "Edit" button; clicking it brings ✓/✗ back so the approver can change the call.
+ */
+export function EntryReviewButtons({ e, onReview, busy }: { e: { id: string; review?: string | null }; onReview: (ids: string[], a: "approve" | "reject") => Promise<void> | void; busy?: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const act = async (a: "approve" | "reject") => { await onReview([e.id], a); setEditing(false); };
+  if (e.review && !editing) {
+    return (
+      <button type="button" disabled={busy} onClick={() => setEditing(true)} title="Change this decision" aria-label="Change this decision"
+        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--line)] px-2.5 text-[12.5px] font-semibold text-[var(--muted)] transition hover:border-[var(--brand-2)] hover:text-[var(--text)]">
+        <Pencil className="size-3.5" />Edit
+      </button>
+    );
+  }
   return (
     <span className="inline-flex gap-1">
-      <button type="button" disabled={busy || e.review === "approved"} onClick={() => onReview([e.id], "approve")} title="Approve this entry" aria-label="Approve this entry"
+      <button type="button" disabled={busy} onClick={() => act("approve")} title="Approve this entry" aria-label="Approve this entry"
         className={cx("grid size-8 place-items-center rounded-lg border transition disabled:cursor-default",
           e.review === "approved" ? "border-[#22a06b] bg-[#22a06b] text-white" : "border-[var(--line)] text-[#17663f] hover:border-[#22a06b] hover:bg-[#e7f6ee] dark:text-[#7ee2b0] dark:hover:bg-[#17663f]/25")}>
         <Check className="size-4" />
       </button>
-      <button type="button" disabled={busy} onClick={() => onReview([e.id], "reject")} title="Reject this entry" aria-label="Reject this entry"
+      <button type="button" disabled={busy} onClick={() => act("reject")} title="Reject this entry" aria-label="Reject this entry"
         className={cx("grid size-8 place-items-center rounded-lg border transition",
           e.review === "rejected" ? "border-[#d4483b] bg-[#d4483b] text-white" : "border-[var(--line)] text-[#b42318] hover:border-[#d4483b] hover:bg-[#fdecea] dark:text-[#ffb4ab] dark:hover:bg-[#b42318]/25")}>
         <X className="size-4" />
