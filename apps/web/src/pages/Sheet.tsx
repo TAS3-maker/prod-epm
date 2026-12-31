@@ -245,7 +245,7 @@ function DaySheet() {
             <div className="flex items-center gap-1.5">
               <button onClick={() => go(-1)} aria-label="Previous day" className="grid size-8 place-items-center rounded-lg text-white/70 ring-1 ring-white/15 transition hover:bg-white/10 hover:text-white"><ChevronLeft className="size-4" /></button>
               <button onClick={() => go(1)} disabled={date >= today} aria-label="Next day" className="grid size-8 place-items-center rounded-lg text-white/70 ring-1 ring-white/15 transition hover:bg-white/10 hover:text-white disabled:opacity-40"><ChevronRight className="size-4" /></button>
-              <Input type="date" value={date} max={today} onChange={(e) => e.target.value && setParams({ date: e.target.value })} className="h-8 w-[150px] text-[13px]" aria-label="Pick a day" />
+              <Input type="date" value={date} max={today} onChange={(e) => e.target.value && setParams({ date: e.target.value })} className="h-8 w-[150px] text-[13px] text-[var(--text)] [color-scheme:light]" aria-label="Pick a day" />
               {date !== today && <button onClick={() => setParams({ date: today })} className="rounded-lg px-2.5 py-1 text-[13px] font-semibold text-white/80 transition hover:bg-white/10 hover:text-white">Today</button>}
             </div>
             <h2 className="mt-3 font-display text-[clamp(20px,2.4vw,26px)] font-bold leading-tight tracking-[-0.02em]">{dayName}<span className="font-semibold text-white/55">, {dayDate}</span></h2>
@@ -255,12 +255,15 @@ function DaySheet() {
               <span className="text-white/30">·</span>
               <span>{d.expected.reason}{d.expected.reason.startsWith("WFH") ? "" : d.expected.minutes ? " · from office" : ""}</span>
             </p>
-            {/* Hours left on the project being logged right now — shown here in the bar, only for a capped project. */}
+            {/* Hours left on the project being logged right now, shown here in the bar. Capped projects get a bar; uncapped say so. */}
             {(() => {
               const er = editing[0];
-              const pj = er && projects.find((x) => x.id === er.projectId);
-              const rem = pj?.remaining;
-              if (!rem || rem.projectCap == null) return null;
+              const pj = er && allProjects.find((x) => x.id === er.projectId);
+              if (!pj || pj.id === np.projectId) return null;
+              const rem = pj.remaining;
+              if (!rem || rem.projectCap == null) return (
+                <div className="mt-3 max-w-sm rounded-xl border border-white/10 bg-white/[.04] px-3 py-2 text-[12.5px]"><span className="truncate font-semibold">{pj.name}</span><span className="ml-2 text-white/50">· no hour cap</span></div>
+              );
               const pct = Math.min(100, (rem.projectUsed / Math.max(1, rem.projectCap)) * 100);
               return (
                 <div className="mt-3 max-w-sm rounded-xl border border-white/10 bg-white/[.04] px-3 py-2">
@@ -293,7 +296,7 @@ function DaySheet() {
             const dot = w.status === "approved" ? "bg-[#34d399]" : w.status === "submitted" ? "bg-[#b25cff]" : w.status === "rejected" ? "bg-[#fb923c]" : w.status === "draft" ? "bg-[#fbbf24]" : "";
             return (
               <button key={w.date} onClick={() => setParams({ date: w.date })} disabled={w.date > today}
-                className={cx("rounded-xl px-2.5 py-2 text-left transition disabled:opacity-35", on ? "bg-white/[.12] ring-2 ring-[#b25cff]/70" : "ring-1 ring-white/10 hover:bg-white/[.05] hover:ring-white/25")}>
+                className={cx("rounded-xl px-2.5 py-2 text-left transition disabled:opacity-35", on ? "bg-[#b25cff]/20 ring-1 ring-[#b25cff]" : "bg-white/[.06] ring-1 ring-white/10 hover:bg-white/[.1] hover:ring-white/20")}>
                 <div className="flex items-center justify-between text-[11.5px] font-semibold text-white/55">
                   <span className={cx(on && "text-white")}>{new Date(`${w.date}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" })} {new Date(`${w.date}T00:00:00Z`).getUTCDate()}</span>
                   {dot ? <i className={cx("size-1.5 rounded-full", dot)} /> : isToday ? <span className="text-[10px] font-bold uppercase text-[#c4b5fd]">Today</span> : null}
@@ -484,12 +487,7 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
         </div>
       </div>
 
-      {/* 3 — what you did (the narration your TL reads) */}
-      <label className="block"><Label icon={<FileText />} required>What you did</Label>
-        <Textarea rows={5} placeholder="What you did, e.g. built the checkout validation and fixed two layout bugs" value={r.description} disabled={locked} onChange={(e) => set({ description: e.target.value })} className="min-h-[130px]" />
-      </label>
-
-      {/* 4 — optional details: a specific task, and tracking for marketplace work */}
+      {/* 3 — optional details: a specific task, and tracking for marketplace work */}
       <div className="min-w-0"><Label icon={<ListChecks />}>Task <span className="font-normal text-[var(--muted)]">· optional</span></Label>
         <Combobox aria-label="Task" value={r.taskId} disabled={locked || !p?.tasks?.length} searchPlaceholder="Search tasks"
           placeholder={p?.tasks?.length ? "No particular task" : "This project has no open tasks"} onChange={(v) => set({ taskId: v })}
@@ -509,6 +507,11 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
           {r.offline && <p className="text-[12.5px] text-[var(--muted)]">Logged earlier as not tracked{r.offlineReason.trim() ? `: ${r.offlineReason.trim()}` : ""}. Pick a tracking ID to change it.</p>}
         </div>
       )}
+
+      {/* 4 — what you did (the narration your TL reads) */}
+      <label className="block"><Label icon={<FileText />} required>What you did</Label>
+        <Textarea rows={5} placeholder="What you did, e.g. built the checkout validation and fixed two layout bugs" value={r.description} disabled={locked} onChange={(e) => set({ description: e.target.value })} className="min-h-[130px]" />
+      </label>
     </div>
   );
 }
