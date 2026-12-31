@@ -7,7 +7,7 @@ import { Ring } from "../components/magic";
 import { formatMinutes } from "@eszy/shared";
 import { get, post, put, qs } from "../lib/api";
 import { useSession } from "../lib/session";
-import { Choose, Combobox, Stat, Button, Card, CapBar, ErrorNote, HoursInput, Input, PageHeader, Pill, Spinner, Table, Tabs, Textarea, cx, fmtDate, fmtDateTime, hrs, plainText, useRange, DateRange, useToast, RichText } from "../components/ui";
+import { Choose, Combobox, Stat, Button, Card, ErrorNote, HoursInput, Input, PageHeader, Pill, Spinner, Table, Tabs, Textarea, cx, fmtDate, fmtDateTime, hrs, plainText, useRange, DateRange, useToast, RichText } from "../components/ui";
 import { EntriesTable } from "./EmployeeDetail";
 import { CATS } from "../components/Charts";
 
@@ -255,6 +255,21 @@ function DaySheet() {
               <span className="text-white/30">·</span>
               <span>{d.expected.reason}{d.expected.reason.startsWith("WFH") ? "" : d.expected.minutes ? " · from office" : ""}</span>
             </p>
+            {/* Hours left on the project being logged right now — shown here in the bar, only for a capped project. */}
+            {(() => {
+              const er = editing[0];
+              const pj = er && projects.find((x) => x.id === er.projectId);
+              const rem = pj?.remaining;
+              if (!rem || rem.projectCap == null) return null;
+              const pct = Math.min(100, (rem.projectUsed / Math.max(1, rem.projectCap)) * 100);
+              return (
+                <div className="mt-3 max-w-sm rounded-xl border border-white/10 bg-white/[.04] px-3 py-2">
+                  <div className="flex items-center justify-between gap-3 text-[12.5px]"><span className="truncate font-semibold">{pj.name}</span><span className="shrink-0 tabnum text-white/80">{formatMinutes(Math.max(0, rem.projectLeft))} left</span></div>
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10"><div className={cx("h-full rounded-full", pct >= 100 ? "bg-[#fb7185]" : "bg-[#b25cff]")} style={{ width: `${pct}%` }} /></div>
+                  {rem.periodCap != null && <div className="mt-1 text-[11.5px] text-white/50">{formatMinutes(Math.max(0, rem.periodLeft))} left this period</div>}
+                </div>
+              );
+            })()}
           </div>
           <div className="flex items-center gap-5 rounded-2xl border border-white/10 bg-white/[.04] p-4 backdrop-blur">
             <Ring value={total} max={expected || 1} size={100} stroke={10} tone={tone}>
@@ -443,9 +458,6 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
           placeholder={projects.length ? "Pick a project" : r.kind === "internal" ? "You're not on any internal project" : "You're not on any client project"}
           onChange={(v) => { if (!v) return; const t = projects.find((x) => x.id === v)?.trackers ?? []; set({ projectId: v, taskId: null, category: null, activityTypeId: null, offline: false, offlineReason: "", trackerId: t.length === 1 ? t[0].id : null, source: "eszy" }); }}
           options={projects.map((x) => ({ value: x.id, label: x.name, sub: x.clientName ?? x.client_name ?? undefined }))} />
-        {/* Hours left on the chosen project only — shown here instead of a list of every capped project. */}
-        {p?.remaining?.projectCap != null && <div className="mt-2.5"><CapBar used={p.remaining.projectUsed} cap={p.remaining.projectCap} label={`${formatMinutes(Math.max(0, p.remaining.projectLeft))} left on this project`} /></div>}
-        {p?.remaining?.periodCap != null && <div className="mt-2"><CapBar used={p.remaining.periodUsed} cap={p.remaining.periodCap} label={`${formatMinutes(Math.max(0, p.remaining.periodLeft))} left this period`} /></div>}
       </div>
 
       {/* 2 — how long + what kind of work, the two things every entry needs */}
