@@ -262,7 +262,10 @@ function DaySheet() {
               if (!pj || pj.id === np.projectId) return null;
               const rem = pj.remaining;
               if (!rem || rem.projectCap == null) return (
-                <div className="mt-3 max-w-sm rounded-xl border border-white/10 bg-white/[.04] px-3 py-2 text-[12.5px]"><span className="truncate font-semibold">{pj.name}</span><span className="ml-2 text-white/50">· no hour cap</span></div>
+                <div className="mt-3 flex max-w-sm items-center gap-2 rounded-xl border border-white/10 bg-white/[.04] px-3 py-2 text-[12.5px]">
+                  <span className="min-w-0 flex-1 truncate font-semibold">{pj.name}</span>
+                  <span className="shrink-0 text-white/50">no hour cap</span>
+                </div>
               );
               const pct = Math.min(100, (rem.projectUsed / Math.max(1, rem.projectCap)) * 100);
               return (
