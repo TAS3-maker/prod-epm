@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, raw } from "express";
 import { z } from "zod";
 import { leaveRequestSchema, sheetSaveSchema, wfhRequestSchema, formatMinutes } from "../../../../packages/shared/src/index.ts";
 import { can, h, userId } from "../lib/context.ts";
@@ -389,7 +389,9 @@ const scopeSql = `($1 = 'mine' AND r.user_id = $2) OR ($1 = 'team' AND (coalesce
 timeRouter.get("/leave/requests", h(async (req, db) => {
   const q = z.object({ scope: z.enum(["mine", "team", "all"]).default("mine"), status: z.string().optional() }).parse(req.query);
   return (await db.query(
-    `SELECT r.*, u.name AS user_name, lt.name AS leave_type, d.name AS decided_by_name FROM leave_requests r JOIN users u ON u.id = r.user_id
+    `SELECT r.*, u.name AS user_name, lt.name AS leave_type, d.name AS decided_by_name,
+       (SELECT coalesce(json_agg(json_build_object('id', lf.id, 'name', lf.name) ORDER BY lf.created_at), '[]'::json) FROM leave_request_files lf WHERE lf.leave_request_id = r.id) AS files
+     FROM leave_requests r JOIN users u ON u.id = r.user_id
      JOIN leave_types lt ON lt.id = r.leave_type_id LEFT JOIN teams t ON t.id = u.team_id LEFT JOIN users d ON d.id = r.decided_by
      WHERE (${scopeSql}) AND ($4::text IS NULL OR r.status = $4) ORDER BY r.start_date DESC LIMIT 300`,
     [q.scope, userId(req), can(req, "leave.manage"), q.status ?? null],
@@ -457,6 +459,32 @@ timeRouter.post("/leave/requests", requirePerm("leave.request"), h(async (req, d
   await notify(db, [lead], { kind: "leave.requested", title: `${req.user!.name} asked for ${calc.days} day(s) of ${type.name}${unpaid ? ` (${unpaid} unpaid)` : ""}`, link: "/leave?tab=team" });
   await fireAlerts(db, "leave.requested", { key: r.id, title: `${req.user!.name} asked for leave from ${b.startDate}`, link: "/leave?tab=team", ownerIds: [lead] });
   return r;
+}));
+
+const MAX_LEAVE_FILE = 10 * 1024 * 1024;
+// Attach a document or image to your own leave request (e.g. a medical certificate). Bytes come as application/octet-stream; name and real type are in the query.
+timeRouter.post("/leave/requests/:id/files", requirePerm("leave.request"), raw({ type: "application/octet-stream", limit: MAX_LEAVE_FILE }), h(async (req, db) => {
+  const id = uuid.parse(req.params.id);
+  const r = (await db.query("SELECT user_id FROM leave_requests WHERE id = $1", [id])).rows[0];
+  if (!r) throw notFound("Leave request not found");
+  if (r.user_id !== userId(req)) throw forbidden("You can only attach files to your own leave request");
+  const name = z.string().trim().min(1).max(200).parse(req.query.name);
+  const body = req.body as Buffer;
+  if (!Buffer.isBuffer(body) || !body.length) throw badRequest("The file is empty");
+  const type = String(req.query.type || "application/octet-stream").slice(0, 120);
+  const f = (await db.query(
+    "INSERT INTO leave_request_files (tenant_id, leave_request_id, name, content_type, size_bytes, data, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, name, content_type, size_bytes, created_at",
+    [req.tenant!.id, id, name, type, body.length, body, userId(req)])).rows[0];
+  return f;
+}));
+// Download a leave attachment — the owner, or anyone who can approve/manage leave.
+timeRouter.get("/leave-files/:id/download", h(async (req, db, res) => {
+  const f = (await db.query("SELECT lf.*, r.user_id AS owner FROM leave_request_files lf JOIN leave_requests r ON r.id = lf.leave_request_id WHERE lf.id = $1", [uuid.parse(req.params.id)])).rows[0];
+  if (!f) throw notFound();
+  if (f.owner !== userId(req) && !can(req, "leave.approve_team") && !can(req, "leave.manage")) throw forbidden();
+  res.setHeader("Content-Type", f.content_type || "application/octet-stream");
+  res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`);
+  res.send(f.data);
 }));
 
 async function assertLeaveApprover(req: any, db: any, ownerId: string) {

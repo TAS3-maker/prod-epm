@@ -2,13 +2,13 @@ import { useState } from "react";
 import { DeactivatedTag } from "../components/Deactivated";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, Home, Plus, Trash2 } from "lucide-react";
+import { CalendarPlus, Home, Paperclip, Plus, Trash2, Upload } from "lucide-react";
 import { formatMinutes } from "@eszy/shared";
-import { del, get, post, qs } from "../lib/api";
+import { api, del, download, get, post, qs } from "../lib/api";
 import { useSession } from "../lib/session";
 import { EMPLOYMENT, useAction } from "../lib/hooks";
 import {
-  Button, Card, Checkbox, DataTable, ErrorNote, Field, HoursInput, Input, Modal, PageHeader, Pill, Segmented, Select, Spinner, Stat, StatGrid, Tabs, Textarea, fmtDate, fmtDateTime, hrs, useView, type Column,
+  Button, Card, Checkbox, DataTable, ErrorNote, Field, HoursInput, Input, Modal, PageHeader, Pill, Segmented, Select, Spinner, Stat, StatGrid, Tabs, Textarea, cx, fmtDate, fmtDateTime, hrs, useView, type Column,
 } from "../components/ui";
 import { partLabel } from "./EmployeeDetail";
 
@@ -39,6 +39,7 @@ export function Leave() {
     { key: "t", header: "Type", cell: (r) => <>{r.leave_type}<div className="text-[12.5px] text-[var(--muted)]">{partLabel(r)}</div></>, sort: (r) => r.leave_type, text: (r) => `${r.leave_type} ${partLabel(r)}` },
     { key: "n", header: "Days", cell: (r) => <>{Number(r.days)}{Number(r.unpaid_days) > 0 && <div className="text-[12px] text-[#9c3a19]">{Number(r.unpaid_days)} unpaid</div>}{Number(r.sandwich_days) > 0 && <div className="text-[12px] text-[var(--muted)]">incl. {Number(r.sandwich_days)} sandwich</div>}</>, sort: (r) => Number(r.days), align: "right" },
     { key: "r", header: "Reason", cell: (r) => <span className="line-clamp-2 max-w-[32ch] text-[13px]">{r.reason || "—"}</span>, text: (r) => r.reason },
+    { key: "f", header: "File", cell: (r) => (r.files?.length ?? 0) > 0 ? <div className="grid gap-0.5">{r.files.map((af: any) => <button key={af.id} type="button" onClick={() => download(`/leave-files/${af.id}/download`, af.name)} className="inline-flex max-w-[16ch] items-center gap-1 truncate text-[12.5px] font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]"><Paperclip className="size-3 shrink-0" /><span className="truncate">{af.name}</span></button>)}</div> : <span className="text-[var(--muted)]">—</span> },
     { key: "c", header: "Asked", cell: (r) => <span className="text-[13px]">{fmtDateTime(r.created_at)}</span>, sort: (r) => r.created_at },
     { key: "s", header: "Status", cell: (r) => <Pill status={r.status} />, sort: (r) => r.status, text: (r) => r.status },
     { key: "dc", header: "Decided", cell: (r) => decidedText(r) ? <span className="text-[13px]">{r.status === "approved" ? "Approved" : "Rejected"} by {r.decided_by_name ?? "—"}<div className="text-[12px] text-[var(--muted)]">{fmtDateTime(r.decided_at)}</div></span> : <span className="text-[13px] text-[var(--muted)]">—</span>, sort: (r) => r.decided_at ?? "", text: (r) => r.decided_by_name ?? "" },
@@ -135,6 +136,7 @@ function LeaveCards({ rows, loading, scope, canManage, decide }: { rows?: any[];
           {r.reason && <p className="mt-2 text-[13px]">{r.reason}</p>}
           <div className="mt-2 text-[12px] text-[var(--muted)]">Asked {fmtDateTime(r.created_at)}</div>
           {decidedText(r) && <div className="mt-0.5 text-[12px] text-[var(--muted)]">{decidedText(r)}</div>}
+          {(r.files?.length ?? 0) > 0 && <div className="mt-1.5 flex flex-wrap gap-2">{r.files.map((af: any) => <button key={af.id} type="button" onClick={() => download(`/leave-files/${af.id}/download`, af.name)} className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]"><Paperclip className="size-3" />{af.name}</button>)}</div>}
           <div className="mt-3 flex justify-end gap-2 empty:mt-0">
             {scope !== "mine" && r.status === "pending" && <><Button size="sm" variant="ghost" onClick={() => decide("leave", r.id, "reject", "Declined")}>Decline</Button><Button size="sm" onClick={() => decide("leave", r.id, "approve", "Leave approved")}>Approve</Button></>}
             {(scope === "mine" || canManage) && ["pending", "approved"].includes(r.status) && <Button size="sm" variant="ghost" onClick={() => decide("leave", r.id, "cancel", "Cancelled")}>Cancel</Button>}
@@ -177,16 +179,23 @@ function WfhCards({ rows, loading, scope, decide }: { rows?: any[]; loading: boo
 function RequestModal({ kind, onClose, types, onDone, dailyMinutes }: { kind: "leave" | "wfh" | null; onClose: () => void; types: any[]; onDone: () => void; dailyMinutes: number }) {
   const [mode, setMode] = useState<"full" | "multiple" | "half" | "short">("full");
   const [f, setF] = useState({ leaveTypeId: "", startDate: "", endDate: "", half: "first_half", shortMinutes: 120 as number | null, reason: "", date: "", wfhKind: "full", wfhMinutes: 120 as number | null });
+  const [file, setFile] = useState<File | null>(null);
   const act = useAction();
   const active = types.filter((t) => t.active);
   const submit = async () => {
     const leaveTypeId = f.leaveTypeId || active[0]?.id;
-    const ok = kind === "leave"
-      ? await act.run(() => post("/leave/requests", {
+    const ok = await act.run(async () => {
+      if (kind === "leave") {
+        const r = await post<any>("/leave/requests", {
           leaveTypeId, startDate: f.startDate, endDate: mode === "multiple" ? f.endDate || f.startDate : f.startDate, reason: f.reason,
           part: mode === "half" ? f.half : mode === "short" ? "short" : "full", shortMinutes: mode === "short" ? f.shortMinutes : null,
-        }), "Leave request sent")
-      : await act.run(() => post("/wfh", { date: f.date, kind: f.wfhKind, minutes: f.wfhKind === "hours" ? f.wfhMinutes : null, reason: f.reason }), "WFH request sent");
+        });
+        if (file && r?.id) await api(`/leave/requests/${r.id}/files?name=${encodeURIComponent(file.name)}&type=${encodeURIComponent(file.type || "application/octet-stream")}`, { method: "POST", form: new Blob([file], { type: "application/octet-stream" }) });
+      } else {
+        await post("/wfh", { date: f.date, kind: f.wfhKind, minutes: f.wfhKind === "hours" ? f.wfhMinutes : null, reason: f.reason });
+      }
+      return true;
+    }, kind === "leave" ? "Leave request sent" : "WFH request sent");
     if (ok) onDone();
   };
   const ready = !!f.reason.trim() && (kind === "leave" ? !!f.startDate && (mode !== "multiple" || !!f.endDate) && (mode !== "short" || !!f.shortMinutes) : !!f.date);
@@ -202,13 +211,29 @@ function RequestModal({ kind, onClose, types, onDone, dailyMinutes }: { kind: "l
                 : mode === "half" ? `Half the day off — you'll still log about ${formatMinutes(Math.round(dailyMinutes / 2))} on your timesheet that day.`
                   : `Just a few hours off — you'll still log ${formatMinutes(Math.max(0, dailyMinutes - (f.shortMinutes ?? 0)))} on your timesheet that day (a ${formatMinutes(dailyMinutes)} day minus your hours off).`
             }</p>
-            <Field label="Leave type"><Select value={f.leaveTypeId || active[0]?.id || ""} onChange={(e) => setF({ ...f, leaveTypeId: e.target.value })}>{active.map((t) => <option key={t.id} value={t.id}>{t.name}{t.paid ? "" : " (unpaid)"}</option>)}</Select></Field>
+            <Field label="Leave type">
+              <div className="flex flex-wrap gap-1.5">
+                {active.map((t) => {
+                  const on = (f.leaveTypeId || active[0]?.id) === t.id;
+                  return <button key={t.id} type="button" onClick={() => setF({ ...f, leaveTypeId: t.id })} aria-pressed={on}
+                    className={cx("rounded-lg border px-3 py-1.5 text-[13px] font-semibold transition", on ? "border-transparent bg-brand-gradient text-white" : "border-[var(--line)] text-[var(--muted)] hover:border-[var(--brand-2)]/60 hover:text-[var(--text)]")}>{t.name}{t.paid ? "" : " (unpaid)"}</button>;
+                })}
+              </div>
+            </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label={mode === "multiple" ? "From" : "Date"}><Input type="date" value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} /></Field>
               {mode === "multiple" && <Field label="To"><Input type="date" value={f.endDate} min={f.startDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></Field>}
               {mode === "half" && <Field label="Which half"><Select value={f.half} onChange={(e) => setF({ ...f, half: e.target.value })}><option value="first_half">Morning (first half)</option><option value="second_half">Afternoon (second half)</option></Select></Field>}
               {mode === "short" && <Field label="Hours off" hint={`Counted as part of a ${formatMinutes(dailyMinutes)} day`}><HoursInput value={f.shortMinutes} onChange={(m) => setF({ ...f, shortMinutes: m })} /></Field>}
             </div>
+            <Field label="Attachment" hint="Optional — a document or image, e.g. a medical certificate">
+              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-[var(--line)] px-3 py-2.5 text-[13px] text-[var(--muted)] transition hover:border-[var(--brand-2)]/60 hover:text-[var(--text)]">
+                {file ? <Paperclip className="size-4 shrink-0 text-[var(--brand)]" /> : <Upload className="size-4 shrink-0" />}
+                <span className="min-w-0 flex-1 truncate">{file ? file.name : "Choose a document or image"}</span>
+                {file && <button type="button" onClick={(e) => { e.preventDefault(); setFile(null); }} className="shrink-0 text-[var(--muted)] hover:text-[#b4441f]"><Trash2 className="size-4" /></button>}
+                <input type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" hidden onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+              </label>
+            </Field>
           </>
         ) : (
           <>
