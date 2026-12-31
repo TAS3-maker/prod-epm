@@ -12,7 +12,7 @@ import { BarChart, CATS, RankList, SplitBar } from "../components/Charts";
 import { Person } from "../components/Avatar";
 import { DeactivatedTag } from "../components/Deactivated";
 import {
-  AddFilter, Button, Card, ListSkeleton, Skeleton, Combobox, DataTable, DateRange, Pager, ErrorNote, cx, Pill, SearchInput, Segmented, Select, Spinner, Stat, StatGrid, fmtDate, hrs, useRange,
+  AddFilter, Button, Card, ListSkeleton, Skeleton, Combobox, MultiSelect, DataTable, DateRange, Pager, ErrorNote, cx, Pill, SearchInput, Segmented, Select, Spinner, Stat, StatGrid, fmtDate, hrs, useRange,
 } from "../components/ui";
 
 // ------------------------------------------------------------------------------------------------ timesheets manager
@@ -22,6 +22,8 @@ const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "activityTypeId", label: "Work type" }, { key: "status", label: "Sheet status" }, { key: "category", label: "Kind of work" },
   { key: "managerId", label: "Reporting manager" }, { key: "offline", label: "Tracking" }, { key: "invoiceState", label: "Invoice" },
 ];
+// These filters let you pick several values at once; the rest (team, department, reporting manager, tracking) stay single.
+const MULTI: FilterKey[] = ["clientId", "projectId", "activityTypeId", "status", "category", "invoiceState"];
 const INVOICE_STATE_OPTS = [{ value: "invoiced", label: "Invoiced" }, { value: "not_invoiced", label: "Not invoiced yet" }, { value: "refunded", label: "Refunded" }, { value: "cancelled", label: "Invoice cancelled" }];
 const STATUS_OPTS = [{ value: "approved", label: "Approved" }, { value: "submitted", label: "Waiting for approval" }, { value: "rejected", label: "Sent back" }, { value: "draft", label: "Draft (not submitted)" }];
 
@@ -32,7 +34,7 @@ export function TimesheetManager() {
   const [search, setSearch] = useState("");
   const q2 = useDeferredValue(search.trim());
   const [userId, setUserId] = useState<string | null>(null);
-  const [f, setF] = useState<Partial<Record<FilterKey, string | null>>>({});
+  const [f, setF] = useState<Partial<Record<FilterKey, string | string[] | null>>>({});
   const [shown, setShown] = useState<FilterKey[]>([]);
   const [view, setView] = useState<"sheets" | "analytics">("sheets");
   // Employees only by default, matching Expected hours and Unfilled sheets; Everyone adds TLs, PMs and the rest.
@@ -48,7 +50,10 @@ export function TimesheetManager() {
   const act = useAction();
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(25);
-  const params = { from: range.from, to: range.to, userId, search: q2 || undefined, who: who === "everyone" ? "everyone" : undefined, ...f };
+  // Multi-select filters come through as arrays; send them comma-joined, dropping any that are empty.
+  const fParams: Record<string, string> = {};
+  for (const [k, v] of Object.entries(f)) { const s = Array.isArray(v) ? v.join(",") : (v ?? ""); if (s) fParams[k] = s; }
+  const params = { from: range.from, to: range.to, userId, search: q2 || undefined, who: who === "everyone" ? "everyone" : undefined, ...fParams };
   useEffect(() => setPage(0), [JSON.stringify(params)]); // eslint-disable-line react-hooks/exhaustive-deps
   const q = useQuery({ queryKey: ["rep-master", params, page, size, view], queryFn: () => get(`/reporting/entries${qs({ ...params, page, size, group: view === "sheets" ? "day" : undefined })}`), placeholderData: (prev: any) => prev });
   // While new filters or dates load, the old numbers would still be on screen: show skeletons instead. Turning a page
@@ -66,10 +71,11 @@ export function TimesheetManager() {
     activityTypeId: opts(acts.data), status: STATUS_OPTS, category: CATS.map((c) => ({ value: c.key, label: c.label })), managerId: managers,
     offline: [{ value: "1", label: "Offline (not tracked)" }, { value: "0", label: "Tracked" }], invoiceState: INVOICE_STATE_OPTS,
   }[k]);
-  const setFilter = (k: FilterKey, v: string | null) => setF((x) => ({ ...x, [k]: v }));
+  const setFilter = (k: FilterKey, v: string | string[] | null) => setF((x) => ({ ...x, [k]: v }));
   const removeFilter = (k: FilterKey) => { setShown((s) => s.filter((x) => x !== k)); setF((x) => { const n = { ...x }; delete n[k]; return n; }); };
   const reset = () => { setF({}); setShown([]); setUserId(null); setSearch(""); };
-  const anyFilter = !!(userId || search || Object.values(f).some(Boolean));
+  const has = (v: unknown) => (Array.isArray(v) ? v.length > 0 : !!v);
+  const anyFilter = !!(userId || search || Object.values(f).some(has));
   const decideMany = async (ids: string[], action: "approve" | "reject", note = "") => {
     if (await act.run(() => post("/approvals/sheets/bulk", { ids, action, note }), action === "approve" ? `${ids.length} sheet(s) approved` : `${ids.length} sheet(s) sent back`)) {
       ["rep-master", "approvals", "approvals-count", "dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
@@ -105,9 +111,11 @@ export function TimesheetManager() {
       {shown.length > 0 && (
         <div className="mb-4 flex flex-wrap gap-2">
           {shown.map((k) => (
-            <div key={k} className={cx("flex items-center gap-1 rounded-xl border p-1 pl-3", f[k] ? "border-[var(--brand-2)]/50 bg-[var(--brand-soft)]" : "border-[var(--line)] bg-[var(--card)]")}>
+            <div key={k} className={cx("flex items-center gap-1 rounded-xl border p-1 pl-3", has(f[k]) ? "border-[var(--brand-2)]/50 bg-[var(--brand-soft)]" : "border-[var(--line)] bg-[var(--card)]")}>
               <span className="text-[12.5px] font-semibold text-[var(--muted)]">{FILTERS.find((x) => x.key === k)!.label}</span>
-              <div className="w-52"><Combobox value={f[k] ?? null} onChange={(v) => setFilter(k, v)} options={optionsFor(k)} placeholder="Any" clearable={false} /></div>
+              {MULTI.includes(k)
+                ? <div className="w-60"><MultiSelect value={(f[k] as string[]) ?? []} onChange={(v) => setFilter(k, v)} options={optionsFor(k)!} placeholder="Any" /></div>
+                : <div className="w-52"><Combobox value={(f[k] as string) ?? null} onChange={(v) => setFilter(k, v)} options={optionsFor(k)} placeholder="Any" clearable={false} /></div>}
               <button aria-label={`Remove ${k} filter`} onClick={() => removeFilter(k)} className="grid size-8 place-items-center rounded-lg text-[var(--muted)] hover:bg-black/5"><X className="size-4" /></button>
             </div>
           ))}
@@ -125,8 +133,8 @@ export function TimesheetManager() {
             <Stat icon={false} label="Sent back hours" value={hrs(sum((s) => s.status === "rejected"))} tone={sum((s) => s.status === "rejected") ? "late" : undefined} info="Sheets the approver sent back to be fixed." />
             <Stat icon={false} label="Unfilled sheets" value={st?.unfilled_sheets ?? 0} tone={st?.unfilled_sheets ? "late" : "paid"} info="Working days with no sheet submitted." sub={st?.unfilled_minutes ? `${hrs(st.unfilled_minutes)} missing` : undefined} />
             <Stat icon={false} label="Leave hours" value={hrs(st?.leave ?? 0)} info="Approved leave, as working hours." />
-            <Stat icon={false} label="Refunded hours" value={hrs(sum(() => true, "refunded"))} tone={sum(() => true, "refunded") ? "late" : undefined} info="Hours on invoices that were refunded to the client." onClick={() => { setShown((x) => x.includes("invoiceState") ? x : [...x, "invoiceState"]); setFilter("invoiceState", "refunded"); }} active={f.invoiceState === "refunded"} />
-            <Stat icon={false} label="Cancelled hours" value={hrs(sum(() => true, "cancelled"))} tone={sum(() => true, "cancelled") ? "amber" : undefined} info="Hours that were on an invoice that was cancelled and haven't been billed again yet." onClick={() => { setShown((x) => x.includes("invoiceState") ? x : [...x, "invoiceState"]); setFilter("invoiceState", "cancelled"); }} active={f.invoiceState === "cancelled"} />
+            <Stat icon={false} label="Refunded hours" value={hrs(sum(() => true, "refunded"))} tone={sum(() => true, "refunded") ? "late" : undefined} info="Hours on invoices that were refunded to the client." onClick={() => { setShown((x) => x.includes("invoiceState") ? x : [...x, "invoiceState"]); setFilter("invoiceState", ["refunded"]); }} active={(f.invoiceState as string[] | undefined)?.includes("refunded")} />
+            <Stat icon={false} label="Cancelled hours" value={hrs(sum(() => true, "cancelled"))} tone={sum(() => true, "cancelled") ? "amber" : undefined} info="Hours that were on an invoice that was cancelled and haven't been billed again yet." onClick={() => { setShown((x) => x.includes("invoiceState") ? x : [...x, "invoiceState"]); setFilter("invoiceState", ["cancelled"]); }} active={(f.invoiceState as string[] | undefined)?.includes("cancelled")} />
             <Stat icon={false} label="Utilization" value={pct(utilization)} tone={utilization == null ? undefined : utilization >= 75 ? "paid" : utilization >= 50 ? "amber" : "late"} info="Approved billable + in-house hours (including tags like Product-Lab) ÷ actual hours, like the old EPM." />
           </div>
           <ErrorNote error={act.err} />

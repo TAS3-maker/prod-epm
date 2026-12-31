@@ -16,10 +16,11 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 const filters = z.object({
   from: date.optional(), to: date.optional(), teamId: uuid.optional(), departmentId: uuid.optional(), userId: uuid.optional(), managerId: uuid.optional(),
-  projectId: uuid.optional(), clientId: uuid.optional(), status: z.enum(["approved", "submitted", "draft", "rejected"]).optional(),
-  activityTypeId: uuid.optional(), category: z.enum(["billable", "inhouse", "no_work"]).optional(), search: z.string().optional(),
+  // These filters accept several values at once (comma-separated), matched with ANY(...).
+  projectId: z.string().optional(), clientId: z.string().optional(), status: z.string().optional(),
+  activityTypeId: z.string().optional(), category: z.string().optional(), search: z.string().optional(),
   offline: z.enum(["1", "0"]).optional(), includeInactive: z.enum(["1"]).optional(),
-  invoiceState: z.enum(["refunded", "cancelled", "invoiced", "not_invoiced"]).optional(),
+  invoiceState: z.string().optional(),
   page: z.coerce.number().int().min(0).optional(), size: z.coerce.number().int().min(10).max(500).optional(),
   group: z.enum(["day"]).optional(),
   // Timesheet lists count plain employees' sheets by default (the people with expected hours); "everyone" adds TLs, PMs and others.
@@ -119,17 +120,19 @@ reportingRouter.get("/reporting/entries", h(async (req, db, res) => {
     "e.date BETWEEN $1 AND $2",
     "($3::uuid[] IS NULL OR e.user_id = ANY($3))", "($4::uuid IS NULL OR u.team_id = $4)", "($5::uuid IS NULL OR u.department_id = $5)",
     "($6::uuid IS NULL OR u.id IN (SELECT reports_under($6)) OR u.id = $6)",
-    "($7::uuid IS NULL OR e.project_id = $7)", "($8::uuid IS NULL OR p.client_id = $8)", `($9::text IS NULL OR ${ENTRY_STATUS} = $9)`,
-    "($10::uuid IS NULL OR e.activity_type_id = $10)",
-    "($11::text IS NULL OR (CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END) = $11)",
+    "($7::uuid[] IS NULL OR e.project_id = ANY($7))", "($8::uuid[] IS NULL OR p.client_id = ANY($8))", `($9::text[] IS NULL OR ${ENTRY_STATUS} = ANY($9))`,
+    "($10::uuid[] IS NULL OR e.activity_type_id = ANY($10))",
+    "($11::text[] IS NULL OR (CASE WHEN e.category IS NOT NULL THEN e.category WHEN p.is_internal THEN 'inhouse' ELSE coalesce(a.category, 'billable') END) = ANY($11))",
     "($12::text IS NULL OR e.description ILIKE $12 OR p.name ILIKE $12 OR u.name ILIKE $12 OR c.name ILIKE $12)",
     "($13::boolean IS NULL OR e.offline = $13)",
-    `($14::text IS NULL OR ${INVOICE_STATE} = $14)`,
+    `($14::text[] IS NULL OR ${INVOICE_STATE} = ANY($14))`,
     // Employees only unless "everyone" is picked, or one person is picked by name (then show that person, whatever their role).
     ...(q.who !== "everyone" && !q.userId ? [fillsSheets("u")] : []),
   ].join(" AND ");
-  const args = [from, to, sc.userIds ?? null, sc.teamId ?? null, sc.departmentId ?? null, sc.managerId ?? null, q.projectId ?? null, q.clientId ?? null, q.status ?? null,
-    q.activityTypeId ?? null, q.category ?? null, q.search ? `%${q.search}%` : null, q.offline ? q.offline === "1" : null, q.invoiceState ?? null];
+  // Each of these filters can carry several comma-separated values (multi-select); split them into arrays for ANY(...).
+  const csv = (v?: string) => { const a = (v ?? "").split(",").map((x) => x.trim()).filter(Boolean); return a.length ? a : null; };
+  const args = [from, to, sc.userIds ?? null, sc.teamId ?? null, sc.departmentId ?? null, sc.managerId ?? null, csv(q.projectId), csv(q.clientId), csv(q.status),
+    csv(q.activityTypeId), csv(q.category), q.search ? `%${q.search}%` : null, q.offline ? q.offline === "1" : null, csv(q.invoiceState)];
   // The list is paged on the server so it stays quick however many entries there are; the Excel export takes everything.
   const xlsx = String(req.query.format ?? "") === "xlsx";
   const size = q.size ?? 50, page = q.page ?? 0;
