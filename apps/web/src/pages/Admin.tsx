@@ -51,7 +51,7 @@ const GROUP_LABEL: Record<string, string> = {
   dashboard: "Dashboard", users: "People", roles: "Roles and permissions", teams: "Teams", settings: "Settings", masters: "Masters and onboarding", subscription: "Subscription",
   leads: "Leads", clients: "Clients", projects: "Projects", tasks: "Tasks", time: "Timesheets", leave: "Leave", invoices: "Invoices", payments: "Payments", refunds: "Refunds",
   money: "Amounts and rates", expenses: "Expenses", reports: "Reports", performance: "Performance", import_export: "Import and export", audit: "Change history",
-  assets: "Accessories", events: "Calendar events", standup: "Standups",
+  assets: "Accessories", events: "Calendar events", calendar: "Calendar", standup: "Standups",
 };
 
 export function RolesPage() {

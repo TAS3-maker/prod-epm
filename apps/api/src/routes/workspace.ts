@@ -467,12 +467,13 @@ workspaceRouter.get("/calendar", h(async (req, db) => {
      ORDER BY e.start_date, e.start_time NULLS FIRST`, [q.from, q.to, seeAll, me?.team_id ?? null, me?.department_id ?? null],
   )).rows;
   const holidays = (await db.query("SELECT * FROM holidays WHERE date BETWEEN $1 AND $2 ORDER BY date", [q.from, q.to])).rows;
-  // Leave and WFH: approved ones for everyone (names only), so the team can plan.
+  // Leave and WFH: approved ones. With calendar.leave_all the whole company shows (names only) so the team can plan; otherwise only the person's own.
+  const leaveAll = can(req, "calendar.leave_all");
   const leave = (await db.query(
     `SELECT r.id, r.start_date, r.end_date, r.half_day, u.name AS user_name, lt.name AS type FROM leave_requests r JOIN users u ON u.id = r.user_id JOIN leave_types lt ON lt.id = r.leave_type_id
-     WHERE r.status = 'approved' AND r.start_date <= $2 AND r.end_date >= $1`, [q.from, q.to],
+     WHERE r.status = 'approved' AND r.start_date <= $2 AND r.end_date >= $1 AND ($3 OR r.user_id = $4)`, [q.from, q.to, leaveAll, uid],
   )).rows;
-  const wfh = (await db.query("SELECT r.id, r.date, r.kind, u.name AS user_name FROM wfh_requests r JOIN users u ON u.id = r.user_id WHERE r.status = 'approved' AND r.date BETWEEN $1 AND $2", [q.from, q.to])).rows;
+  const wfh = (await db.query("SELECT r.id, r.date, r.kind, u.name AS user_name FROM wfh_requests r JOIN users u ON u.id = r.user_id WHERE r.status = 'approved' AND r.date BETWEEN $1 AND $2 AND ($3 OR r.user_id = $4)", [q.from, q.to, leaveAll, uid])).rows;
   const birthdays = (await db.query(
     `SELECT id, name, to_char(date_of_birth, 'MM-DD') AS md FROM users WHERE status = 'active' AND date_of_birth IS NOT NULL`,
   )).rows;
