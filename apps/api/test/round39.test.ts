@@ -51,4 +51,24 @@ describe("multi-value reporting filters", () => {
     const r = ok(await api("get", `/reporting/entries?${range}&status=approved`, owner));
     expect(Array.isArray(r.rows)).toBe(true);
   });
+
+  it("accepts comma-separated team / department / reporting-manager lists (uuid[] via ANY + reports_under)", async () => {
+    const a = "11111111-1111-1111-1111-111111111111", b = "22222222-2222-2222-2222-222222222222";
+    const r = ok(await api("get", `/reporting/entries?${range}&teamId=${a},${b}&departmentId=${a},${b}&managerId=${a},${b}`, owner));
+    expect(Array.isArray(r.rows)).toBe(true);
+    // Made-up team/dept/manager ids match nobody.
+    expect(r.rows.length).toBe(0);
+  });
+
+  it("multi team/manager works through the stats engine (utilization) without error", async () => {
+    const a = "11111111-1111-1111-1111-111111111111", b = "22222222-2222-2222-2222-222222222222";
+    const r = ok(await api("get", `/reporting/utilization?${range}&teamId=${a},${b}&managerId=${a},${b}`, owner));
+    expect(r).toBeTruthy();
+  });
+
+  it("tracking filter: picking both offline and tracked is the same as no filter", async () => {
+    const both = ok(await api("get", `/reporting/entries?${range}&offline=1,0`, owner));
+    const none = ok(await api("get", `/reporting/entries?${range}`, owner));
+    expect(both.total).toBe(none.total);
+  });
 });

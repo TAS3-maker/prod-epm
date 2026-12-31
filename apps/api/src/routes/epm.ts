@@ -189,7 +189,7 @@ epmRouter.get("/dashboard/extra", h(async (req, db) => {
   const out: Record<string, unknown> = { me: me ?? null };
   const lead = can(req, "time.approve_team") || can(req, "time.approve_all") || can(req, "reports.view");
   if (lead) {
-    const team = await timesheetStats(db, s, week.start, today, today, can(req, "reports.view") || can(req, "time.approve_all") ? { userIds: req.user!.accountLimited ? req.user!.accountPeople : undefined } : { managerId: uid });
+    const team = await timesheetStats(db, s, week.start, today, today, can(req, "reports.view") || can(req, "time.approve_all") ? { userIds: req.user!.accountLimited ? req.user!.accountPeople : undefined } : { managerIds: [uid] });
     out.teamWeek = {
       people: team.length,
       expected: team.reduce((a, r) => a + r.expected, 0), logged: team.reduce((a, r) => a + r.logged, 0), billable: team.reduce((a, r) => a + r.billable, 0),

@@ -23,7 +23,8 @@ const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "managerId", label: "Reporting manager" }, { key: "offline", label: "Tracking" }, { key: "invoiceState", label: "Invoice" },
 ];
 // These filters let you pick several values at once; the rest (team, department, reporting manager, tracking) stay single.
-const MULTI: FilterKey[] = ["clientId", "projectId", "activityTypeId", "status", "category", "invoiceState"];
+// Every filter is multi-select — the backend matches each with ANY(...).
+const MULTI: FilterKey[] = ["departmentId", "teamId", "clientId", "projectId", "activityTypeId", "status", "category", "managerId", "offline", "invoiceState"];
 const INVOICE_STATE_OPTS = [{ value: "invoiced", label: "Invoiced" }, { value: "not_invoiced", label: "Not invoiced yet" }, { value: "refunded", label: "Refunded" }, { value: "cancelled", label: "Invoice cancelled" }];
 const STATUS_OPTS = [{ value: "approved", label: "Approved" }, { value: "submitted", label: "Waiting for approval" }, { value: "rejected", label: "Sent back" }, { value: "draft", label: "Draft (not submitted)" }];
 

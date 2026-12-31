@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { forwardRef, useImperativeHandle, useRef, useState, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { Bold, Code, Eye, Heading2, Italic, Link2, List, ListOrdered, Pencil, Quote, Strikethrough } from "lucide-react";
 import { useMentionable, useMentionPicker } from "./Mentions";
 
@@ -186,22 +186,16 @@ export const plainText = (s: string | null | undefined) =>
  */
 export function ClampText({ text, lines = 2, className }: { text: string; lines?: 2 | 3 | 4; className?: string }) {
   const [open, setOpen] = useState(false);
-  const [cut, setCut] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const check = () => setCut(el.scrollHeight > el.clientHeight + 2);
-    check();
-    const ro = new ResizeObserver(check);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [text, open]);
-  const clamp = lines === 2 ? "line-clamp-2" : lines === 3 ? "line-clamp-3" : "line-clamp-4";
+  // When collapsed we render only a short SUBSTRING (not the full text hidden by CSS). That way the whole note isn't sitting in
+  // the DOM for a hover tooltip (native or a browser extension) to pop up — the rest appears only after "Show more".
+  const limit = lines * 90;
+  const long = text.length > limit + 20;
   return (
     <div className={className}>
-      <div ref={box} className={cx("break-words", open ? "max-h-72 overflow-y-auto pr-1" : clamp)}><RichText text={text} /></div>
-      {(cut || open) && (
+      {open || !long
+        ? <div className={cx("break-words", open && long && "max-h-72 overflow-y-auto pr-1")}><RichText text={text} /></div>
+        : <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed">{text.slice(0, limit).trimEnd()}…</p>}
+      {long && (
         <button type="button" onClick={(e) => { e.stopPropagation(); setOpen((x) => !x); }} className="mt-0.5 text-[12.5px] font-semibold text-[var(--brand)] hover:underline">
           {open ? "Show less" : "Show more"}
         </button>
