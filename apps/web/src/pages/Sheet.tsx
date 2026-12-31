@@ -50,10 +50,10 @@ function KindPicker({ r, projects, np, set }: { r: Row; projects: any[]; np: { p
 }
 
 /** Time spent, with one-tap amounts. */
-function TimeField({ r, locked, set }: { r: Row; locked: boolean; set: (patch: Partial<Row>) => void }) {
+function TimeField({ r, locked, set, max }: { r: Row; locked: boolean; set: (patch: Partial<Row>) => void; max?: number }) {
   return (
     <label className="block"><Label icon={<Clock3 />} required>Time</Label>
-      <HoursInput aria-label="Time spent" value={r.minutes} disabled={locked} onChange={(m) => set({ minutes: m })} />
+      <HoursInput aria-label="Time spent" value={r.minutes} disabled={locked} maxMinutes={max} onChange={(m) => set({ minutes: m })} />
       {!locked && <span className="mt-1.5 flex flex-wrap gap-1">{QUICK.map((m) => (
         <button key={m} type="button" onClick={() => set({ minutes: m })} className={cx("rounded-full px-2 py-0.5 text-[12px] font-semibold ring-1 transition", r.minutes === m ? "bg-[var(--brand-soft)] text-[var(--brand)] ring-[var(--brand-2)]/50 dark:text-white" : "text-[var(--muted)] ring-[var(--line)] hover:text-[var(--text)]")}>{m < 60 ? `${m}m` : `${m / 60}h`}</button>
       ))}</span>}
@@ -322,7 +322,7 @@ function DaySheet() {
                       <KindPicker r={r} projects={projects} np={np} set={(patch) => set(r.key, patch)} />
                       <EntryFields r={r} p={p} mine={mine} others={others} locked={false} set={(patch) => set(r.key, patch)} projects={r.kind === "nonproject" ? projects : projects.filter((x) => (r.kind === "internal") === !!x.isInternal)} np={np}
                         simple={simple} cats={catsFor(r.projectId, r.category)} cat={catOf(r)} activityTypes={d.activityTypes} requireType={d.requireActivityType}
-                        onSubmit={ready ? add : undefined} />
+                        onSubmit={ready ? add : undefined} maxEntry={expected || undefined} />
                       <div className="mt-auto flex items-center gap-2 pt-1">
                         <Button className="flex-1" disabled={!ready} title={ready ? undefined : r.kind === "nonproject" ? "Pick an activity and fill in the time and note" : "Fill in the project, time and what you did"} onClick={add}>{r.existing ? <><Check className="size-4" />Update entry</> : <><Plus className="size-4" />Add entry</>}</Button>
                         {!r.existing && <Button variant="ghost" onClick={() => set(r.key, { ...blank, kind: r.kind, projectId: r.projectId })}>Clear</Button>}
@@ -438,11 +438,11 @@ function Label({ icon, children, required }: { icon: React.ReactNode; children: 
  * The fields of one entry, each labelled so nobody has to guess: project and time, task and kind of work, tracking, and narration.
  * Tracking depends on the project: an hourly client project with tracking IDs asks which one the hours were tracked on.
  */
-function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, cats, cat, activityTypes, requireType, onSubmit }: {
+function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, cats, cat, activityTypes, requireType, onSubmit, maxEntry }: {
   r: Row; p: any; mine: any[]; others: any[]; locked: boolean; set: (patch: Partial<Row>) => void; projects: any[]; np: { projectId: string; activities: any[] }; simple: boolean; cats: string[]; cat: string;
-  activityTypes: any[]; requireType: boolean; onSubmit?: () => void;
+  activityTypes: any[]; requireType: boolean; onSubmit?: () => void; maxEntry?: number;
 }) {
-  if (r.kind === "nonproject") return <NonProjectFields r={r} locked={locked} set={set} np={np} projects={projects} onSubmit={onSubmit} />;
+  if (r.kind === "nonproject") return <NonProjectFields r={r} locked={locked} set={set} np={np} projects={projects} onSubmit={onSubmit} maxEntry={maxEntry} />;
   // Tracking is asked only on hourly client projects that have tracking IDs set up (e.g. an Upwork contract): the
   // options are those IDs. Other projects' hours are simply logged here.
   const trackers: any[] = p?.trackers ?? [];
@@ -457,7 +457,7 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
             onChange={(v) => { if (!v) return; const t = projects.find((x) => x.id === v)?.trackers ?? []; set({ projectId: v, taskId: null, category: null, activityTypeId: null, offline: false, offlineReason: "", trackerId: t.length === 1 ? t[0].id : null, source: "eszy" }); }}
             options={projects.map((x) => ({ value: x.id, label: x.name, sub: x.clientName ?? x.client_name ?? undefined }))} />
         </div>
-        <TimeField r={r} locked={locked} set={set} />
+        <TimeField r={r} locked={locked} set={set} max={maxEntry} />
       </div>
       <div className="grid gap-3 xl:grid-cols-2">
         <div className="min-w-0"><Label icon={<ListChecks />}>Task</Label>
@@ -513,7 +513,7 @@ function EntryFields({ r, p, mine, others, locked, set, projects, np, simple, ca
  * Time not on a project: what it was (activity chips from the company's list), the project it was about if any (e.g. the
  * one you were waiting on), the time and a note. Its kind of work comes from the activity: no work or in-house.
  */
-function NonProjectFields({ r, locked, set, np, projects, onSubmit }: { r: Row; locked: boolean; set: (patch: Partial<Row>) => void; np: { activities: any[] }; projects: any[]; onSubmit?: () => void }) {
+function NonProjectFields({ r, locked, set, np, projects, onSubmit, maxEntry }: { r: Row; locked: boolean; set: (patch: Partial<Row>) => void; np: { activities: any[] }; projects: any[]; onSubmit?: () => void; maxEntry?: number }) {
   const act = np.activities.find((a) => a.id === r.nonprojectActivityId);
   return (
     <div className="flex flex-1 flex-col gap-3.5">
@@ -534,7 +534,7 @@ function NonProjectFields({ r, locked, set, np, projects, onSubmit }: { r: Row; 
             placeholder={projects.length ? (act?.category === "no_work" ? "Which project were you waiting on?" : "Which project was it for?") : "You're not on any project"}
             onChange={(v) => set({ relatedProjectId: v })} options={projects.map((x) => ({ value: x.id, label: x.name }))} />
         </div>
-        <TimeField r={r} locked={locked} set={set} />
+        <TimeField r={r} locked={locked} set={set} max={maxEntry} />
       </div>
       <label className="flex flex-1 flex-col"><Label icon={<FileText />} required>Note</Label>
         <Textarea plain rows={5} placeholder="e.g. weekly sync, researching payment APIs" value={r.description} disabled={locked} onChange={(e) => set({ description: e.target.value })} className="min-h-[140px] flex-1"

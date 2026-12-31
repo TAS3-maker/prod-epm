@@ -128,7 +128,9 @@ export function SearchInput({ value, onChange, placeholder = "Search", className
 }
 
 /** Hours typed as "8:30" or "8.5", stored as minutes. */
-export function HoursInput({ value, onChange, ...p }: { value: number | null | undefined; onChange: (m: number | null) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
+// Only digits and a single colon — strips letters and extra colons as the person types, so "43dd" or "2:3:0" can't happen.
+const cleanHm = (s: string) => { const d = s.replace(/[^\d:]/g, ""); const i = d.indexOf(":"); return i === -1 ? d : d.slice(0, i + 1) + d.slice(i + 1).replace(/:/g, ""); };
+export function HoursInput({ value, onChange, maxMinutes, ...p }: { value: number | null | undefined; onChange: (m: number | null) => void; maxMinutes?: number } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
   const [text, setText] = useState(value == null ? "" : toHm(value));
   // What typing last sent up. Half-typed text like "2:" isn't a time yet and sends nothing (null): that mustn't wipe the box.
   const sent = useRef<number | null | undefined>(value);
@@ -137,8 +139,16 @@ export function HoursInput({ value, onChange, ...p }: { value: number | null | u
     sent.current = value;
     setText(value == null ? "" : toHm(value));
   }, [value]);
-  return <Input inputMode="decimal" placeholder="h:mm" {...p} value={text} onChange={(e) => { const m = e.target.value.trim() ? parseHours(e.target.value) : null; sent.current = m; setText(e.target.value); onChange(m); }}
-    onBlur={(e) => { const m = parseHours(text); if (m != null) setText(toHm(m)); p.onBlur?.(e); }} />;
+  const clampCap = typeof maxMinutes === "number" ? maxMinutes : Infinity;
+  return <Input inputMode="numeric" placeholder="h:mm" {...p} value={text} onChange={(e) => {
+      const raw = cleanHm(e.target.value);
+      let m = raw.trim() ? parseHours(raw) : null;
+      if (m != null && m > clampCap) m = clampCap; // never let a single entry exceed the day's limit
+      sent.current = m;
+      setText(m != null && raw && (parseHours(raw) ?? 0) > clampCap ? toHm(clampCap) : raw);
+      onChange(m);
+    }}
+    onBlur={(e) => { const m = parseHours(cleanHm(text)); if (m != null) setText(toHm(Math.min(m, clampCap))); p.onBlur?.(e); }} />;
 }
 const toHm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
 /** Money typed in major units (e.g. 1,500.50), stored as minor units. */
