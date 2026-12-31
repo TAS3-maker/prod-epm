@@ -46,6 +46,7 @@ export const PERMISSIONS = {
   "audit.view": "See the change history",
   "assets.manage": "Manage accessories and who has them",
   "events.manage": "Add and edit calendar events",
+  "calendar.leave_all": "See everyone's leave and WFH on the calendar (without it, only their own)",
   "standup.view_all": "See everyone's standups",
 } as const;
 
@@ -99,6 +100,7 @@ export const PERMISSION_INFO: Record<Permission, string> = {
   "audit.view": "Open the change history / activity log.",
   "assets.manage": "Manage accessories (laptops, phones and so on) and who they're assigned to.",
   "events.manage": "Add and edit company calendar events.",
+  "calendar.leave_all": "On the Calendar, show the whole company's approved leave and work-from-home. Without this, the person sees only their own leave and WFH there (holidays, events and birthdays still show).",
   "standup.view_all": "See everyone's daily standups, not only their own team's.",
 };
 export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
@@ -118,7 +120,7 @@ export const DEFAULT_ROLES: { key: string; name: string; permissions: Permission
     permissions: ["dashboard.revenue", "dashboard.projects", "dashboard.clients", 
       "dashboard.view", "users.view", "clients.view", "clients.manage", "projects.view_all", "projects.billing", "projects.assign",
       "invoices.view", "invoices.manage", "payments.record", "refunds.manage", "money.view", "expenses.manage",
-      "reports.view", "performance.view", "import_export", "leave.request",
+      "reports.view", "performance.view", "import_export", "leave.request", "calendar.leave_all",
     ],
   },
   {
@@ -128,7 +130,7 @@ export const DEFAULT_ROLES: { key: string; name: string; permissions: Permission
     permissions: ["dashboard.revenue", "dashboard.projects", "dashboard.clients",
       "dashboard.view", "users.view", "clients.view", "clients.manage", "projects.view_all", "projects.billing", "projects.assign",
       "invoices.view", "invoices.manage", "payments.record", "refunds.manage", "money.view", "expenses.manage",
-      "reports.view", "performance.view", "import_export", "leave.request",
+      "reports.view", "performance.view", "import_export", "leave.request", "calendar.leave_all",
     ],
   },
   {
@@ -136,27 +138,27 @@ export const DEFAULT_ROLES: { key: string; name: string; permissions: Permission
     name: "Sales TL",
     permissions: ["dashboard.leads", "dashboard.clients", "dashboard.projects", 
       "dashboard.view", "users.view", "leads.view_all", "leads.contacts", "leads.create", "leads.assign", "leads.manage",
-      "clients.view", "clients.manage", "projects.view_all", "projects.manage", "projects.assign", "leave.request",
+      "clients.view", "clients.manage", "projects.view_all", "projects.manage", "projects.assign", "leave.request", "calendar.leave_all",
     ],
   },
-  { key: "sales", name: "Salesperson", permissions: ["dashboard.view", "leads.create", "leads.contacts", "clients.view", "clients.manage", "projects.manage", "leave.request"] },
+  { key: "sales", name: "Salesperson", permissions: ["dashboard.view", "leads.create", "leads.contacts", "clients.view", "clients.manage", "projects.manage", "leave.request", "calendar.leave_all"] },
   {
     key: "project_manager",
     name: "Project Manager",
-    permissions: ["dashboard.projects", "dashboard.clients", "dashboard.view", "clients.view", "projects.view_all", "projects.manage", "tasks.manage", "leave.request"],
+    permissions: ["dashboard.projects", "dashboard.clients", "dashboard.view", "clients.view", "projects.view_all", "projects.manage", "tasks.manage", "leave.request", "calendar.leave_all"],
   },
   {
     key: "team_lead",
     name: "Team Lead",
-    permissions: ["dashboard.view", "time.approve_team", "leave.approve_team", "performance.view_team", "tasks.manage", "leave.request"],
+    permissions: ["dashboard.view", "time.approve_team", "leave.approve_team", "performance.view_team", "tasks.manage", "leave.request", "calendar.leave_all"],
   },
   {
     key: "reporting_manager",
     name: "Reporting Manager",
-    permissions: ["dashboard.view", "time.approve_team", "leave.approve_team", "performance.view_team", "leave.request"],
+    permissions: ["dashboard.view", "time.approve_team", "leave.approve_team", "performance.view_team", "leave.request", "calendar.leave_all"],
   },
-  { key: "hr", name: "HR", permissions: ["dashboard.people", "dashboard.view", "users.view", "users.manage", "teams.manage", "roles.view", "leave.manage", "leave.request", "assets.manage", "events.manage", "standup.view_all"] },
-  { key: "employee", name: "Employee", permissions: ["dashboard.view", "time.own", "leave.request"] },
+  { key: "hr", name: "HR", permissions: ["dashboard.people", "dashboard.view", "users.view", "users.manage", "teams.manage", "roles.view", "leave.manage", "leave.request", "assets.manage", "events.manage", "standup.view_all", "calendar.leave_all"] },
+  { key: "employee", name: "Employee", permissions: ["dashboard.view", "time.own", "leave.request", "calendar.leave_all"] },
 ];
 
 /** Features a plan can switch on. */
