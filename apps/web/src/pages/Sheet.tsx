@@ -593,7 +593,7 @@ function SheetRules() {
   const day = formatClock(pol.dailyMinimumMinutes ?? 510), wfh = formatClock(pol.wfhFullDayMinutes ?? 600);
   // Custom notes set under Settings → Work policies take over; otherwise the built-in defaults (which use the hours above).
   const custom: string[] = (pol.timesheetNotes ?? []).filter((x: string) => x.trim());
-  const notes = custom.length ? custom.map((t, i) => <span key={i}>{t}</span>) : [
+  const notes = custom.length ? custom.map((t, i) => <RichText key={i} text={t} />) : [
     <span key="d"><b>If total working hours are less than {day} hours</b>, the remaining hours will be counted as <b>No-Work</b>.</span>,
     <span key="w"><b>If you have taken Work From Home</b>, you must complete <b>{wfh} hours</b>. Any hours less than {wfh} will be considered as <b>No-Work</b>.</span>,
     <span key="e"><b>If you attend any event or function during working hours</b>, mention the <b>event/function hours under “No Work”</b> with a proper reason.</span>,
