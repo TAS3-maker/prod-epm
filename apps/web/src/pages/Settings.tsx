@@ -108,19 +108,33 @@ function CompanySettings({ section }: { section: string }) {
       <div className="mt-4 grid gap-2"><Checkbox label="WFH needs TL approval" checked={p.wfhNeedsApproval} onChange={(v) => up("policies", { wfhNeedsApproval: v })} />
         <Checkbox label="A day can't go over its hours" hint="8h 30m in the office or the WFH hours from home; days off have no limit" checked={p.dayLimit ?? true} onChange={(v) => up("policies", { dayLimit: v })} /></div>
       <PolicyExtras p={p} up={up} />
-      <div className="mt-6 border-t border-[var(--line)] pt-5">
-        <div className="text-sm font-semibold">Timesheet notes</div>
-        <p className="mt-0.5 text-[13px] text-[var(--muted)]">The bullet points shown in the "Notes" box beside everyone's daily timesheet. Leave empty to use the built-in defaults.</p>
-        <div className="mt-3 grid gap-2">
-          {((p.timesheetNotes ?? []) as string[]).map((note: string, i: number) => (
-            <div key={i} className="flex items-start gap-2">
-              <Textarea rows={2} value={note} maxLength={300} placeholder="e.g. Log at least 8:30 hours or the rest counts as No-Work." onChange={(e) => up("policies", { timesheetNotes: (p.timesheetNotes as string[]).map((x, j) => (j === i ? e.target.value : x)) })} className="min-h-[52px]" />
-              <Button size="sm" variant="ghost" aria-label="Remove note" onClick={() => up("policies", { timesheetNotes: (p.timesheetNotes as string[]).filter((_, j) => j !== i) })}><Trash2 className="size-4" /></Button>
+      {(() => {
+        const clock = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+        const defaults = [
+          `If total working hours are less than ${clock(p.dailyMinimumMinutes)} hours, the remaining hours will be counted as No-Work.`,
+          `If you have taken Work From Home, you must complete ${clock(p.wfhFullDayMinutes)} hours. Any hours less than ${clock(p.wfhFullDayMinutes)} will be considered as No-Work.`,
+          `If you attend any event or function during working hours, mention the event/function hours under "No Work" with a proper reason.`,
+        ];
+        // The three bullets beside the timesheet are built-in defaults until edited. Pre-fill the editor with them so they show
+        // and can be edited; the first edit/save turns them into saved custom notes.
+        const notes: string[] = (p.timesheetNotes?.length ? p.timesheetNotes : defaults) as string[];
+        const setNotes = (next: string[]) => up("policies", { timesheetNotes: next });
+        return (
+          <div className="mt-6 border-t border-[var(--line)] pt-5">
+            <div className="text-sm font-semibold">Timesheet notes</div>
+            <p className="mt-0.5 text-[13px] text-[var(--muted)]">The bullet points shown in the "Notes" box beside everyone's daily timesheet. These start as the built-in defaults — edit them below. Remove them all to go back to the defaults.</p>
+            <div className="mt-3 grid gap-2">
+              {notes.map((note, i) => (
+                <div key={i} className="flex items-start gap-2">
+                  <Textarea rows={2} value={note} maxLength={300} placeholder="e.g. Log at least 8:30 hours or the rest counts as No-Work." onChange={(e) => setNotes(notes.map((x, j) => (j === i ? e.target.value : x)))} className="min-h-[52px]" />
+                  <Button size="sm" variant="ghost" aria-label="Remove note" onClick={() => setNotes(notes.filter((_, j) => j !== i))}><Trash2 className="size-4" /></Button>
+                </div>
+              ))}
+              {notes.length < 20 && <div><Button size="sm" variant="secondary" onClick={() => setNotes([...notes, ""])}>Add a note</Button></div>}
             </div>
-          ))}
-          {(p.timesheetNotes ?? []).length < 20 && <div><Button size="sm" variant="secondary" onClick={() => up("policies", { timesheetNotes: [...(p.timesheetNotes ?? []), ""] })}>Add a note</Button></div>}
-        </div>
-      </div>
+          </div>
+        );
+      })()}
       <p className="mt-3 text-sm text-[var(--muted)]">Now: normal day {formatMinutes(p.dailyMinimumMinutes)}, WFH {formatMinutes(p.wfhFullDayMinutes)} (half {formatMinutes(p.wfhHalfDayMinutes)}). Holidays and leave types are under Leave and WFH, and Leave types.</p>
       <ErrorNote error={err} />
       <Button className="mt-5" busy={busy} onClick={() => save(["policies"])}>Save</Button>

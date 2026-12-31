@@ -192,7 +192,7 @@ function RequestModal({ kind, onClose, types, onDone, dailyMinutes }: { kind: "l
   const ready = !!f.reason.trim() && (kind === "leave" ? !!f.startDate && (mode !== "multiple" || !!f.endDate) && (mode !== "short" || !!f.shortMinutes) : !!f.date);
   return (
     <Modal open={!!kind} onClose={onClose} title={kind === "leave" ? "Request leave" : "Ask to work from home"}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button busy={!!act.busy} disabled={!ready} onClick={submit}>Send to my TL</Button></>}>
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button busy={!!act.busy} disabled={!ready} onClick={submit}>Send request</Button></>}>
       <div className="grid gap-4">
         {kind === "leave" ? (
           <>
