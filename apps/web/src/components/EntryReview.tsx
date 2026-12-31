@@ -44,6 +44,11 @@ export function EntryReviewButtons({ e, onReview, busy }: { e: { id: string; rev
           e.review === "rejected" ? "border-[#d4483b] bg-[#d4483b] text-white" : "border-[var(--line)] text-[#b42318] hover:border-[#d4483b] hover:bg-[#fdecea] dark:text-[#ffb4ab] dark:hover:bg-[#b42318]/25")}>
         <X className="size-4" />
       </button>
+      {/* Only when re-editing a decided entry: a way to close without changing the decision. */}
+      {e.review && editing && (
+        <button type="button" onClick={() => setEditing(false)} title="Keep the current decision" aria-label="Close without changing"
+          className="h-8 rounded-lg border border-[var(--line)] px-2.5 text-[12.5px] font-semibold text-[var(--muted)] transition hover:text-[var(--text)]">Cancel</button>
+      )}
     </span>
   );
 }
