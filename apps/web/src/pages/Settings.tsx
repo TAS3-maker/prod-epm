@@ -20,10 +20,13 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export function SettingsPage() {
   const { tab: t } = useParams();
   const nav = useNavigate();
-  const { can } = useSession();
+  const { can, me } = useSession();
   // Masters and roles have their own pages now; old links still work.
   useEffect(() => { if (t === "lists") nav("/masters", { replace: true }); if (t === "permissions") nav("/roles", { replace: true }); }, [t, nav]);
   const sm = can("settings.manage");
+  // A role can hide specific Settings tabs (managed in Roles & permissions → Menu). The owner never hides anything.
+  const hidden = new Set(me?.menuHidden ?? []);
+  const shown = (id: string) => !hidden.has(`/settings/${id}`);
   const groups = [
     { label: "Company", items: [...(sm ? [{ id: "general", label: "Company and brand", icon: <Building2 /> }, { id: "appearance", label: "Appearance", icon: <Palette /> }, { id: "policies", label: "Work policies", icon: <Clock3 /> }, { id: "billing", label: "Tax and invoices", icon: <Receipt /> }, { id: "invoice-design", label: "Invoice design", icon: <FileText /> }] : [])] },
     { label: "Security and assistant", items: [...(sm ? [{ id: "signin", label: "Sign-in and security", icon: <ShieldCheck /> }, { id: "assistant", label: "Assistant", icon: <Sparkles /> }] : [])] },
@@ -31,7 +34,7 @@ export function SettingsPage() {
     { label: "People", items: [...(can("leave.manage") ? [{ id: "leave", label: "Leave types", icon: <CalendarDays /> }] : [])] },
     { label: "Data", items: [...(can("import_export") ? [{ id: "data", label: "Import and export", icon: <ArrowDownUp /> }] : []), ...(sm ? [{ id: "backups", label: "Backups", icon: <DatabaseBackup /> }] : []), ...(can("audit.view") ? [{ id: "audit", label: "Change history", icon: <History /> }] : [])] },
     { label: "Account", items: [...(can("subscription.manage") ? [{ id: "subscription", label: "Subscription", icon: <CreditCard /> }] : [])] },
-  ].filter((g) => g.items.length);
+  ].map((g) => ({ ...g, items: g.items.filter((x) => shown(x.id)) })).filter((g) => g.items.length);
   const all = groups.flatMap((g) => g.items);
   const tab = t && all.some((x) => x.id === t) ? t : all[0]?.id;
   const title = all.find((x) => x.id === tab)?.label;

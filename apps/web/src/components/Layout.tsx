@@ -136,8 +136,8 @@ const NAV: { group: string; section: string; foldable?: boolean; foldedByDefault
  * keyed by route. Headings with no label (Dashboard/Inbox) are shown as "Home". Items without a permission are
  * always available unless a role hides them here.
  */
-export const MENU_CATALOG: { key: string; label: string; items: { to: string; label: string }[] }[] =
-  NAV.map((g) => ({
+export const MENU_CATALOG: { key: string; label: string; items: { to: string; label: string }[] }[] = [
+  ...NAV.map((g) => ({
     key: g.group,
     label: g.group || "Home",
     items: [
@@ -145,7 +145,29 @@ export const MENU_CATALOG: { key: string; label: string; items: { to: string; la
       // Reporting tabs that live only inside the Reporting page (no sidebar link) but are still hideable per role.
       ...(g.section === "reports" ? [{ to: "/reports?tab=attendance", label: "Attendance" }, { to: "/reports?tab=exports", label: "Exports" }] : []),
     ],
-  }));
+  })),
+  // Settings tabs live inside the Settings page (no sidebar link each) but are hideable per role too.
+  {
+    key: "settings", label: "Settings tabs",
+    items: [
+      { to: "/settings/general", label: "Company and brand" },
+      { to: "/settings/appearance", label: "Appearance" },
+      { to: "/settings/policies", label: "Work policies" },
+      { to: "/settings/billing", label: "Tax and invoices" },
+      { to: "/settings/invoice-design", label: "Invoice design" },
+      { to: "/settings/signin", label: "Sign-in and security" },
+      { to: "/settings/assistant", label: "Assistant" },
+      { to: "/settings/notifications", label: "Notifications and email" },
+      { to: "/settings/email", label: "Email sending" },
+      { to: "/settings/alerts", label: "Alerts" },
+      { to: "/settings/leave", label: "Leave types" },
+      { to: "/settings/data", label: "Import and export" },
+      { to: "/settings/backups", label: "Backups" },
+      { to: "/settings/audit", label: "Change history" },
+      { to: "/settings/subscription", label: "Subscription" },
+    ],
+  },
+];
 
 /**
  * Is a sidebar route visible to this user — permission + feature + the role's menu hide list? Pages with their own
