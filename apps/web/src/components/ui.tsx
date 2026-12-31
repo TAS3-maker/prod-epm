@@ -141,7 +141,9 @@ export function HoursInput({ value, onChange, maxMinutes, ...p }: { value: numbe
   }, [value]);
   const clampCap = typeof maxMinutes === "number" ? maxMinutes : Infinity;
   return <Input inputMode="numeric" placeholder="h:mm" {...p} value={text} onChange={(e) => {
-      const raw = cleanHm(e.target.value);
+      let raw = cleanHm(e.target.value);
+      // Typing digits with no colon auto-formats as h:mm — "33" becomes "3:3", "830" becomes "8:30" — so a bare number isn't read as whole hours.
+      if (!raw.includes(":") && raw.length >= 2) raw = `${raw[0]}:${raw.slice(1, 3)}`;
       let m = raw.trim() ? parseHours(raw) : null;
       if (m != null && m > clampCap) m = clampCap; // never let a single entry exceed the day's limit
       sent.current = m;
