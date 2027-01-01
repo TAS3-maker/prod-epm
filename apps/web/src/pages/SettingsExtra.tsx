@@ -46,15 +46,6 @@ export function PolicyExtras({ p, up }: { p: any; up: (sec: string, patch: any) 
         {p.workTypeMode === "detailed" && <Checkbox label="Every sheet entry needs a work type" checked={p.requireActivityType} onChange={(v) => set({ requireActivityType: v })} />}
         <Checkbox label="Daily standup is turned on" checked={p.standupEnabled} onChange={(v) => set({ standupEnabled: v })} />
       </div>
-      <h3 className="text-base font-bold">Leave rules</h3>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Probation (months)" hint="Leave types can be blocked during probation"><Input type="number" min={0} max={24} value={p.probationMonths} onChange={(e) => set({ probationMonths: Number(e.target.value) })} /></Field>
-        <Field label="Notice period (days)" hint="Leave types can be blocked during notice"><Input type="number" min={0} max={180} value={p.noticeDays} onChange={(e) => set({ noticeDays: Number(e.target.value) })} /></Field>
-      </div>
-      <div className="grid gap-3">
-        <Checkbox label="Sandwich rule" hint="Weekends and holidays between two leave days count as leave" checked={p.sandwichRule} onChange={(v) => set({ sandwichRule: v })} />
-        <Checkbox label="Days past the balance become unpaid" hint="Untick to refuse requests that go past the balance" checked={p.unpaidWhenNoBalance} onChange={(v) => set({ unpaidWhenNoBalance: v })} />
-      </div>
     </div>
   );
 }

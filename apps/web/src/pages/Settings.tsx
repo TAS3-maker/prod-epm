@@ -31,7 +31,7 @@ export function SettingsPage() {
     { label: "Company", items: [...(sm ? [{ id: "general", label: "Company and brand", icon: <Building2 /> }, { id: "appearance", label: "Appearance", icon: <Palette /> }, { id: "policies", label: "Work policies", icon: <Clock3 /> }, { id: "billing", label: "Tax and invoices", icon: <Receipt /> }, { id: "invoice-design", label: "Invoice design", icon: <FileText /> }] : [])] },
     { label: "Security and assistant", items: [...(sm ? [{ id: "signin", label: "Sign-in and security", icon: <ShieldCheck /> }, { id: "assistant", label: "Assistant", icon: <Sparkles /> }] : [])] },
     { label: "Notifications", items: [...(sm ? [{ id: "notifications", label: "Notifications and email", icon: <Mail /> }, { id: "email", label: "Email sending", icon: <Send /> }, { id: "alerts", label: "Alerts", icon: <BellRing /> }] : [])] },
-    { label: "People", items: [...(can("leave.manage") ? [{ id: "leave", label: "Leave types", icon: <CalendarDays /> }] : [])] },
+    { label: "People", items: [...(sm || can("leave.manage") ? [{ id: "leave", label: "Leave policy", icon: <CalendarDays /> }] : [])] },
     { label: "Data", items: [...(can("import_export") ? [{ id: "data", label: "Import and export", icon: <ArrowDownUp /> }] : []), ...(sm ? [{ id: "backups", label: "Backups", icon: <DatabaseBackup /> }] : []), ...(can("audit.view") ? [{ id: "audit", label: "Change history", icon: <History /> }] : [])] },
     { label: "Account", items: [...(can("subscription.manage") ? [{ id: "subscription", label: "Subscription", icon: <CreditCard /> }] : [])] },
   ].map((g) => ({ ...g, items: g.items.filter((x) => shown(x.id)) })).filter((g) => g.items.length);
@@ -44,7 +44,7 @@ export function SettingsPage() {
       <SideNavLayout groups={groups} value={tab} onChange={(id) => nav(`/settings/${id}`)}>
         <h2 className="mb-4 text-[16px] font-bold">{title}</h2>
         {["general", "appearance", "policies", "billing", "invoice-design", "signin", "backups", "email"].includes(tab) && <CompanySettings section={tab} />}
-        {tab === "leave" && <LeaveTypesTab />}
+        {tab === "leave" && <div className="grid gap-6">{sm && <CompanySettings section="leave-rules" />}{can("leave.manage") && <LeaveTypesTab />}</div>}
         {tab === "assistant" && <AssistantSettings />}
         {tab === "alerts" && <AlertsTab />}
         {tab === "notifications" && <NotificationsTab />}
@@ -135,7 +135,24 @@ function CompanySettings({ section }: { section: string }) {
           </div>
         );
       })()}
-      <p className="mt-3 text-sm text-[var(--muted)]">Now: normal day {formatMinutes(p.dailyMinimumMinutes)}, WFH {formatMinutes(p.wfhFullDayMinutes)} (half {formatMinutes(p.wfhHalfDayMinutes)}). Holidays and leave types are under Leave and WFH, and Leave types.</p>
+      <p className="mt-3 text-sm text-[var(--muted)]">Now: normal day {formatMinutes(p.dailyMinimumMinutes)}, WFH {formatMinutes(p.wfhFullDayMinutes)} (half {formatMinutes(p.wfhHalfDayMinutes)}). Leave rules and leave types are under Leave policy; holidays are under Leave and WFH.</p>
+      <ErrorNote error={err} />
+      <Button className="mt-5" busy={busy} onClick={() => save(["policies"])}>Save</Button>
+    </Card>
+  );
+
+  if (section === "leave-rules") return (
+    <Card title="Leave rules" className="max-w-3xl">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Probation (months)" hint="Some leave types can be blocked during probation"><Input type="number" min={0} max={24} value={p.probationMonths} onChange={(e) => up("policies", { probationMonths: Number(e.target.value) })} /></Field>
+        <Field label="Notice period (days)" hint="Some leave types can be blocked during the notice period"><Input type="number" min={0} max={180} value={p.noticeDays} onChange={(e) => up("policies", { noticeDays: Number(e.target.value) })} /></Field>
+        <Field label="Minimum notice for planned leave (days)" hint="Full and multi-day leave must be asked for this many days ahead. 0 = no limit; half-day and short leave are exempt."><Input type="number" min={0} max={90} value={p.leaveMinNoticeDays ?? 0} onChange={(e) => up("policies", { leaveMinNoticeDays: Number(e.target.value) })} /></Field>
+      </div>
+      <div className="mt-4 grid gap-3">
+        <Checkbox label="Sandwich rule" hint="Weekends and holidays between two leave days count as leave" checked={p.sandwichRule} onChange={(v) => up("policies", { sandwichRule: v })} />
+        <Checkbox label="Days past the balance become unpaid" hint="Untick to refuse requests that go past the balance instead" checked={p.unpaidWhenNoBalance} onChange={(v) => up("policies", { unpaidWhenNoBalance: v })} />
+      </div>
+      <p className="mt-4 text-[13px] text-[var(--muted)]">How many days of each leave type a person gets — and whether they're credited monthly or all at the start of the year — is set per type below.</p>
       <ErrorNote error={err} />
       <Button className="mt-5" busy={busy} onClick={() => save(["policies"])}>Save</Button>
     </Card>
