@@ -347,6 +347,8 @@ export const leaveRequestSchema = z.object({
   /** full day(s), morning or afternoon off, or a short leave of a few hours */
   part: z.enum(["full", "first_half", "second_half", "short"]).optional(),
   shortMinutes: z.number().int().min(15).max(300).nullable().optional(),
+  /** Clock start time (HH:MM) for a half-day or short leave, so it can show a from–to window. */
+  startTime: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
   reason: z.string().trim().min(1, "Enter a reason"),
 });
 export const wfhRequestSchema = z.object({ date, kind: z.enum(["full", "half", "hours"]), minutes: z.number().int().min(15).max(600).nullable().optional(), reason: z.string().trim().min(1, "Enter a reason") });

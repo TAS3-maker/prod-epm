@@ -457,8 +457,8 @@ timeRouter.post("/leave/requests", requirePerm("leave.request"), h(async (req, d
   const wfhClash = (await db.query("SELECT 1 FROM wfh_requests WHERE user_id = $1 AND status IN ('pending','approved') AND date BETWEEN $2 AND $3", [userId(req), b.startDate, b.endDate])).rowCount;
   if (wfhClash) throw conflict("You have a work-from-home request on one of these dates. Cancel it before taking leave.");
   const r = (await db.query(
-    "INSERT INTO leave_requests (tenant_id, user_id, leave_type_id, start_date, end_date, half_day, days, reason, sandwich_days, unpaid_days, part, short_minutes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *",
-    [req.tenant!.id, userId(req), type.id, b.startDate, b.endDate, part === "first_half" || part === "second_half", calc.days, b.reason, calc.sandwich, unpaid, part, part === "short" ? b.shortMinutes : null],
+    "INSERT INTO leave_requests (tenant_id, user_id, leave_type_id, start_date, end_date, half_day, days, reason, sandwich_days, unpaid_days, part, short_minutes, start_time) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *",
+    [req.tenant!.id, userId(req), type.id, b.startDate, b.endDate, part === "first_half" || part === "second_half", calc.days, b.reason, calc.sandwich, unpaid, part, part === "short" ? b.shortMinutes : null, partial ? (b.startTime ?? null) : null],
   )).rows[0];
   const lead = await approverFor(db, userId(req));
   await notify(db, [lead], { kind: "leave.requested", title: `${req.user!.name} asked for ${calc.days} day(s) of ${type.name}${unpaid ? ` (${unpaid} unpaid)` : ""}`, link: "/leave?tab=team" });

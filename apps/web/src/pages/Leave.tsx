@@ -2,7 +2,7 @@ import { useState } from "react";
 import { DeactivatedTag } from "../components/Deactivated";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, Home, Paperclip, Plus, Trash2, Upload } from "lucide-react";
+import { CalendarPlus, Eye, Home, Paperclip, Plus, Trash2, Upload } from "lucide-react";
 import { formatMinutes } from "@eszy/shared";
 import { api, del, download, get, post, qs } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -28,6 +28,7 @@ export function Leave() {
   const teamPending = useQuery({ queryKey: ["leave-pending", "team"], queryFn: async () => { const [l, w] = await Promise.all([get<any[]>("/leave/requests?scope=team&status=pending"), get<any[]>("/wfh?scope=team&status=pending")]); return l.length + w.length; }, enabled: isLead });
   const allPending = useQuery({ queryKey: ["leave-pending", "all"], queryFn: async () => { const [l, w] = await Promise.all([get<any[]>("/leave/requests?scope=all&status=pending"), get<any[]>("/wfh?scope=all&status=pending")]); return l.length + w.length; }, enabled: can("leave.manage") });
   const [modal, setModal] = useState<"leave" | "wfh" | null>(null);
+  const [detail, setDetail] = useState<any>(null);
   const act = useAction();
   const refresh = () => ["leave", "wfh", "balances", "leave-pending", "dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
   const decide = (kind: "leave" | "wfh", id: string, action: string, msg: string) => act.run(() => post(kind === "leave" ? `/leave/requests/${id}/${action}` : `/wfh/${id}/${action}`), msg).then(refresh);
@@ -36,14 +37,15 @@ export function Leave() {
   const leaveCols: Column<any>[] = [
     { key: "u", header: "Employee", cell: (r) => <><Link to={`/people/${r.user_id}?tab=leave`} className="font-semibold hover:underline">{r.user_name}</Link><DeactivatedTag id={r.user_id} /></>, sort: (r) => r.user_name, text: (r) => r.user_name, hide: scope === "mine" },
     { key: "d", header: "Dates", cell: (r) => <span className="whitespace-nowrap">{fmtDate(r.start_date)}{r.end_date !== r.start_date && <> – {fmtDate(r.end_date)}</>}</span>, sort: (r) => r.start_date, text: (r) => `${r.start_date} ${r.end_date}` },
-    { key: "t", header: "Type", cell: (r) => <>{r.leave_type}<div className="text-[12.5px] text-[var(--muted)]">{partLabel(r)}</div></>, sort: (r) => r.leave_type, text: (r) => `${r.leave_type} ${partLabel(r)}` },
+    { key: "t", header: "Type", cell: (r) => <>{r.leave_type}<div className="text-[12.5px] text-[var(--muted)]">{partLabel(r)}{timeRange(r, pol.dailyMinimumMinutes) && <> · {timeRange(r, pol.dailyMinimumMinutes)}</>}</div></>, sort: (r) => r.leave_type, text: (r) => `${r.leave_type} ${partLabel(r)}` },
     { key: "n", header: "Days", cell: (r) => <>{Number(r.days)}{Number(r.unpaid_days) > 0 && <div className="text-[12px] text-[#9c3a19]">{Number(r.unpaid_days)} unpaid</div>}{Number(r.sandwich_days) > 0 && <div className="text-[12px] text-[var(--muted)]">incl. {Number(r.sandwich_days)} sandwich</div>}</>, sort: (r) => Number(r.days), align: "right" },
     { key: "r", header: "Reason", cell: (r) => <span className="line-clamp-2 max-w-[32ch] text-[13px]">{r.reason || "—"}</span>, text: (r) => r.reason },
     { key: "f", header: "File", cell: (r) => (r.files?.length ?? 0) > 0 ? <div className="grid gap-0.5">{r.files.map((af: any) => <button key={af.id} type="button" onClick={() => download(`/leave-files/${af.id}/download`, af.name)} className="inline-flex max-w-[16ch] items-center gap-1 truncate text-[12.5px] font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]"><Paperclip className="size-3 shrink-0" /><span className="truncate">{af.name}</span></button>)}</div> : <span className="text-[var(--muted)]">—</span> },
     { key: "c", header: "Asked", cell: (r) => <span className="text-[13px]">{fmtDateTime(r.created_at)}</span>, sort: (r) => r.created_at },
     { key: "s", header: "Status", cell: (r) => <Pill status={r.status} />, sort: (r) => r.status, text: (r) => r.status },
     { key: "dc", header: "Decided", cell: (r) => decidedText(r) ? <span className="text-[13px]">{r.status === "approved" ? "Approved" : "Rejected"} by {r.decided_by_name ?? "—"}<div className="text-[12px] text-[var(--muted)]">{fmtDateTime(r.decided_at)}</div></span> : <span className="text-[13px] text-[var(--muted)]">—</span>, sort: (r) => r.decided_at ?? "", text: (r) => r.decided_by_name ?? "" },
-    { key: "x", header: "", cell: (r) => <div className="flex justify-end gap-1 whitespace-nowrap">
+    { key: "x", header: "", cell: (r) => <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+      <Button size="sm" variant="ghost" aria-label="View details" title="View details" onClick={() => setDetail(r)}><Eye className="size-4" /></Button>
       {scope !== "mine" && r.status === "pending" && <><Button size="sm" variant="ghost" onClick={() => decide("leave", r.id, "reject", "Declined")}>Decline</Button><Button size="sm" onClick={() => decide("leave", r.id, "approve", "Leave approved")}>Approve</Button></>}
       {(scope === "mine" || can("leave.manage")) && ["pending", "approved"].includes(r.status) && <Button size="sm" variant="ghost" onClick={() => decide("leave", r.id, "cancel", "Cancelled")}>Cancel</Button>}
     </div> },
@@ -105,6 +107,7 @@ export function Leave() {
       {tab === "credits" && <Credits />}
       {tab === "holidays" && <Holidays />}
       <RequestModal kind={modal} onClose={() => setModal(null)} types={types.data ?? []} dailyMinutes={pol.dailyMinimumMinutes} onDone={() => { if (modal && ["mine", "team", "all"].includes(tab)) setView(modal); setModal(null); refresh(); }} />
+      <LeaveDetail row={detail} dailyMinutes={pol.dailyMinimumMinutes} onClose={() => setDetail(null)} />
     </>
   );
 }
@@ -113,9 +116,50 @@ type Decide = (kind: "leave" | "wfh", id: string, action: string, msg: string) =
 const cardBox = "rounded-xl border border-[var(--line)] bg-[var(--card)] p-4";
 /** "Approved by Mo · 2 Jan, 4:10pm" — who decided a request and when. Null while still pending. */
 const decidedText = (r: any) => r.decided_at ? `${r.status === "approved" ? "Approved" : r.status === "rejected" ? "Rejected" : "Decided"}${r.decided_by_name ? ` by ${r.decided_by_name}` : ""} · ${fmtDateTime(r.decided_at)}` : null;
+// Clock helpers for half-day / short-leave timing. PG `time` arrives as "HH:MM:SS".
+const clock = (hm?: string | null) => { if (!hm) return ""; const [h, m] = hm.split(":").map(Number); const ap = h < 12 ? "AM" : "PM"; return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, "0")} ${ap}`; };
+const addClock = (hm: string, mins: number) => { const [h, m] = hm.split(":").map(Number); const t = h * 60 + m + mins; return `${String(Math.floor((t % 1440) / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
+/** A from–to window for a half-day or short leave, when a start time was given; "" otherwise. */
+const timeRange = (r: any, dailyMinutes: number) => {
+  if (!r.start_time) return "";
+  const dur = r.part === "short" ? Number(r.short_minutes ?? 0) : r.part === "first_half" || r.part === "second_half" ? Math.round(dailyMinutes / 2) : 0;
+  const start = clock(r.start_time);
+  return dur ? `${start} – ${clock(addClock(r.start_time, dur))}` : start;
+};
+
+/** Full read-only view of one leave request, opened by the eye icon. */
+function LeaveDetail({ row, dailyMinutes, onClose }: { row: any; dailyMinutes: number; onClose: () => void }) {
+  if (!row) return null;
+  const range = timeRange(row, dailyMinutes);
+  const lines: [string, any][] = [
+    ["Employee", row.user_name],
+    ["Leave type", row.leave_type],
+    ["Mode", partLabel(row)],
+    ["Dates", <>{fmtDate(row.start_date)}{row.end_date !== row.start_date && <> – {fmtDate(row.end_date)}</>}</>],
+    ...(range ? [["Timing", range] as [string, any]] : []),
+    ["Days", <>{Number(row.days)}{Number(row.unpaid_days) > 0 && <span className="text-[#9c3a19]"> · {Number(row.unpaid_days)} unpaid</span>}{Number(row.sandwich_days) > 0 && <span className="text-[var(--muted)]"> · incl. {Number(row.sandwich_days)} sandwich</span>}</>],
+    ["Reason", row.reason || "—"],
+    ["Status", <Pill status={row.status} />],
+    ["Asked", fmtDateTime(row.created_at)],
+    ...(decidedText(row) ? [["Decided", decidedText(row)] as [string, any]] : []),
+  ];
+  return (
+    <Modal open={!!row} onClose={onClose} title="Leave details">
+      <div className="grid gap-2.5">
+        {lines.map(([k, v]) => <div key={k} className="grid grid-cols-[110px_1fr] items-start gap-3 text-[14px]"><span className="text-[var(--muted)]">{k}</span><span className="font-medium">{v}</span></div>)}
+        {(row.files?.length ?? 0) > 0 && (
+          <div className="grid grid-cols-[110px_1fr] items-start gap-3 text-[14px]"><span className="text-[var(--muted)]">Attachments</span>
+            <div className="grid gap-1">{row.files.map((af: any) => <button key={af.id} type="button" onClick={() => download(`/leave-files/${af.id}/download`, af.name)} className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--brand)] hover:underline"><Paperclip className="size-3.5" />{af.name}</button>)}</div>
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}
 
 /** Phone-friendly leave list: each request as a card, so nothing is cut off the way a wide table would be. */
 function LeaveCards({ rows, loading, scope, canManage, decide }: { rows?: any[]; loading: boolean; scope: string; canManage: boolean; decide: Decide }) {
+  const daily = useSession().me!.settings.policies.dailyMinimumMinutes;
   if (loading) return <Spinner />;
   if (!rows?.length) return <p className="rounded-xl border border-dashed border-[var(--line)] p-6 text-center text-[13.5px] text-[var(--muted)]">No leave requests.</p>;
   return (
@@ -130,7 +174,7 @@ function LeaveCards({ rows, loading, scope, canManage, decide }: { rows?: any[];
             <Pill status={r.status} />
           </div>
           <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[13px]">
-            <div><span className="text-[var(--muted)]">Type: </span>{r.leave_type}<div className="text-[12.5px] text-[var(--muted)]">{partLabel(r)}</div></div>
+            <div><span className="text-[var(--muted)]">Type: </span>{r.leave_type}<div className="text-[12.5px] text-[var(--muted)]">{partLabel(r)}{timeRange(r, daily) && <> · {timeRange(r, daily)}</>}</div></div>
             <div><span className="text-[var(--muted)]">Days: </span>{Number(r.days)}{Number(r.unpaid_days) > 0 && <span className="text-[#9c3a19]"> · {Number(r.unpaid_days)} unpaid</span>}</div>
           </div>
           {r.reason && <p className="mt-2 text-[13px]">{r.reason}</p>}
@@ -178,7 +222,7 @@ function WfhCards({ rows, loading, scope, decide }: { rows?: any[]; loading: boo
 
 function RequestModal({ kind, onClose, types, onDone, dailyMinutes }: { kind: "leave" | "wfh" | null; onClose: () => void; types: any[]; onDone: () => void; dailyMinutes: number }) {
   const [mode, setMode] = useState<"full" | "multiple" | "half" | "short">("full");
-  const [f, setF] = useState({ leaveTypeId: "", startDate: "", endDate: "", half: "first_half", shortMinutes: 120 as number | null, reason: "", date: "", wfhKind: "full", wfhMinutes: 120 as number | null });
+  const [f, setF] = useState({ leaveTypeId: "", startDate: "", endDate: "", half: "first_half", shortMinutes: 120 as number | null, startTime: "", reason: "", date: "", wfhKind: "full", wfhMinutes: 120 as number | null });
   const [file, setFile] = useState<File | null>(null);
   const act = useAction();
   const active = types.filter((t) => t.active);
@@ -189,6 +233,7 @@ function RequestModal({ kind, onClose, types, onDone, dailyMinutes }: { kind: "l
         const r = await post<any>("/leave/requests", {
           leaveTypeId, startDate: f.startDate, endDate: mode === "multiple" ? f.endDate || f.startDate : f.startDate, reason: f.reason,
           part: mode === "half" ? f.half : mode === "short" ? "short" : "full", shortMinutes: mode === "short" ? f.shortMinutes : null,
+          startTime: (mode === "half" || mode === "short") && f.startTime ? f.startTime : null,
         });
         if (file && r?.id) await api(`/leave/requests/${r.id}/files?name=${encodeURIComponent(file.name)}&type=${encodeURIComponent(file.type || "application/octet-stream")}`, { method: "POST", form: new Blob([file], { type: "application/octet-stream" }) });
       } else {
@@ -216,6 +261,7 @@ function RequestModal({ kind, onClose, types, onDone, dailyMinutes }: { kind: "l
               {mode === "multiple" && <Field label="To"><Input type="date" value={f.endDate} min={f.startDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></Field>}
               {mode === "half" && <Field label="Which half"><Select value={f.half} onChange={(e) => setF({ ...f, half: e.target.value })}><option value="first_half">Morning (first half)</option><option value="second_half">Afternoon (second half)</option></Select></Field>}
               {mode === "short" && <Field label="Hours off" hint={`Counted as part of a ${formatMinutes(dailyMinutes)} day`}><HoursInput value={f.shortMinutes} onChange={(m) => setF({ ...f, shortMinutes: m })} /></Field>}
+              {(mode === "half" || mode === "short") && <Field label="Start time" hint="Optional — shows a from–to window"><Input type="time" value={f.startTime} onChange={(e) => setF({ ...f, startTime: e.target.value })} /></Field>}
             </div>
             <Field label="Attachment" hint="Optional — a document or image, e.g. a medical certificate">
               <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-[var(--line)] px-3 py-2.5 text-[13px] text-[var(--muted)] transition hover:border-[var(--brand-2)]/60 hover:text-[var(--text)]">
