@@ -45,9 +45,9 @@ export function Leave() {
     { key: "s", header: "Status", cell: (r) => <Pill status={r.status} />, sort: (r) => r.status, text: (r) => r.status },
     { key: "dc", header: "Decided", cell: (r) => decidedText(r) ? <span className="text-[13px]">{r.status === "approved" ? "Approved" : "Rejected"} by {r.decided_by_name ?? "—"}<div className="text-[12px] text-[var(--muted)]">{fmtDateTime(r.decided_at)}</div></span> : <span className="text-[13px] text-[var(--muted)]">—</span>, sort: (r) => r.decided_at ?? "", text: (r) => r.decided_by_name ?? "" },
     { key: "x", header: "", cell: (r) => <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-      <Button size="sm" variant="ghost" aria-label="View details" title="View details" onClick={() => setDetail(r)}><Eye className="size-4" /></Button>
       {scope !== "mine" && r.status === "pending" && <><Button size="sm" variant="ghost" onClick={() => decide("leave", r.id, "reject", "Declined")}>Decline</Button><Button size="sm" onClick={() => decide("leave", r.id, "approve", "Leave approved")}>Approve</Button></>}
       {(scope === "mine" || can("leave.manage")) && ["pending", "approved"].includes(r.status) && <Button size="sm" variant="ghost" onClick={() => decide("leave", r.id, "cancel", "Cancelled")}>Cancel</Button>}
+      <button type="button" aria-label="View details" title="View details" onClick={() => setDetail(r)} className="grid size-8 shrink-0 place-items-center rounded-lg text-[var(--muted)] transition hover:bg-[var(--bg)] hover:text-[var(--text)]"><Eye className="size-4" /></button>
     </div> },
   ];
   const wfhCols: Column<any>[] = [
