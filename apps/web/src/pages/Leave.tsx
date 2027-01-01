@@ -46,7 +46,7 @@ export function Leave() {
     { key: "dc", header: "Decided", cell: (r) => decidedText(r) ? <span className="text-[13px]">{r.status === "approved" ? "Approved" : "Rejected"} by {r.decided_by_name ?? "—"}<div className="text-[12px] text-[var(--muted)]">{fmtDateTime(r.decided_at)}</div></span> : <span className="text-[13px] text-[var(--muted)]">—</span>, sort: (r) => r.decided_at ?? "", text: (r) => r.decided_by_name ?? "" },
     { key: "x", header: "", cell: (r) => <div className="flex items-center justify-end gap-1 whitespace-nowrap">
       {scope !== "mine" && r.status === "pending" && <><Button size="sm" variant="ghost" onClick={() => decide("leave", r.id, "reject", "Declined")}>Decline</Button><Button size="sm" onClick={() => decide("leave", r.id, "approve", "Leave approved")}>Approve</Button></>}
-      {(scope === "mine" || can("leave.manage")) && ["pending", "approved"].includes(r.status) && <Button size="sm" variant="ghost" onClick={() => decide("leave", r.id, "cancel", "Cancelled")}>Cancel</Button>}
+      {((scope === "mine" && ["pending", "approved"].includes(r.status)) || (can("leave.manage") && r.status === "approved")) && <Button size="sm" variant="ghost" onClick={() => decide("leave", r.id, "cancel", "Cancelled")}>Cancel</Button>}
       <button type="button" aria-label="View details" title="View details" onClick={() => setDetail(r)} className="grid size-8 shrink-0 place-items-center rounded-lg text-[var(--muted)] transition hover:bg-[var(--bg)] hover:text-[var(--text)]"><Eye className="size-4" /></button>
     </div> },
   ];
@@ -183,7 +183,7 @@ function LeaveCards({ rows, loading, scope, canManage, decide }: { rows?: any[];
           {(r.files?.length ?? 0) > 0 && <div className="mt-1.5 flex flex-wrap gap-2">{r.files.map((af: any) => <button key={af.id} type="button" onClick={() => download(`/leave-files/${af.id}/download`, af.name)} className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--brand)] hover:underline dark:text-[var(--accent)]"><Paperclip className="size-3" />{af.name}</button>)}</div>}
           <div className="mt-3 flex justify-end gap-2 empty:mt-0">
             {scope !== "mine" && r.status === "pending" && <><Button size="sm" variant="ghost" onClick={() => decide("leave", r.id, "reject", "Declined")}>Decline</Button><Button size="sm" onClick={() => decide("leave", r.id, "approve", "Leave approved")}>Approve</Button></>}
-            {(scope === "mine" || canManage) && ["pending", "approved"].includes(r.status) && <Button size="sm" variant="ghost" onClick={() => decide("leave", r.id, "cancel", "Cancelled")}>Cancel</Button>}
+            {((scope === "mine" && ["pending", "approved"].includes(r.status)) || (canManage && r.status === "approved")) && <Button size="sm" variant="ghost" onClick={() => decide("leave", r.id, "cancel", "Cancelled")}>Cancel</Button>}
           </div>
         </li>
       ))}
