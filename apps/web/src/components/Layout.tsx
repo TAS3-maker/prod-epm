@@ -160,7 +160,7 @@ export const MENU_CATALOG: { key: string; label: string; items: { to: string; la
       { to: "/settings/notifications", label: "Notifications and email" },
       { to: "/settings/email", label: "Email sending" },
       { to: "/settings/alerts", label: "Alerts" },
-      { to: "/settings/leave", label: "Leave types" },
+      { to: "/settings/leave", label: "Leave policy" },
       { to: "/settings/data", label: "Import and export" },
       { to: "/settings/backups", label: "Backups" },
       { to: "/settings/audit", label: "Change history" },

@@ -64,6 +64,8 @@ export const companySettingsSchema = z.object({
     sandwichRule: z.boolean().default(false),        // weekends/holidays between two leave days count as leave
     probationMonths: z.number().int().min(0).max(24).default(6),
     noticeDays: z.number().int().min(0).max(180).default(30),
+    /** Full/multi-day leave must be requested at least this many days ahead (0 = no limit; half-day and short leave are exempt). */
+    leaveMinNoticeDays: z.number().int().min(0).max(90).default(0),
     unpaidWhenNoBalance: z.boolean().default(true),  // leave past the balance becomes unpaid instead of being refused
   }).default({}),
   tax: z.object({

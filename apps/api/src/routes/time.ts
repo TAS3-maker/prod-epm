@@ -7,7 +7,7 @@ import { requireFeature } from "../lib/tenant.ts";
 import { badRequest, conflict, forbidden, notFound } from "../lib/errors.ts";
 import { audit, notify } from "../lib/audit.ts";
 import { getSettings } from "../lib/settings.ts";
-import { addMonths, dayOfWeek, eachDay, todayIn } from "../lib/dates.ts";
+import { addDays, addMonths, dayOfWeek, eachDay, todayIn } from "../lib/dates.ts";
 import { allocateEntry, approveSheet, reviewEntries, approverFor, assertCanApprove, assertCanReopen, expectedMinutes, hasOpenBackdate, leaveOffMinutes, nonProjectId, projectRemaining, rejectSheet, saveSheet, submitSheet } from "../services/time.ts";
 import { fireAlerts } from "../lib/alerts.ts";
 import { auditChange, snapshot } from "../lib/audit.ts";
@@ -434,6 +434,11 @@ timeRouter.post("/leave/requests", requirePerm("leave.request"), h(async (req, d
   if (!type) throw notFound("Leave type not found");
   const me = (await db.query("SELECT probation_ends_on, notice_starts_on, joined_on FROM users WHERE id = $1", [userId(req)])).rows[0];
   const probationEnd = me.probation_ends_on ?? (me.joined_on ? addMonths(me.joined_on, s.policies.probationMonths) : null);
+  // Planned leave (full or multi-day) must give the company enough notice; half-day and short leave are exempt.
+  if (!partial && s.policies.leaveMinNoticeDays > 0) {
+    const minDate = addDays(todayIn(s.locale.timezone), s.policies.leaveMinNoticeDays);
+    if (b.startDate < minDate) throw badRequest(`Leave must be requested at least ${s.policies.leaveMinNoticeDays} day(s) in advance — the earliest you can start is ${minDate}`);
+  }
   if (!type.allowed_in_probation && probationEnd && b.startDate < probationEnd) throw badRequest(`${type.name} can't be taken during probation (until ${probationEnd})`);
   if (!type.allowed_in_notice && me.notice_starts_on && b.endDate >= me.notice_starts_on) throw badRequest(`${type.name} can't be taken during the notice period`);
   if (type.max_per_request && calc.days > Number(type.max_per_request)) throw badRequest(`${type.name} allows at most ${Number(type.max_per_request)} days per request`);
